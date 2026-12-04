@@ -8,11 +8,11 @@ Cannon is a DevOps tool for EVM chains designed for testing, deploying, and publ
 
 ## This fork
 
-This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections below describe upstream Cannon; this one covers what differs in the fork.
+This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections below are upstream's, with fork notes inline where they differ.
 
 - **Branches and PRs:** the default branch and the base of every PR is `dev`. PRs are opened as drafts.
 - **Published packages:** the fork publishes only `@alxwlw/cannon-builder` and `@alxwlw/cannon-cli`, with `VERSION=2.26.1-nonce.N [TAG=nonce] [DRY_RUN=1] scripts/publish-fork.sh` (dist-tag `nonce`). The script rewrites the cli dependency on the builder to `npm:@alxwlw/cannon-builder@$VERSION`. Only the repository owner publishes; agents do not run the script. The other workspace packages (`website`, `api`, `repo`, `indexer`, `registry`, `safe-app-backend`, `lsp`, `hardhat-cannon`, `skill`) are upstream code and are not published by the fork.
-- **Toolchain:** `engines.node` in the root `package.json` is `>=18`, and CI pins Node `20.5.1` (`.github/workflows/test.yml`). The package manager is pnpm `10.11.0` (`packageManager`).
+- **Toolchain:** `engines.node` in the root `package.json` is `>=18`, and CI pins Node `20.5.1` in `test.yml` (and in `lint.yml`, `release.yml`, `website-e2e.yml`, `upload-to-ipfs.yml`) and `20.18.0` in `test-e2e.yml`. The package manager is pnpm `10.11.0` (`packageManager`).
 - **Verification:** `.claude/verify.json` holds the `setup` command, the `workspace` gates (`pnpm lint` and `cite-check`) and, per project, a `build` and a `test` check. The projects are `@usecannon/builder`, `@usecannon/cli`, `@usecannon/registry` and `hardhat-cannon`. It is run with the harness `verify-task`. `hardhat-cannon` has no tests and is checked by `build` only; `lsp` is not checked (it has no TypeScript sources). The hardhat test of `@usecannon/registry` downloads solc 0.8.24 and fails under Node 26 (HH501). The bats e2e tests (`pnpm --filter @usecannon/cli test-e2e`) are not part of the gates.
 - **Tasks:** GitHub issues of this repository (the roadmap is issue `#7`) and Plane, project OSS, module usecannon.
 - **Public repository rule:** code, tests, fixtures, commit messages, PRs and issues must not name private consumers of the fork, their addresses, networks or RPC endpoints.
@@ -20,7 +20,7 @@ This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections 
 ## Common Commands
 
 ### Development Setup
-- `pnpm i` - Install all dependencies (`engines`: Node.js ≥18 and pnpm ≥9; CI uses Node 20.5.1, `packageManager` is pnpm 10.11.0)
+- `pnpm i` - Install all dependencies (`engines`: Node.js ≥18 and pnpm ≥9; CI Node pins: see "This fork"; `packageManager` is pnpm 10.11.0)
 - `pnpm build` - Build core packages (@usecannon/builder, @usecannon/cli, hardhat-cannon, @usecannon/api)
 - `pnpm build:website` - Build website and dependencies
 - `pnpm watch` - Watch mode for builder and CLI packages
@@ -139,7 +139,7 @@ packages/
 ├── registry/      # Registry smart contracts
 ├── repo/          # IPFS service
 ├── indexer/       # Data processing
-├── lsp/           # Language Server Protocol implementation for cannonfile tomls
+├── lsp/           # cannonfile JSON schema for an LSP (no server sources in this tree)
 ├── skill/         # AI agent skill for Cannon
 └── safe-app-backend/ # Collects Safe signatures ready for execution (replacement for safe-transaction-service)
 examples/          # Sample projects and usage demos
@@ -160,7 +160,7 @@ examples/          # Sample projects and usage demos
 - Use pnpm workspaces for package management
 
 ### Dependencies
-- Main runtime: Node.js ≥18, pnpm ≥9 (`engines`; CI uses Node 20.5.1, `packageManager` is pnpm 10.11.0)
+- Main runtime: Node.js ≥18, pnpm ≥9 (`engines`; CI Node pins: see "This fork"; `packageManager` is pnpm 10.11.0)
 - Key libraries: viem (Ethereum), commander (CLI), Next.js (website)
 - Testing: Jest for unit tests, Cypress for e2e tests
 - Build tools: TypeScript, Rollup, Lerna
