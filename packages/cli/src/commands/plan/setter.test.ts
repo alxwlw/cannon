@@ -91,6 +91,28 @@ describe('checkSetter: a hint outcome where it enters', () => {
   });
 });
 
+describe('checkSetter: a hint that returns no check outcome', () => {
+  const slotProblem = 'slot must have string address, getter and keys';
+  it.each([
+    ['{}', {}, 'status must be in-sync, drift or error'],
+    ['true', true, 'not an object'],
+    ['an unknown status', { status: 'ok', getter: 'g' }, 'status must be in-sync, drift or error'],
+    ['no getter', { status: 'drift' }, 'getter must be a string'],
+    ['an empty slot', { status: 'drift', getter: 'g', slot: {} }, slotProblem],
+    [
+      'a slot whose keys is not a string',
+      { status: 'drift', getter: 'g', slot: { address: ADDR, getter: 'g', keys: [] } },
+      slotProblem,
+    ],
+  ])('%s is an error row naming the problem', async (_label, returned, problem) => {
+    const hint = async () => returned as unknown as CheckOutcome;
+    expect(await checkSetter(call({ hints: { checks: { toString: hint } } }))).toEqual({
+      status: 'error',
+      detail: `hint toString: not a check outcome: ${problem}`,
+    });
+  });
+});
+
 describe('kindOf', () => {
   it('maps legacy action names and passes the rest through, prototype names included', () => {
     expect(['contract.a', 'provision.b', 'import.c', 'invoke.d', 'toString.e', 'constructor.f'].map(kindOf)).toEqual([

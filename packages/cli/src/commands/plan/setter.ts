@@ -44,6 +44,20 @@ function canonicalOutcome(o: CheckOutcome): CheckOutcome {
   };
 }
 
+/** Why a value a hint returned is not a check outcome (`CheckOutcome`), or null when its shape is one. */
+function outcomeProblem(o: unknown): string | null {
+  if (typeof o !== 'object' || o === null || Array.isArray(o)) return 'not an object';
+  const { status, getter, slot } = o as Record<string, unknown>;
+  if (status !== 'in-sync' && status !== 'drift' && status !== 'error') return 'status must be in-sync, drift or error';
+  if (typeof getter !== 'string') return 'getter must be a string';
+  if (slot !== undefined) {
+    const s = slot as Record<string, unknown> | null;
+    const ok = typeof s === 'object' && s !== null && [s.address, s.getter, s.keys].every((v) => typeof v === 'string');
+    if (!ok) return 'slot must have string address, getter and keys';
+  }
+  return null;
+}
+
 /**
  * Checks one setter call, for a declared step and an orphan alike. Precedence: a hint for the setter (a `null`
  * outcome falls through), then the getter derived from the ABI, else nothing to compare.
@@ -67,7 +81,11 @@ export async function checkSetter(c: SetterCall): Promise<SetterVerdict> {
     } catch (e) {
       return { status: 'error', detail: `hint ${name}: ${shortError(e)}` };
     }
-    if (outcome) return { status: 'checked', rule: `hint:${name}`, outcome: canonicalOutcome(outcome) };
+    if (outcome) {
+      const problem = outcomeProblem(outcome);
+      if (problem) return { status: 'error', detail: `hint ${name}: not a check outcome: ${problem}` };
+      return { status: 'checked', rule: `hint:${name}`, outcome: canonicalOutcome(outcome) };
+    }
   }
   const check = deriveCheck(c.setter, c.abi);
   if (!check) return { status: 'unchecked', detail: 'no derivable getter' };

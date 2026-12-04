@@ -150,7 +150,9 @@ module.exports = {
 - `slot.keys` is a string that must identify exactly one value (for example the JSON of the key arguments): rows of one
   slot are linked in build order (the rows of a cloned package stand at its `clone` step), so a drift that a later step
   overwrote is superseded and an orphan that wrote the live value explains the drift.
-- A check that throws makes its row `error`; an enumeration that throws, or returns anything but an array of rows, is
+- A check that throws, or returns anything but `null` or an outcome of that shape (`status` is `in-sync`, `drift` or
+  `error`, `getter` a string, `slot` — when present — with string `address`, `getter` and `keys`), makes its row
+  `error`; an enumeration that throws, or returns anything but an array of rows, is
   one `(enumeration <i>)` row with status `error`.
 
 ## Publish Command
