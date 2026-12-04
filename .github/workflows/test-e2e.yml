@@ -1,10 +1,9 @@
 name: Test-e2e
 
+# The network suite (parallel.bats, series.bats). It needs RPC endpoints and an
+# Etherscan key, so it runs by hand only. The local suite runs in test.yml.
 on:
-  push:
-    branches: [main, alpha, dev]
-  pull_request:
-    branches: [main, alpha, dev]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -12,7 +11,17 @@ concurrency:
 
 jobs:
   test-e2e:
+    name: test-e2e (node ${{ matrix.node }})
     runs-on: ubuntu-24.04-arm
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+        experimental: [false]
+        include:
+          - node: '26'
+            experimental: true
     env:
       CANNON_DIRECTORY: ${{ github.workspace }}/.cannon
     steps:
@@ -24,24 +33,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           cache: pnpm
-          node-version: '20.18.0'
+          node-version: ${{ matrix.node }}
 
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.0
+      - run: forge --version
 
       - name: Cache used IPFS files
         uses: actions/cache@v4
         with:
-          key: cannon-ipfs-cache_${{ runner.os }}-${{ github.job }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: cannon-ipfs-cache_${{ runner.os }}-${{ github.job }}-${{ matrix.node }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: cannon-ipfs-cache_
           path: ${{ env.CANNON_DIRECTORY }}/ipfs_cache
           save-always: true
 
-      - run: pnpm i --frozen-lockfile
-      - run: pnpm build
+      - run: |
+          pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon --filter './examples/*'
+          pnpm build
 
       - name: E2E Tests
-        run: cd ./packages/cli && pnpm test-e2e
+        run: cd ./packages/cli && pnpm test-e2e-network
         env:
           CANNON_E2E_RPC_URL_OPTIMISM: ${{ secrets.CANNON_E2E_RPC_URL_OPTIMISM }}
           CANNON_E2E_RPC_URL_ETHEREUM: ${{ secrets.CANNON_E2E_RPC_URL_ETHEREUM }}

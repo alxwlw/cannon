@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           cache: pnpm
-          node-version: '20.5.1'
+          node-version: '22'
       - run: pnpm i --frozen-lockfile
       # need to increase memory for the below command because apparently eslint really needs more
       - run: NODE_OPTIONS="--max-old-space-size=8196" pnpm lint

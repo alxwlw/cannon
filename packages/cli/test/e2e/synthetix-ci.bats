@@ -7,6 +7,7 @@
 setup_file() {
   load helpers/bats-helpers.sh
   _setup_file
+  _require_network_env
 }
 
 # Test pre-hook

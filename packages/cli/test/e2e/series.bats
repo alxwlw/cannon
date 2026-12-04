@@ -7,6 +7,7 @@
 setup_file() {
   load helpers/bats-helpers.sh
   _setup_file
+  _require_network_env
 
   export CANNON="node $CANNON_REPO_DIR/packages/cli/bin/cannon.js"
 
@@ -55,29 +56,6 @@ teardown() {
   _teardown
 }
 
-@test "Build - Building foundry greeter example locally (Public Source Code)" {
-  run build-foundry-local.sh
-  echo $output
-  assert_success
-  assert_file_exists "$CANNON_DIRECTORY/tags/greeter-foundry_latest_13370-main.txt"
-}
-
-@test "Build - Building foundry greeter example locally (Private Source Code)" {
-  run build-foundry-local-private-source.sh
-  echo $output
-  assert_success
-  assert_file_exists "$CANNON_DIRECTORY/tags/greeter-foundry-private-source_latest_13370-main.txt"
-}
-
-@test "Build - Write Scripts with Foundry" {
-  run build-foundry-write-script.sh cast
-  run build-foundry-write-script.sh ethers
-  run build-foundry-write-script.sh foundry
-  #run build-foundry-write-script.sh json # this is currently not stable
-  echo $output
-  assert_success
-}
-
 @test "Build - Building foundry greeter example live" {
   set_custom_config
   run build-foundry-live.sh
@@ -94,26 +72,12 @@ teardown() {
   assert_file_exists "$CANNON_DIRECTORY/tags/greeter_latest_1-main.txt"
 }
 
-@test "Build - Building hardhat router example locally" {
-  run build-router-local.sh
-  echo $output
-  assert_output --partial 'examples-router-architecture:0.0.1@main built for Cannon (Chain ID: 13370)'
-  assert_file_exists "$CANNON_DIRECTORY/tags/examples-router-architecture_latest_13370-main.txt"
-  assert_success
-}
-
 @test "Build - Building hardhat router example live network" {
   set_custom_config
   run build-router-live.sh
   echo $output
   assert_output --partial 'examples-router-architecture:0.0.1@main built on Ethereum (Chain ID: 1)'
   assert_file_exists "$CANNON_DIRECTORY/tags/examples-router-architecture_latest_1-main.txt"
-  assert_success
-}
-
-@test "Diff - Find difference between contracts" {
-  run diff.sh
-  echo $output
   assert_success
 }
 

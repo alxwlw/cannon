@@ -11,6 +11,7 @@ import { execPromise } from './helpers';
 import { error, log, logSpinner } from './util/console';
 import { anvilOptions as fullAnvilOptions } from './commands/config/anvil';
 import { fromFoundryOptionsToArgs } from './util/foundry-options';
+import { MIN_ANVIL_VERSION, checkAnvilVersion } from './util/anvil-version';
 
 const debug = Debug('cannon:cli:rpc');
 
@@ -35,14 +36,10 @@ export type CannonRpcNode = ChildProcess &
 let anvilInstance: CannonRpcNode | null = null;
 let anvilProvider: (viem.PublicClient & viem.WalletClient & viem.TestClient) | null = null;
 
-export const versionCheck = _.once(async () => {
-  const anvilVersionInfo = await execPromise('anvil --version');
+export { MIN_ANVIL_VERSION, checkAnvilVersion };
 
-  if (
-    anvilVersionInfo.match(/\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d\.\d+([+-][0-2]\d:[0-5]\d|Z)/)![0] < '2023-06-04'
-  ) {
-    throw new Error("anvil version too old. please run 'foundryup' to get the latest version");
-  }
+export const versionCheck = _.once(async () => {
+  checkAnvilVersion(await execPromise('anvil --version'));
 });
 
 export async function runRpc(anvilOptions: Record<string, any>, rpcOptions: RpcOptions = {}): Promise<CannonRpcNode> {

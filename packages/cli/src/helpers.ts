@@ -32,6 +32,7 @@ import { logSpinner, warnSpinner } from './util/console';
 import { isConnectedToInternet } from './util/is-connected-to-internet';
 import { getChainIdFromRpcUrl, isURL, hideApiKey } from './util/provider';
 import { createDefaultReadRegistry } from './registry';
+import { MIN_ANVIL_VERSION, parseAnvilVersion } from './util/anvil-version';
 
 const debug = Debug('cannon:cli:helpers');
 
@@ -83,11 +84,11 @@ export async function filterSettings(settings: any) {
 export async function ensureFoundryCompatibility(): Promise<void> {
   // TODO Setup anvil using https://github.com/foundry-rs/hardhat/tree/develop/packages/easy-foundryup
   //      It also works when the necessary foundry binary is not on PATH
-  const versionDate = await getAnvilVersionDate();
+  const versionOutput = getAnvilVersionOutput();
 
-  if (versionDate) {
-    // Confirm we have a version after https://github.com/foundry-rs/foundry/commit/8a8116977b3937ff7e871743f1805157cf242db6
-    if (versionDate.getTime() < 1727051007819) {
+  if (versionOutput !== false) {
+    const version = parseAnvilVersion(versionOutput);
+    if (version === null || semver.lt(version, MIN_ANVIL_VERSION)) {
       const anvilResponse = await prompts({
         type: 'confirm',
         name: 'confirmation',
@@ -142,12 +143,10 @@ export function formatAbiFunction(v: viem.AbiFunction) {
     .trim()})`;
 }
 
-async function getAnvilVersionDate(): Promise<Date | false> {
+function getAnvilVersionOutput(): string | false {
   try {
     const child = spawnSync('anvil', ['--version']);
-    const output = child.stdout.toString();
-    const timestamp = output.substring(output.indexOf('(') + 1, output.lastIndexOf(')')).split(' ')[1];
-    return new Date(timestamp);
+    return child.stdout.toString();
   } catch {
     return false;
   }
