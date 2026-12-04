@@ -4,5 +4,12 @@ out = 'out'
 libs = ['lib']
 fs_permissions = [{ access = "read", path = "./"}]
 public_source_code = true
+# Foundry 1.10 auto-remaps the forge-std nested in lib/cannon-std, which declares Vm twice
+auto_detect_remappings = false
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "cannon-std/=lib/cannon-std/src/",
+  "ds-test/=lib/forge-std/lib/ds-test/src/",
+]
 
 # See more config options https://github.com/foundry-rs/foundry/tree/master/config
