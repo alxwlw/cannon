@@ -2,6 +2,7 @@ import { yellow } from 'chalk';
 import Debug from 'debug';
 import { EventEmitter } from 'events';
 import _ from 'lodash';
+import pako from 'pako';
 import * as viem from 'viem';
 import { CannonSigner, ChainArtifacts } from './types';
 import {
@@ -19,6 +20,36 @@ import { ChainBuilderRuntimeInfo, ChainBuilderContext, ContractArtifact, Deploym
 import { getExecutionSigner } from './util';
 
 const debug = Debug('cannon:builder:runtime');
+
+// true when err, or any error in its `cause` chain, carries the JSON-RPC code -32602 (invalid params)
+function isInvalidParamsError(err: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = err;
+  while (typeof current === 'object' && current !== null && !seen.has(current)) {
+    seen.add(current);
+    if ((current as { code?: unknown }).code === -32602) {
+      return true;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+// gzip + JSON state dump with blocks, transactions and historical_states cleared; null if it cannot be decoded
+function stripStateDumpHistory(stateDump: viem.Hex): viem.Hex | null {
+  try {
+    const dump = JSON.parse(pako.ungzip(viem.hexToBytes(stateDump), { to: 'string' }));
+    if (typeof dump !== 'object' || dump === null || Array.isArray(dump)) {
+      return null;
+    }
+    dump.blocks = [];
+    dump.transactions = [];
+    dump.historical_states = null;
+    return viem.bytesToHex(pako.gzip(JSON.stringify(dump)));
+  } catch (_err) {
+    return null;
+  }
+}
 
 export enum Events {
   PreStepExecute = 'pre-step-execute', // step name,
@@ -248,7 +279,18 @@ export class ChainBuilderRuntime extends CannonStorage implements ChainBuilderRu
   async loadState(stateDump: viem.Hex): Promise<void> {
     if (this.snapshots) {
       debug('load state', stateDump.length);
-      await (this.provider as viem.TestClient & viem.PublicClient).loadState({ state: stateDump });
+      const client = this.provider as viem.TestClient & viem.PublicClient;
+      try {
+        await client.loadState({ state: stateDump });
+      } catch (err) {
+        // anvil >= 1.8 does not read state dumps of older anvil and answers -32602 "Failed to decode state dump"
+        const stripped = isInvalidParamsError(err) ? stripStateDumpHistory(stateDump) : null;
+        if (stripped === null) {
+          throw err;
+        }
+        debug('load state: dump rejected with -32602, retrying without blocks, transactions and historical_states');
+        await client.loadState({ state: stripped });
+      }
       // after loading state, sometimes block cannot be found during waitForTransactionReceipt check. So just mine a block to ensure it exists
       await (this.provider as viem.TestClient & viem.PublicClient).mine({ blocks: 1 });
     }

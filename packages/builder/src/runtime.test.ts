@@ -1,3 +1,4 @@
+import pako from 'pako';
 import * as viem from 'viem';
 import { DEFAULT_BROADCAST_POLICY } from './broadcast';
 import { IPFSLoader } from './loader';
@@ -85,6 +86,90 @@ describe('runtime.ts', () => {
         (runtime as any).snapshots = true;
         await runtime.loadState('0xdeadbeef');
         expect(jest.mocked(provider.loadState)).toBeCalledWith({ state: '0xdeadbeef' });
+      });
+
+      const fixtureDump = {
+        block: { number: '0x5', timestamp: '0x6750' },
+        accounts: {
+          '0x0000000000000000000000000000000000000001': { nonce: 0, balance: '0x1', code: '0x', storage: {} },
+        },
+        best_block_number: '0x5',
+        blocks: [{ header: { number: '0x5' }, transactions: [] }],
+        transactions: [{ info: { transaction_hash: '0x01' } }],
+        historical_states: { '0xabc': {} },
+      };
+      const encodeDump = (dump: object): viem.Hex => viem.bytesToHex(pako.gzip(JSON.stringify(dump)));
+      const decodeDump = (hex: viem.Hex) => JSON.parse(pako.ungzip(viem.hexToBytes(hex), { to: 'string' }));
+      const decodeError = () => new viem.InvalidParamsRpcError(new Error('Failed to decode state dump'));
+
+      it('retries without blocks, transactions and historical_states when anvil rejects the dump with -32602', async () => {
+        (runtime as any).snapshots = true;
+        const dump = encodeDump(fixtureDump);
+        jest
+          .mocked(provider.loadState)
+          .mockRejectedValueOnce(decodeError())
+          .mockResolvedValueOnce(undefined as any);
+        await runtime.loadState(dump);
+        expect(jest.mocked(provider.loadState)).toBeCalledTimes(2);
+        expect(jest.mocked(provider.loadState).mock.calls[0][0]).toEqual({ state: dump });
+        expect(decodeDump(jest.mocked(provider.loadState).mock.calls[1][0].state)).toEqual({
+          ...fixtureDump,
+          blocks: [],
+          transactions: [],
+          historical_states: null,
+        });
+        expect(jest.mocked(provider.mine)).toBeCalledTimes(1);
+        expect(jest.mocked(provider.mine)).toBeCalledWith({ blocks: 1 });
+      });
+
+      it('retries when -32602 is the cause of another error', async () => {
+        (runtime as any).snapshots = true;
+        const dump = encodeDump(fixtureDump);
+        jest
+          .mocked(provider.loadState)
+          .mockRejectedValueOnce(new viem.BaseError('load failed', { cause: decodeError() }))
+          .mockResolvedValueOnce(undefined as any);
+        await runtime.loadState(dump);
+        expect(jest.mocked(provider.loadState)).toBeCalledTimes(2);
+      });
+
+      it('retries on a plain error with code -32602', async () => {
+        (runtime as any).snapshots = true;
+        const dump = encodeDump(fixtureDump);
+        jest
+          .mocked(provider.loadState)
+          .mockRejectedValueOnce(Object.assign(new Error('Failed to decode state dump'), { code: -32602 }))
+          .mockResolvedValueOnce(undefined as any);
+        await runtime.loadState(dump);
+        expect(jest.mocked(provider.loadState)).toBeCalledTimes(2);
+      });
+
+      it('rethrows any other error without a retry', async () => {
+        (runtime as any).snapshots = true;
+        const dump = encodeDump(fixtureDump);
+        const err = new viem.InternalRpcError(new Error('boom'));
+        jest.mocked(provider.loadState).mockRejectedValueOnce(err);
+        await expect(runtime.loadState(dump)).rejects.toBe(err);
+        expect(jest.mocked(provider.loadState)).toBeCalledTimes(1);
+        expect(jest.mocked(provider.mine)).toBeCalledTimes(0);
+      });
+
+      it('rethrows the original error when the -32602 dump is not a gzip JSON dump', async () => {
+        (runtime as any).snapshots = true;
+        const err = decodeError();
+        jest.mocked(provider.loadState).mockRejectedValueOnce(err);
+        await expect(runtime.loadState('0xdeadbeef')).rejects.toBe(err);
+        expect(jest.mocked(provider.loadState)).toBeCalledTimes(1);
+      });
+
+      it('rethrows the retry error when the stripped dump is rejected too', async () => {
+        (runtime as any).snapshots = true;
+        const dump = encodeDump(fixtureDump);
+        const second = new Error('second');
+        jest.mocked(provider.loadState).mockRejectedValueOnce(decodeError()).mockRejectedValueOnce(second);
+        await expect(runtime.loadState(dump)).rejects.toBe(second);
+        expect(jest.mocked(provider.loadState)).toBeCalledTimes(2);
+        expect(jest.mocked(provider.mine)).toBeCalledTimes(0);
       });
     });
 
