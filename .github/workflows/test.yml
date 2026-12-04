@@ -5,6 +5,7 @@ on:
     branches: [main, alpha, dev]
   pull_request:
     branches: [main, alpha, dev]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
