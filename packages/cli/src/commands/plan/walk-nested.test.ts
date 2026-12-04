@@ -194,14 +194,19 @@ describe('walkRecord: nested packages', () => {
       detail,
     });
     const failed = await walkAt(parent, { readBlob: childAs(() => Promise.reject(new Error('store down'))) });
+    expect(failed.map((r) => r.order)).toEqual([0, 1]);
     expect(failed[0]).toEqual(row(`read ${childUrl}: store down`));
+    expect(shape(failed.slice(1))).toEqual([['root', 'invoke.touchChild', 'invoke', 'in-sync', 1]]);
     const missing = await walkAt(parent, { readBlob: childAs(async () => null) });
+    expect(missing.map((r) => r.order)).toEqual([0, 1]);
     expect(missing[0]).toEqual(row(`read ${childUrl}: not found`));
+    expect(shape(missing.slice(1))).toEqual([['root', 'invoke.touchChild', 'invoke', 'in-sync', 1]]);
   });
 
   it('a nested record of another chain is not checked against this one', async () => {
     const cloned = await parent.readBlob(childUrl);
     const rows = await walkAt(parent, { readBlob: childAs(async () => ({ ...cloned, chainId: 1 })) });
+    expect(rows.map((r) => r.order)).toEqual([0, 1]);
     expect(rows[0]).toEqual({
       pkg: 'root.child',
       step: '(package)',
@@ -210,6 +215,7 @@ describe('walkRecord: nested packages', () => {
       order: 0,
       detail: `deployed on chain 1, not on ${CHAIN_ID}`,
     });
+    expect(shape(rows.slice(1))).toEqual([['root', 'invoke.touchChild', 'invoke', 'in-sync', 1]]);
     const unknownChain = await walkAt(parent, { readBlob: childAs(async () => ({ ...cloned, chainId: null })) });
     expect(unknownChain.map((r) => [r.pkg, r.status])).toEqual([
       ['root.child', 'in-sync'],
