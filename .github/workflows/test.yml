@@ -14,8 +14,6 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04-arm
-    env:
-      NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID: ${{secrets.NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID}}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -28,6 +26,6 @@ jobs:
         uses: foundry-rs/foundry-toolchain@v1
 
       - run: |
-          pnpm i --frozen-lockfile
+          pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon --filter './examples/*'
           pnpm build
           pnpm test
