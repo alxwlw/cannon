@@ -7,6 +7,7 @@
 setup_file() {
   load helpers/bats-helpers.sh
   _setup_file
+  _require_network_env
 
   export CANNON="node $CANNON_REPO_DIR/packages/cli/bin/cannon.js"
 
@@ -142,20 +143,5 @@ teardown() {
 @test "Trace - Trace Verify Parsing" {
   run trace-output.sh
   echo $output
-  assert_success
-}
-
-@test "Test - Basic Capabilities" {
-  run test.sh
-  echo $output
-  assert_success
-}
-
-@test "Build - Forge compile error displays stdout/stderr" {
-  run build-foundry-compile-error.sh
-  echo $output
-  assert_output --partial 'forge build failed'
-  assert_output --partial 'forge stdout:'
-  assert_output --partial 'forge stderr:'
   assert_success
 }

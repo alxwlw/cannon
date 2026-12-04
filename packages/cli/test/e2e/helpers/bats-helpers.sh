@@ -8,12 +8,6 @@ _setup_file() {
 
   load_env "$CANNON_REPO_DIR/packages/cli/.env.test"
 
-  require_env_var 'CANNON_E2E_RPC_URL_OPTIMISM'
-  require_env_var 'CANNON_E2E_RPC_URL_ETHEREUM'
-  require_env_var 'CANNON_E2E_RPC_URL_SEPOLIA'
-  require_env_var 'CANNON_E2E_RPC_URL_BASE'
-  require_env_var 'CANNON_ETHERSCAN_API_KEY'
-
   # Create temporary directory for tests if necessary
   export CANNON_DIRECTORY="${CANNON_DIRECTORY:="$(mktemp -d)/.cannon"}"
 
@@ -24,6 +18,15 @@ _setup_file() {
 
   # CD into dir so any files created go in the tmp dir
   cd $CANNON_DIRECTORY
+}
+
+# Network suite only: the variables local.bats runs without
+_require_network_env() {
+  require_env_var 'CANNON_E2E_RPC_URL_OPTIMISM'
+  require_env_var 'CANNON_E2E_RPC_URL_ETHEREUM'
+  require_env_var 'CANNON_E2E_RPC_URL_SEPOLIA'
+  require_env_var 'CANNON_E2E_RPC_URL_BASE'
+  require_env_var 'CANNON_ETHERSCAN_API_KEY'
 }
 
 _setup() {
