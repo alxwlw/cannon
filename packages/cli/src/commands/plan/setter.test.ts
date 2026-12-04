@@ -96,6 +96,7 @@ describe('checkSetter: a hint that returns no check outcome', () => {
   it.each([
     ['{}', {}, 'status must be in-sync, drift or error'],
     ['true', true, 'not an object'],
+    ['an array', [], 'not an object'],
     ['an unknown status', { status: 'ok', getter: 'g' }, 'status must be in-sync, drift or error'],
     ['no getter', { status: 'drift' }, 'getter must be a string'],
     ['an empty slot', { status: 'drift', getter: 'g', slot: {} }, slotProblem],
