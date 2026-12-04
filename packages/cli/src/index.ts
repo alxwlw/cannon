@@ -651,12 +651,13 @@ applyCommandsConfig(program.command('plan'), commandsConfig.plan).action(async f
     if (!options.rpcUrl) throw new Error('--rpc-url is required: cannon plan reads the chain it checks against');
     const block = options.block !== undefined ? BigInt(nonNegativeInteger('--block', options.block)) : undefined;
     const depth = options.depth !== undefined ? nonNegativeInteger('--depth', options.depth) : undefined;
+    const chainId = options.chainId !== undefined ? nonNegativeInteger('--chain-id', options.chainId) : undefined;
 
     // the report goes to stdout: nothing of the spinner may share the stream
     logSpinnerEnd();
     const { exitCode } = await plan({
       packageRef,
-      chainId: options.chainId !== undefined ? nonNegativeInteger('--chain-id', options.chainId) : undefined,
+      chainId,
       rpcUrl: options.rpcUrl,
       cannonfile: options.cannonfile,
       hints: options.hints,

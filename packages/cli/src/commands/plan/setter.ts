@@ -50,7 +50,7 @@ function outcomeProblem(o: unknown): string | null {
   const { status, getter, slot } = o as Record<string, unknown>;
   if (status !== 'in-sync' && status !== 'drift' && status !== 'error') return 'status must be in-sync, drift or error';
   if (typeof getter !== 'string') return 'getter must be a string';
-  if (slot !== undefined && slot !== null) {
+  if (slot) {
     const s = slot as Record<string, unknown>;
     const ok = typeof s === 'object' && [s.address, s.getter, s.keys].every((v) => typeof v === 'string');
     if (!ok) return 'slot must have string address, getter and keys';

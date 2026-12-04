@@ -114,6 +114,45 @@ describe('checkSetter: a hint that returns no check outcome', () => {
   });
 });
 
+describe('checkSetter: a hint outcome that is valid or falls through', () => {
+  const run = (returned: unknown) =>
+    checkSetter(call({ hints: { checks: { toString: async () => returned as CheckOutcome } } }));
+
+  it('status error is a valid outcome: the verdict is checked', async () => {
+    expect(await run({ status: 'error', getter: 'g', expected: 1n, actual: 1n })).toEqual({
+      status: 'checked',
+      rule: 'hint:toString',
+      outcome: { status: 'error', getter: 'g', expected: '1', actual: '1' },
+    });
+  });
+
+  it('a slot without address is an error row', async () => {
+    expect(await run({ status: 'drift', getter: 'g', slot: { getter: 'g', keys: '[]' } })).toEqual({
+      status: 'error',
+      detail: 'hint toString: not a check outcome: slot must have string address, getter and keys',
+    });
+  });
+
+  it('a slot without getter is an error row', async () => {
+    expect(await run({ status: 'drift', getter: 'g', slot: { address: ADDR, keys: '[]' } })).toEqual({
+      status: 'error',
+      detail: 'hint toString: not a check outcome: slot must have string address, getter and keys',
+    });
+  });
+
+  it('a falsy slot (false) is no slot: the verdict is checked', async () => {
+    expect(await run({ status: 'in-sync', getter: 'g', expected: 1n, actual: 1n, slot: false })).toEqual({
+      status: 'checked',
+      rule: 'hint:toString',
+      outcome: { status: 'in-sync', getter: 'g', expected: '1', actual: '1', slot: false },
+    });
+  });
+
+  it('undefined falls through to the automatic rule, like null', async () => {
+    expect(await run(undefined)).toEqual({ status: 'unchecked', detail: 'no derivable getter' });
+  });
+});
+
 describe('checkSetter: a hint outcome with a null slot', () => {
   it('has no slot, as with undefined: the verdict is checked', async () => {
     const hint = async () =>
