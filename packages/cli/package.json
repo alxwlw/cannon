@@ -38,6 +38,9 @@
     "url": "https://github.com/usecannon/cannon.git",
     "directory": "packages/cli"
   },
+  "engines": {
+    "node": ">=22"
+  },
   "devDependencies": {
     "@types/adm-zip": "^0.5.7",
     "@types/big.js": "^6.2.2",
