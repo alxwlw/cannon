@@ -12,8 +12,9 @@ This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections 
 
 - **Branches and PRs:** the default branch and the base of every PR is `dev`. PRs are opened as drafts.
 - **Published packages:** the fork publishes only `@alxwlw/cannon-builder` and `@alxwlw/cannon-cli`, with `VERSION=2.26.1-nonce.N [TAG=nonce] [DRY_RUN=1] scripts/publish-fork.sh` (dist-tag `nonce`). The script rewrites the cli dependency on the builder to `npm:@alxwlw/cannon-builder@$VERSION`. Only the repository owner publishes; agents do not run the script. The other workspace packages (`website`, `api`, `repo`, `indexer`, `registry`, `safe-app-backend`, `lsp`, `hardhat-cannon`, `skill`) are upstream code and are not published by the fork.
-- **Toolchain:** `engines.node` in the root `package.json` is `>=18`, and CI pins Node `20.5.1` in `test.yml` (and in `lint.yml`, `release.yml`) and `20.18.0` in `test-e2e.yml`. The package manager is pnpm `10.11.0` (`packageManager`).
-- **CI:** only `test.yml` and `lint.yml` run in the fork: on push and pull_request to `main`, `alpha` and `dev`, and by hand with `gh workflow run <file> --ref <branch>`. The other two workflows (`test-e2e.yml`, `release.yml`) are disabled in the repository settings; `test-e2e` stays off because it needs upstream RPC secrets the fork does not have. The upstream infrastructure workflows (website-e2e, docker-build, upload-to-ipfs, build-supersim, backmerge, bump-viem) were deleted in phase 3. `test.yml` installs only the fork's packages (builder, cli, lsp, skill, registry, hardhat-cannon, examples); `lint.yml` keeps the full install.
+- **Fork zone:** `pnpm build`, `pnpm test` and the test workflow cover only the fork's packages: `packages/{builder,cli,lsp,skill,registry,hardhat-cannon}` and `examples/*`. `pnpm test` runs no example tests, and `lsp` is not built (it has no TypeScript sources). `website`, `api`, `repo`, `indexer` and `safe-app-backend` stay in the tree as upstream code outside these scripts; `pnpm build:website` still builds the website by hand.
+- **Toolchain:** `engines.node` in the root `package.json` is `>=18`, and CI pins Node `20.5.1` in `test.yml` (and in `lint.yml` and `release.yml`) and `20.18.0` in `test-e2e.yml`. The package manager is pnpm `10.11.0` (`packageManager`).
+- **CI:** only `test.yml` and `lint.yml` run in the fork: on push and pull_request to `main`, `alpha` and `dev`, and by hand with `gh workflow run <file> --ref <branch>`. `test.yml` installs only the fork zone (the `--filter` list in the workflow); `lint.yml` installs the whole workspace, because `pnpm lint` lints the whole tree and the website's eslint config extends `next/core-web-vitals` from the website's dependencies. The other two workflows, `test-e2e.yml` and `release.yml`, are disabled in the repository settings; `test-e2e` stays off because it needs upstream RPC secrets the fork does not have. The fork has no Actions secrets.
 - **Verification:** `.claude/verify.json` holds the `setup` command, the `workspace` gates (`pnpm lint` and `cite-check`) and, per project, a `build` and a `test` check. The projects are `@usecannon/builder`, `@usecannon/cli`, `@usecannon/registry` and `hardhat-cannon`. It is run with the harness `verify-task`. `hardhat-cannon` has no tests and is checked by `build` only; `lsp` is not checked (it has no TypeScript sources). The hardhat test of `@usecannon/registry` downloads solc 0.8.24 and fails under Node 26 (HH501). The bats e2e tests (`pnpm --filter @usecannon/cli test-e2e`) are not part of the gates.
 - **Tasks:** GitHub issues of this repository (the roadmap is issue `#7`) and Plane, project OSS, module usecannon.
 - **Public repository rule:** code, tests, fixtures, commit messages, PRs and issues must not name private consumers of the fork, their addresses, networks or RPC endpoints.
@@ -22,13 +23,13 @@ This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections 
 
 ### Development Setup
 - `pnpm i` - Install all dependencies (`engines`: Node.js ≥18 and pnpm ≥9; CI Node pins: see "This fork"; `packageManager` is pnpm 10.11.0)
-- `pnpm build` - Build core packages (@usecannon/builder, @usecannon/cli, hardhat-cannon, @usecannon/api)
+- `pnpm build` - Build the fork's packages (@usecannon/builder, @usecannon/cli, hardhat-cannon)
 - `pnpm build:website` - Build website and dependencies
 - `pnpm watch` - Watch mode for builder and CLI packages
 - `pnpm clean` - Clean all dist folders
 
 ### Testing and Quality
-- `pnpm test` - Run all package tests (excludes @usecannon/repo)
+- `pnpm test` - Run the tests of the fork's packages (@usecannon/builder, @usecannon/cli, @usecannon/registry; lsp, skill and hardhat-cannon have none)
 - `pnpm lint` - Run both JavaScript and Solidity linting
 - `pnpm lint:js` - Lint TypeScript/JavaScript files with eslint
 - `pnpm lint:sol` - Lint Solidity files with solhint
