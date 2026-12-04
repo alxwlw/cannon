@@ -1,5 +1,7 @@
 import { checkAnvilVersion, MIN_ANVIL_VERSION } from './rpc';
 
+jest.mock('./helpers');
+
 const V1_10_NO_TIMESTAMP =
   'anvil Version: 1.10.0\nCommit SHA: 083e22994195d6a7e3ad3104d0b57f478c9b9062\nBuild Profile: build\n';
 const V1_10_FULL =
@@ -43,5 +45,36 @@ describe('checkAnvilVersion', () => {
   it('quotes the first line of an output it cannot parse', () => {
     expect(() => checkAnvilVersion('bash: anvil: command not found\n')).toThrow('output: "bash: anvil: command not found"');
     expect(() => checkAnvilVersion('bash: anvil: command not found\n')).not.toThrow(TypeError);
+  });
+});
+
+describe('versionCheck', () => {
+  // _.once keeps its latch at module level, so each test loads a fresh copy of rpc and helpers.
+  function loadVersionCheck() {
+    let loaded!: { versionCheck: () => Promise<void>; execPromise: jest.Mock };
+    jest.isolateModules(() => {
+      const rpc = jest.requireActual<typeof import('./rpc')>('./rpc');
+      const helpers = jest.requireMock<typeof import('./helpers')>('./helpers');
+      loaded = { versionCheck: rpc.versionCheck, execPromise: jest.mocked(helpers.execPromise) };
+    });
+    return loaded;
+  }
+
+  it('rejects when anvil --version reports a version below the minimum', async () => {
+    const { versionCheck, execPromise } = loadVersionCheck();
+    execPromise.mockResolvedValue(V0_3_NIGHTLY);
+
+    await expect(versionCheck()).rejects.toThrow(
+      "anvil 0.3.0 is older than the minimum supported version 1.0.0. Please run 'foundryup' to update."
+    );
+    expect(execPromise).toHaveBeenCalledWith('anvil --version');
+  });
+
+  it('resolves when anvil --version reports a supported version', async () => {
+    const { versionCheck, execPromise } = loadVersionCheck();
+    execPromise.mockResolvedValue(V1_10_FULL);
+
+    await expect(versionCheck()).resolves.toBeUndefined();
+    expect(execPromise).toHaveBeenCalledWith('anvil --version');
   });
 });
