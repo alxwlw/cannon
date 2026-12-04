@@ -34,12 +34,20 @@ const CLONE_DEP: RawChainDefinition = {
   invoke: { touch: { target: ['x.fixture'], func: 'setLimit', args: ['9', '4'] } },
 };
 
+const CLONE_VAR: RawChainDefinition = {
+  name: 'plan-pending-clone-var',
+  version: '1.0.0',
+  var: { v: { a: '1' } },
+  clone: { x: { source: SOURCE, target: 'plan-pending-cloned-var:1.0.0' } },
+};
+
 describe('plan pending changes', () => {
   let node: CannonRpcNode;
   let url: string;
   let main: Awaited<ReturnType<typeof buildFixtureRecord>>;
   let cloned: Awaited<ReturnType<typeof buildFixtureRecord>>;
   let clonedDep: Awaited<ReturnType<typeof buildFixtureRecord>>;
+  let clonedVar: Awaited<ReturnType<typeof buildFixtureRecord>>;
   let mainStorage: ReturnType<typeof fixtureStorage>;
   let cloneStorage: ReturnType<typeof fixtureStorage>;
 
@@ -81,6 +89,7 @@ describe('plan pending changes', () => {
     );
     cloned = await buildFixtureRecord(url, CLONE, cloneStorage);
     clonedDep = await buildFixtureRecord(url, CLONE_DEP, cloneStorage);
+    clonedVar = await buildFixtureRecord(url, CLONE_VAR, cloneStorage);
   }, 120000);
 
   afterAll(async () => {
@@ -145,6 +154,11 @@ describe('plan pending changes', () => {
 
   it('a clone with the same config has nothing pending', async () => {
     expect(await pending(cloned.record, cloneStorage, CLONE)).toEqual([]);
+  });
+
+  it('a clone whose only edit is depends has nothing pending', async () => {
+    const def = editedDef((d) => (d.clone.x.depends = ['var.v']), CLONE_VAR);
+    expect(await pending(clonedVar.record, cloneStorage, def)).toEqual([]);
   });
 
   it('a clone with a different source is changed', async () => {

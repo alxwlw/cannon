@@ -47,6 +47,10 @@ export function createReadOnlyRuntime(a: {
 // a change in one of these can alter the addresses and outputs steps downstream read
 const OUTPUT_KINDS = new Set(['deploy', 'router', 'clone']);
 
+/** Whether two step configs are equal with `depends` left out: it orders steps, a build does not act on it. */
+const sameWithoutDepends = (a: unknown, b: unknown): boolean =>
+  _.isEqual(_.omit(a as object, 'depends'), _.omit(b as object, 'depends'));
+
 /**
  * What the next build of `gitDef` would add, change or remove against the recorded deployment. It compares the
  * builder's own step hashes with the recorded ones, the way `build()` decides to re-run a step, not the raw config
@@ -93,7 +97,7 @@ export async function computePending(
       // the cannonfile's config renders in this context and the record's does not (or it has none): not the same
       return false;
     }
-    return _.isEqual(_.omit(config as object, 'depends'), _.omit(recorded as object, 'depends'));
+    return sameWithoutDepends(config, recorded);
   };
 
   type Change = 'changed' | 'may-change' | null;
@@ -104,7 +108,7 @@ export async function computePending(
     try {
       config = gitDef.getConfig(n, ctx);
       // clone always re-runs, so its hash says nothing: compare what it is configured with
-      if (kindOf(n) === 'clone') return changedIf(JSON.stringify(config) !== JSON.stringify(recordDef.getConfig(n, ctx)));
+      if (kindOf(n) === 'clone') return changedIf(!sameWithoutDepends(config, recordDef.getConfig(n, ctx)));
     } catch {
       // cannot be rendered against the record: a build would not run it as it is either
       return upstream(n) ? 'may-change' : 'changed';
