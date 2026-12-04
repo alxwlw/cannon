@@ -114,6 +114,18 @@ describe('checkSetter: a hint that returns no check outcome', () => {
   });
 });
 
+describe('checkSetter: a hint outcome with a null slot', () => {
+  it('has no slot, as with undefined: the verdict is checked', async () => {
+    const hint = async () =>
+      ({ status: 'in-sync', getter: 'g', expected: 1n, actual: 1n, slot: null } as unknown as CheckOutcome);
+    expect(await checkSetter(call({ hints: { checks: { toString: hint } } }))).toEqual({
+      status: 'checked',
+      rule: 'hint:toString',
+      outcome: { status: 'in-sync', getter: 'g', expected: '1', actual: '1', slot: null },
+    });
+  });
+});
+
 describe('kindOf', () => {
   it('maps legacy action names and passes the rest through, prototype names included', () => {
     expect(['contract.a', 'provision.b', 'import.c', 'invoke.d', 'toString.e', 'constructor.f'].map(kindOf)).toEqual([
