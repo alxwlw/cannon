@@ -656,7 +656,7 @@ applyCommandsConfig(program.command('plan'), commandsConfig.plan).action(async f
     logSpinnerEnd();
     const { exitCode } = await plan({
       packageRef,
-      chainId: options.chainId ? Number(options.chainId) : undefined,
+      chainId: options.chainId !== undefined ? nonNegativeInteger('--chain-id', options.chainId) : undefined,
       rpcUrl: options.rpcUrl,
       cannonfile: options.cannonfile,
       hints: options.hints,
