@@ -5,6 +5,7 @@ import { CANNON_CHAIN_ID, loadPrecompiles } from '@usecannon/builder';
 import { gray } from 'chalk';
 import Debug from 'debug';
 import _ from 'lodash';
+import semver from 'semver';
 import * as viem from 'viem';
 import { getChainById } from './chains';
 import { execPromise } from './helpers';
@@ -35,14 +36,29 @@ export type CannonRpcNode = ChildProcess &
 let anvilInstance: CannonRpcNode | null = null;
 let anvilProvider: (viem.PublicClient & viem.WalletClient & viem.TestClient) | null = null;
 
-export const versionCheck = _.once(async () => {
-  const anvilVersionInfo = await execPromise('anvil --version');
+export const MIN_ANVIL_VERSION = '1.0.0';
 
-  if (
-    anvilVersionInfo.match(/\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d\.\d+([+-][0-2]\d:[0-5]\d|Z)/)![0] < '2023-06-04'
-  ) {
-    throw new Error("anvil version too old. please run 'foundryup' to get the latest version");
+// Reads the x.y.z of `anvil --version`: the `Version:` line first, then the one-line output of anvil before 1.0.
+export function checkAnvilVersion(output: string): void {
+  const match = output.match(/Version:\s*v?(\d+\.\d+\.\d+)/) ?? output.match(/^anvil v?(\d+\.\d+\.\d+)/m);
+
+  if (!match) {
+    const firstLine = output.trim().split('\n')[0];
+    throw new Error(
+      `Could not read the anvil version from 'anvil --version' output: "${firstLine}". Cannon needs anvil ${MIN_ANVIL_VERSION} or newer; run 'foundryup' to install it.`
+    );
   }
+
+  const version = match[1];
+  if (semver.lt(version, MIN_ANVIL_VERSION)) {
+    throw new Error(
+      `anvil ${version} is older than the minimum supported version ${MIN_ANVIL_VERSION}. Please run 'foundryup' to update.`
+    );
+  }
+}
+
+export const versionCheck = _.once(async () => {
+  checkAnvilVersion(await execPromise('anvil --version'));
 });
 
 export async function runRpc(anvilOptions: Record<string, any>, rpcOptions: RpcOptions = {}): Promise<CannonRpcNode> {
