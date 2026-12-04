@@ -148,7 +148,8 @@ module.exports = {
 - `expected` and `actual` are kept in one shape: a bigint becomes its decimal string, a 20-byte hex string is
   checksummed, any other hex string is lower case, arrays and plain objects element by element.
 - `slot.keys` is a string that must identify exactly one value (for example the JSON of the key arguments): rows of one
-  slot are linked, so an earlier drift is superseded and an orphan that wrote the live value explains the drift.
+  slot are linked in build order (the rows of a cloned package stand at its `clone` step), so a drift that a later step
+  overwrote is superseded and an orphan that wrote the live value explains the drift.
 - A check that throws makes its row `error`; an enumeration that throws, or returns anything but an array of rows, is
   one `(enumeration <i>)` row with status `error`.
 

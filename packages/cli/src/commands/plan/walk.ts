@@ -67,7 +67,8 @@ function findSetter(abi: viem.Abi, func: string): viem.AbiFunction | undefined {
  * it cloned. A pulled package is someone else's deployment: it is neither walked nor checked, its step is one
  * `unchecked` row, as is a clone step past `depth`.
  * Never throws because of one step: a step that cannot be rendered or checked is an `error` row.
- * `order` is the index in the returned array; rows of nested packages follow their parent's.
+ * `order` is the index in the returned array; the rows of a cloned package stand at its `clone` step, where
+ * `build()` runs it.
  */
 export async function walkRecord(record: DeploymentInfo, pkgPath: string, opts: WalkOptions): Promise<StepResult[]> {
   const rows: Row[] = [];
@@ -96,7 +97,6 @@ async function walkPackage(
   const state = record.state ?? {};
   const initialCtx = await createInitialContext(def, record.meta ?? {}, opts.chainId, record.options ?? {});
   const built = new Map<string, ChainArtifacts>();
-  const nested: { name: string; url: string }[] = [];
   let misc: Promise<Record<string, Artifact>> | undefined;
   const loadMisc = () => (misc ??= readMisc(record, opts));
 
@@ -138,7 +138,8 @@ async function walkPackage(
       rows.push(...(await checkInvoke(n, cfg, ctx, own.txns ?? {})));
     } else if (kind === 'clone') {
       if (depth > 0) {
-        for (const [name, imp] of Object.entries(own.imports ?? {})) if (imp?.url) nested.push({ name, url: imp.url });
+        // the rows of the cloned package stand here, where `build()` runs the clone
+        for (const [name, imp] of Object.entries(own.imports ?? {})) if (imp?.url) await walkImport(name, imp.url);
       } else {
         rows.push({ ...base, status: 'unchecked', detail: BEYOND_DEPTH });
       }
@@ -170,8 +171,8 @@ async function walkPackage(
     }
   }
 
-  for (const { name, url } of nested) {
-    if (seen.has(url)) continue;
+  async function walkImport(name: string, url: string): Promise<void> {
+    if (seen.has(url)) return;
     seen.add(url);
     const sub = `${pkg}.${name}`;
     const fail = (detail: string) => rows.push({ pkg: sub, step: PACKAGE_STEP, kind: 'package', status: 'error', detail });
@@ -180,11 +181,11 @@ async function walkPackage(
       child = await opts.readBlob(url);
     } catch (e) {
       fail(`read ${url}: ${shortError(e)}`);
-      continue;
+      return;
     }
     if (!child) {
       fail(`read ${url}: not found`);
-      continue;
+      return;
     }
     // `clone` builds on this chain, so only a foreign or edited record lands here: its addresses mean nothing on this one
     if (typeof child.chainId === 'number' && child.chainId !== opts.chainId) {
@@ -195,7 +196,7 @@ async function walkPackage(
         status: 'unchecked',
         detail: `deployed on chain ${child.chainId}, not on ${opts.chainId}`,
       });
-      continue;
+      return;
     }
     await walkPackage(child, sub, depth - 1, opts, rows, seen);
   }
