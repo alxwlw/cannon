@@ -82,3 +82,10 @@ teardown() {
   assert_output --partial 'forge stderr:'
   assert_success
 }
+
+@test "Build - Solar compiler example" {
+  run build-solar.sh
+  echo $output
+  assert_success
+  assert_file_exists "$CANNON_DIRECTORY/tags/solar-counter_latest_13370-main.txt"
+}

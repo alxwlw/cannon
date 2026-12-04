@@ -1,0 +1,5 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = []
+solc = "solar:0.3.1"

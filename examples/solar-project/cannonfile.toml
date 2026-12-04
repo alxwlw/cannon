@@ -1,0 +1,11 @@
+name = "solar-counter"
+version = "0.0.1"
+description = "A contract compiled by Solar, to check that cannon can read its artifacts"
+
+[deploy.Counter]
+artifact = "Counter"
+
+[invoke.set_number]
+target = ["Counter"]
+func = "setNumber"
+args = ["42"]
