@@ -322,6 +322,35 @@ describe('walkRecord', () => {
     ]);
   });
 
+  it('a record without state walks every declared step as never executed and has no orphan', async () => {
+    const record = edited((r) => ((r as unknown as { state?: unknown }).state = undefined));
+    const rows = await walkRecord(record, 'root', await opts());
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.map((r) => [r.status, r.detail])).toEqual(rows.map(() => ['unchecked', NOT_EXECUTED]));
+    expect(rows.filter((r) => r.status === 'orphan')).toEqual([]);
+  });
+
+  it('an orphan that recorded no artifacts resolves to one orphan row instead of crashing the walk', async () => {
+    const record = edited((r) => {
+      delete (r.def.invoke as Record<string, unknown>).setDelay;
+      delete (r.state['invoke.setDelay'] as { artifacts?: unknown }).artifacts;
+    });
+    const rows = await walkRecord(record, 'root', await opts());
+    // no transactions recorded: nothing to compare against the chain, so the orphan is reported, its effect unchecked
+    expect(byStep(rows, 'invoke.setDelay')).toEqual([
+      {
+        pkg: 'root',
+        step: 'invoke.setDelay',
+        kind: 'invoke',
+        status: 'orphan',
+        order: 5,
+        orphan: { effect: 'unchecked', conflicting: false },
+        detail: 'no recorded transactions',
+      },
+    ]);
+    expect(rows.filter((r) => r.status === 'orphan')).toHaveLength(1);
+  });
+
   it('an address target spelled in lower case is reported checksummed, in target and slot', async () => {
     const lower = main.addresses.fixture.toLowerCase();
     expect(lower).not.toBe(main.addresses.fixture);
