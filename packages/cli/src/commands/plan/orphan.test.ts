@@ -314,6 +314,8 @@ describe('checkOrphan', () => {
     );
     expect(rows[0].orphan?.effect).toBe('error');
     expect(rows[0].detail).toBe('hint setDelay: hint blew up');
+    expect(rows[0].target).toEqual({ name: 'Fixture', address: ADDR });
+    expect(rows[0].call?.func).toBe('setDelay');
   });
 
   it('passes the recorded events of the transaction to the check', async () => {
