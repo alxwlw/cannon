@@ -1,7 +1,7 @@
 import * as viem from 'viem';
 import { runCheck } from './check';
 import { deriveCheck } from './derive';
-import { ChainReader } from '../read';
+import { callKey, fakeReader as fake } from '../__fixtures__/reader';
 
 const ADDR = '0x00000000000000000000000000000000000000aa' as viem.Address;
 const OWNER = '0x1111111111111111111111111111111111111111' as viem.Address;
@@ -39,29 +39,8 @@ const derive = (name: string) => {
 };
 
 const show = (x: unknown) => JSON.stringify(x, (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
-
-/** In-memory reader: `address|fn|args` -> value, anything else throws like a reverted call. */
-function fakeReader(values: Record<string, unknown>): ChainReader & { calls: string[] } {
-  const calls: string[] = [];
-  return {
-    calls,
-    blockNumber: 10n,
-    async call(address, f, args) {
-      const key = `${address}|${f.name}|${show(args)}`;
-      calls.push(key);
-      if (!(key in values))
-        throw Object.assign(new Error('call reverted\nsecond line'), { shortMessage: 'reverted: no value' });
-      return values[key];
-    },
-    async getCode() {
-      return undefined;
-    },
-    async getTransaction() {
-      return { to: null, input: '0x' };
-    },
-  };
-}
-const k = (name: string, args: unknown[] = []) => `${ADDR}|${name}|${show(args)}`;
+const fakeReader = (values: Record<string, unknown>) => fake({ values });
+const k = (name: string, args: unknown[] = []) => callKey(ADDR, name, args);
 const NORMALIZED = 'normalized by contract (matches recorded event)';
 
 describe('runCheck', () => {
@@ -222,7 +201,7 @@ describe('runCheck', () => {
 
   it('a throwing reader gives an error with the first line of the short message', async () => {
     const out = await runCheck(derive('setValue'), fn('setValue'), [1n], ADDR, fakeReader({}));
-    expect(out).toMatchObject({ status: 'error', getter: 'getValue', detail: 'reverted: no value' });
+    expect(out).toMatchObject({ status: 'error', getter: 'getValue', detail: `reverted: ${k('getValue')}` });
   });
 
   it('an error without shortMessage uses the first line of the message', async () => {
