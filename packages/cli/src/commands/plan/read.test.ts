@@ -203,13 +203,17 @@ describe('retries against a rate-limited RPC', () => {
     expect(waits.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(1.5 * MEASURED_429_WINDOW_MS);
   });
 
-  it('createChainReader rides out a 429 window as long as the measured one', async () => {
-    const { url, close } = await rateLimitedRpc(MEASURED_429_WINDOW_MS);
-    try {
-      const reader = await createChainReader(url);
-      expect([reader.chainId, reader.blockNumber]).toEqual([13370, 16n]);
-    } finally {
-      await close();
-    }
-  }, MEASURED_429_WINDOW_MS + 20_000);
+  it(
+    'createChainReader rides out a 429 window as long as the measured one',
+    async () => {
+      const { url, close } = await rateLimitedRpc(MEASURED_429_WINDOW_MS);
+      try {
+        const reader = await createChainReader(url);
+        expect([reader.chainId, reader.blockNumber]).toEqual([13370, 16n]);
+      } finally {
+        await close();
+      }
+    },
+    MEASURED_429_WINDOW_MS + 20_000
+  );
 });
