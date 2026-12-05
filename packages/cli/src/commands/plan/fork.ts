@@ -93,7 +93,18 @@ export async function forkAt(rpcUrl: string, at: { chainId: number; block: bigin
     await proxy.close();
     throw e;
   }
-  const client = getProvider(node) as Fork['client'];
+  // The client of `runRpc` polls every 4 s, and viem keeps the timer of the last receipt wait: the process would stay up
+  // 4 s past its work. viem binds the actions to the client they are made on, so the interval is set on a client of our own.
+  const base = getProvider(node)!;
+  const client = viem
+    .createTestClient({
+      mode: 'anvil',
+      chain: base.chain,
+      transport: viem.http(node.host, { timeout: 180000 }),
+      pollingInterval: 50,
+    })
+    .extend(viem.publicActions)
+    .extend(viem.walletActions) as Fork['client'];
 
   let closing: Promise<void> | undefined;
   const close = () =>

@@ -8,7 +8,7 @@ import { spawnAnvil } from './__fixtures__/anvil';
 import fixture from './__fixtures__/PlanFixture.json';
 import { buildFixtureRecord, fixtureClients, fixtureSources, fixtureStorage } from './__fixtures__/record';
 import { forkAt, Fork } from './fork';
-import { synthesizeRecord } from './synth';
+import { continueOnExisting, synthesizeRecord } from './synth';
 
 // not 13370, the chain id `runRpc` falls back to: a synthesis that dropped the chain id would show it
 const CHAIN_ID = 4242;
@@ -34,7 +34,13 @@ const rawDef = (name: string): RawChainDefinition => ({
   invoke: { setValue: { target: ['fixture'], func: 'setValue', args: ['42'] } },
 });
 
+// a package that completes on the fork, so a clone of it reaches the end of the step and its publish; it reports no
+// artifact, so its misc is not the misc of the cannonfile that clones it
+const childDef = (name: string): RawChainDefinition => ({ name, version: '1.0.0', var: { n: { x: '1' } } });
+
 describe('synthesizeRecord', () => {
+  const KEY = 'CANNON_PRIVATE_KEY';
+  const savedKey = process.env[KEY];
   let live: { url: string; stop(): Promise<void> };
   let clients: ReturnType<typeof fixtureClients>;
   let tmp: string;
@@ -69,14 +75,19 @@ describe('synthesizeRecord', () => {
 
   afterEach(async () => {
     jest.restoreAllMocks();
+    if (savedKey === undefined) delete process.env[KEY];
+    else process.env[KEY] = savedKey;
     await fork?.close();
     fork = undefined;
-  });
+  }, 60000);
 
   afterAll(async () => {
-    if (tmp) await fs.rm(tmp, { recursive: true, force: true });
-    await live?.stop();
-  });
+    try {
+      await live?.stop();
+    } finally {
+      if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+    }
+  }, 60000);
 
   it('a CREATE2 contract already on the chain keeps its live address', async () => {
     const storage = fixtureStorage();
@@ -120,14 +131,24 @@ describe('synthesizeRecord', () => {
   }, 60000);
 
   it('writes nothing outside memory and sends nothing to the live chain', async () => {
+    // the package of the cannonfile is on the live chain through a storage of its own, and the synthesis reads another:
+    // its misc is then in no storage but the memory of the synthesis
+    await buildFixtureRecord(live.url, rawDef('synth-quiet'), fixtureStorage());
     const storage = fixtureStorage();
-    await buildFixtureRecord(live.url, rawDef('synth-quiet'), storage);
-    const file = await cannonfile('synth-quiet', FIXTURE_STEPS('synth-quiet'));
+    await buildFixtureRecord(live.url, childDef('synth-quiet-sub'), storage);
+    const file = await cannonfile('synth-quiet', [
+      ...FIXTURE_STEPS('synth-quiet'),
+      '[clone.sub]',
+      'source = "synth-quiet-sub:1.0.0"',
+      'target = "synth-quiet-copy:1.0.0"',
+      `chainId = ${CHAIN_ID}`,
+    ]);
+    process.env[KEY] = `0x${'11'.repeat(32)}`;
     const head = await clients.pub.getBlockNumber();
     const nonce = await clients.pub.getTransactionCount({ address: clients.wallet.account.address });
     const sources = await fixtureSources(live.url, storage);
-    const put = jest.spyOn(sources.storage.loaders.ipfs, 'put');
-    const publish = jest.spyOn(sources.storage.registry, 'publish');
+    const put = jest.spyOn(storage.loader, 'put');
+    const publish = jest.spyOn(storage.registry, 'publish');
     const account = jest.spyOn(viemAccounts, 'privateKeyToAccount');
     fork = await forkAt(live.url, { chainId: CHAIN_ID, block: head });
 
@@ -139,14 +160,51 @@ describe('synthesizeRecord', () => {
       getArtifact: (n) => sources.artifact(n, file),
     });
 
+    expect(Object.fromEntries(result.failed)).toEqual({});
+    expect(Object.keys(result.record.state)).toContain('clone.sub');
     expect(put).not.toHaveBeenCalled();
     expect(publish).not.toHaveBeenCalled();
     expect(account).not.toHaveBeenCalled();
     expect(await clients.pub.getBlockNumber()).toBe(head);
     expect(await clients.pub.getTransactionCount({ address: clients.wallet.account.address })).toBe(nonce);
+    expect(await sources.storage.readBlob(result.record.miscUrl)).toBeNull();
     const misc = await result.readBlob(result.record.miscUrl);
     expect(misc.artifacts.PlanFixture.deployedBytecode).toBe(fixture.deployedBytecode);
   }, 60000);
+
+  it('a step that fails inside a clone is kept under the clone step, not under its own name', async () => {
+    const storage = fixtureStorage();
+    // CREATE2 package already on the chain: its nested build collides, as the nested definitions keep their own rules
+    await buildFixtureRecord(live.url, rawDef('synth-sub'), storage);
+    const file = await cannonfile('synth-clone', [
+      '[clone.sub]',
+      'source = "synth-sub:1.0.0"',
+      'target = "synth-sub-copy:1.0.0"',
+      `chainId = ${CHAIN_ID}`,
+    ]);
+
+    const { result } = await synth(file, storage);
+
+    expect(Array.from(result.failed.keys())).toEqual(['clone.sub']);
+    // the first nested failure; `invoke.setValue` fails after it, as a dependent
+    expect(result.failed.get('clone.sub')).toMatch(/^deploy\.fixture: The contract at the create2 destination 0x/);
+    expect(result.record.status).toBe('partial');
+  }, 60000);
+
+  it('continueOnExisting sets ifExists on every deploy and router step, and leaves its input alone', () => {
+    const raw = {
+      ...rawDef('synth-patch'),
+      router: { r: { contracts: ['fixture'] } },
+    } as unknown as RawChainDefinition;
+    const before = JSON.parse(JSON.stringify(raw));
+
+    const patched = continueOnExisting(raw) as any;
+
+    expect(patched.deploy.fixture.ifExists).toBe('continue');
+    expect(patched.router.r.ifExists).toBe('continue');
+    expect(patched.invoke.setValue.ifExists).toBeUndefined();
+    expect(raw).toEqual(before);
+  });
 
   it('refuses a cannonfile with an unknown template access', async () => {
     const file = await cannonfile('synth-nope', [

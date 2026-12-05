@@ -25,7 +25,11 @@ export interface Synthesized {
   packageRef: string;
   /** The cannonfile's own raw definition, the state the build left on the fork, the misc of that build. */
   record: DeploymentInfo;
-  /** Root steps that did not run on the fork, with the error `build()` reported (`Events.SkipDeploy`). */
+  /**
+   * Root steps that did not run on the fork, with the error `build()` reported (`Events.SkipDeploy`). A step that fails
+   * inside a `clone` is not a root step: its error is kept under the `clone.<label>` step that ran it, as
+   * `<nested step>: <error>` (the first one, when several fail).
+   */
   failed: ReadonlyMap<string, string>;
   /** Blobs the synthesis stored (misc, nested deployments) first, then the storage's own. */
   readBlob(url: string): Promise<any>;
@@ -52,7 +56,7 @@ function memoryLayer(inner: CannonLoader, blobs: Map<string, string>): CannonLoa
 }
 
 /** A deep copy of the definition whose `deploy.*` and `router.*` steps continue over a contract already at the CREATE2 address. */
-function continueOnExisting(raw: RawChainDefinition): RawChainDefinition {
+export function continueOnExisting(raw: RawChainDefinition): RawChainDefinition {
   const patched = _.cloneDeep(raw) as any;
   for (const kind of ['deploy', 'router']) {
     for (const step of Object.values<any>(patched[kind] ?? {})) step.ifExists = 'continue';
@@ -108,7 +112,13 @@ export async function synthesizeRecord(a: {
     loaders,
     a.storage.defaultLoaderScheme
   );
-  runtime.on(Events.SkipDeploy, (n: string, err: unknown) => void failed.set(n, shortError(err)));
+  runtime.on(Events.SkipDeploy, (n: string, err: unknown, depth: number) => {
+    if (depth === 0) return void failed.set(n, shortError(err));
+    // `derive()` forwards the events of a cloned package one level deeper: they belong to the root step being run
+    const root = runtime.currentStep;
+    if (!root) throw new Error(`step ${n} was skipped outside of a root step`);
+    if (!failed.has(root)) failed.set(root, `${n}: ${shortError(err)}`);
+  });
 
   const state = await build(runtime, patched, {}, await createInitialContext(patched, {}, a.chainId, {}));
   const miscUrl = await runtime.recordMisc();
