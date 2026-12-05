@@ -179,7 +179,7 @@ describe('toRows: one row per finding', () => {
         pkg: 'root',
         step: 'invoke.m',
         target: { name: 'T', address: lower },
-        call: { func: 'f', args: [5n, [6n], 'x'] },
+        call: { func: 'f', args: [5n, [6n], 'x', lower, '0xABCD'] },
         verdict: {
           status: 'checked',
           rule: 'hint:toString',
@@ -201,7 +201,7 @@ describe('toRows: one row per finding', () => {
       status: 'drift',
       order: 0,
       target: { name: 'T', address: MEMBER },
-      call: { func: 'f', args: ['5', ['6'], 'x'] },
+      call: { func: 'f', args: ['5', ['6'], 'x', MEMBER, '0xabcd'] },
       check: {
         rule: 'hint:toString',
         getter: 'getMember',

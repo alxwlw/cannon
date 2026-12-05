@@ -1,7 +1,7 @@
 import * as viem from 'viem';
 import { shortError } from '../error';
 import { HintContext } from '../hints';
-import { sameValue } from '../value';
+import { canonicalValue, sameValue } from '../value';
 import { normalize } from './normalize';
 import { ChainReader } from '../read';
 import { Check, CheckOutcome, RecordedEvents, Slot } from '../types';
@@ -37,12 +37,18 @@ function setLike(x: unknown): unknown {
     : x;
 }
 
-/** A shape in which a recorded string, a bigint and a normalized chain value for the same quantity are equal. */
-function canon(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(canon);
-  if (typeof v === 'string') return /^0x/i.test(v) ? v.toLowerCase() : v;
-  if (typeof v === 'bigint' || typeof v === 'number' || typeof v === 'boolean') return String(v);
-  return v ?? null;
+/**
+ * The shape an event arg is compared in: the canonical value, with every number, bigint and flag a string and
+ * `undefined` a `null`, so a recorded string and a typed chain value for the same quantity are equal.
+ */
+function recordedForm(v: unknown): unknown {
+  const c = canonicalValue(v);
+  if (Array.isArray(c)) return c.map(recordedForm);
+  if (typeof c === 'number' || typeof c === 'boolean') return String(c);
+  if (c !== null && typeof c === 'object' && Object.getPrototypeOf(c) === Object.prototype) {
+    return Object.fromEntries(Object.entries(c).map(([key, x]) => [key, recordedForm(x)]));
+  }
+  return c ?? null;
 }
 
 /**
@@ -61,16 +67,16 @@ function keyArgsOf(chk: Check, { setter, args }: PreparedCall): unknown[] {
  */
 function matchesRecordedEvent(actual: unknown, events: RecordedEvents | undefined, keys: unknown[]): boolean {
   if (!events) return false;
-  const target = canon(actual);
-  const single = Array.isArray(actual) && actual.length === 1 ? canon(actual[0]) : undefined;
-  const isKey = (a: unknown) => keys.some((k) => sameValue(canon(k), canon(a)));
+  const target = recordedForm(actual);
+  const single = Array.isArray(actual) && actual.length === 1 ? recordedForm(actual[0]) : undefined;
+  const isKey = (a: unknown) => keys.some((k) => sameValue(recordedForm(k), recordedForm(a)));
   return Object.values(events)
     .flat()
     .some(({ args }) => {
-      if (args.length > 1 && sameValue(canon(args), target)) return true;
+      if (args.length > 1 && sameValue(recordedForm(args), target)) return true;
       const last = args[args.length - 1];
       if (last === undefined || isKey(last)) return false;
-      return sameValue(canon(last), target) || sameValue(canon(last), single);
+      return sameValue(recordedForm(last), target) || sameValue(recordedForm(last), single);
     });
 }
 

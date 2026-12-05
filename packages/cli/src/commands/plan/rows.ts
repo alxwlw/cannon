@@ -96,20 +96,12 @@ function enumerationRow(r: EnumerationRow, pkg: string, order: number): StepResu
   });
 }
 
-/** Decoded arguments in report form: bigints become decimal strings. */
-function plain(v: unknown): unknown {
-  if (typeof v === 'bigint') return v.toString();
-  if (Array.isArray(v)) return v.map(plain);
-  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]));
-  return v;
-}
-
 const addressOf = (a: string) => canonicalValue(a) as viem.Address;
 
 function subjectFields(s: Subject): Pick<StepResult, 'target' | 'call'> {
   return {
     ...(s.target ? { target: { name: s.target.name, address: addressOf(s.target.address) } } : {}),
-    ...(s.call ? { call: { func: s.call.func, args: plain([...s.call.args]) as unknown[] } } : {}),
+    ...(s.call ? { call: { func: s.call.func, args: canonicalValue([...s.call.args]) as unknown[] } } : {}),
   };
 }
 

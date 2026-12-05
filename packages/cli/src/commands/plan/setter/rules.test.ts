@@ -30,7 +30,12 @@ const abi = viem.parseAbi([
   'function createThing(uint256 a, uint256 b)',
   'function getThingA() view returns (uint256)',
   'function getThingB() view returns (uint256)',
+  'function setAdmin(address a)',
+  'function getAdmin() view returns (address)',
+  'function setPaused(bool p)',
+  'function getPaused() view returns (bool)',
 ]);
+const ADMIN = '0x52908400098527886E0F7030069857D2E4169EE7' as viem.Address;
 const show = (x: unknown) => JSON.stringify(x, (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
 const k = (name: string, args: unknown[] = []) => callKey(ADDR, name, args);
 const NORMALIZED = 'normalized by contract (matches recorded event)';
@@ -189,6 +194,25 @@ describe('setter rules through checkSetter', () => {
 
     it('event args recorded as strings match too', async () => {
       expect((await run({ DelaySet: [{ args: ['1'] }] })).out.status).toBe('in-sync');
+    });
+
+    it('an event that recorded an address in lower case explains a checksummed chain value', async () => {
+      const values = { [k('getAdmin')]: ADMIN };
+      const { out } = await rule('setAdmin', [OWNER], {
+        values,
+        events: { AdminSet: [{ args: [ADMIN.toLowerCase()] }] },
+      });
+      expect(out).toMatchObject({ status: 'in-sync', detail: NORMALIZED });
+      expect((await rule('setAdmin', [OWNER], { values })).out.status).toBe('drift');
+    });
+
+    it('an event that recorded a flag as a string matches the typed chain value', async () => {
+      const values = { [k('getPaused')]: true };
+      const { out } = await rule('setPaused', [false], { values, events: { Paused: [{ args: ['true'] }] } });
+      expect(out).toMatchObject({ status: 'in-sync', detail: NORMALIZED });
+      expect((await rule('setPaused', [false], { values, events: { Paused: [{ args: ['false'] }] } })).out.status).toBe(
+        'drift'
+      );
     });
 
     it('stays drift when no event argument matches the chain value', async () => {

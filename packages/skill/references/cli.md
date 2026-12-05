@@ -175,8 +175,8 @@ module.exports = {
   getter, keys }`, all strings) and `detail` (a string). A falsy optional field (`null`, `undefined`, `false`, `''`)
   counts as absent. The command sets `kind` (always `enumeration`) and `order`; any other key (`kind`, `order`,
   `orphan`, `explainedBy`, unknown ones) is dropped. Addresses and values are in the same form as a check's: the
-  addresses of `target` and `slot` and the values of `check` are checksummed or lower-cased as above, a bigint in
-  `call.args` is its decimal string.
+  addresses of `target` and `slot`, the values of `check` and the values of `call.args` are checksummed or
+  lower-cased as above, a bigint in `call.args` is its decimal string.
 - If any row has another shape, the whole enumeration becomes one `(enumeration <i>)` row with status `error` and the
   detail `row <j> is not a report row: <reason>` (for example `step must be a string`); its other rows are not in the
   report, the other enumerations and the report stand.
