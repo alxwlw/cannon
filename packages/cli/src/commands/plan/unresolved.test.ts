@@ -99,6 +99,50 @@ describe('resolveSynthesis', () => {
     'invoke.usePlain': {},
   });
 
+  it('a step in failed that sits downstream of an unresolved step reads depends on', async () => {
+    const def: RawChainDefinition = {
+      name: 'plan-unresolved',
+      version: '1.0.0',
+      invoke: { a: { target: ['X'], func: 'f' }, b: { target: ['X'], func: 'g', depends: ['invoke.a'] } },
+    };
+    const r = await run(recordOf(def, {}), {
+      'invoke.a': 'boom',
+      'invoke.b': 'dependency operation not completed: invoke.a',
+    });
+    expect(r.verdicts.get('invoke.b')).toEqual({
+      status: 'unresolved',
+      detail: 'depends on invoke.a: did not run on the fork: boom',
+    });
+  });
+
+  describe('a router', () => {
+    const def: RawChainDefinition = {
+      name: 'plan-unresolved',
+      version: '1.0.0',
+      router: { Rt: { contracts: [] } },
+      invoke: { useRt: { target: ['Rt'], func: 'f', depends: ['router.Rt'] } },
+    } as unknown as RawChainDefinition;
+    const state = () => ({ 'router.Rt': contracts({ Rt: A1 }), 'invoke.useRt': {} });
+
+    it('without CREATE2 and without an anchor is unresolved, its dependent inherits it', async () => {
+      const r = await run(recordOf(def, state()));
+      expect(r.verdicts.get('router.Rt')).toEqual({
+        status: 'unresolved',
+        detail: 'not CREATE2 and no anchor for contracts.Rt',
+      });
+      expect(r.verdicts.get('invoke.useRt')).toEqual({
+        status: 'unresolved',
+        detail: 'depends on router.Rt: not CREATE2 and no anchor for contracts.Rt',
+      });
+    });
+
+    it('with an anchor takes it and has no verdict', async () => {
+      const r = await run(recordOf(def, state()), {}, { 'contracts.Rt': ANCHOR });
+      expect(r.verdicts.size).toBe(0);
+      expect(r.record.state['router.Rt'].artifacts.contracts!.Rt.address).toBe(ANCHOR);
+    });
+  });
+
   it('a CREATE2 deploy is resolved', async () => {
     const r = await run(recordOf(plainDef, plainState()));
     expect(r.verdicts.has('deploy.c2')).toBe(false);
