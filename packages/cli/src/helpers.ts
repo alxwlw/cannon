@@ -492,12 +492,15 @@ export async function getPackageReference(
 /**
  *
  * @param packageRef The package reference, eg. name:version@preset or ipfs://<cid>
+ * @param storage Where the registry lookup and the record blob are read from; without it, the registry and loaders of
+ * the CLI settings
  * @returns Package Reference string
  */
 export async function getPackageInfo(
   packageRef: string,
   givenChainId: any,
-  givenRpcUrl: string
+  givenRpcUrl?: string,
+  storage?: CannonStorage
 ): Promise<{
   fullPackageRef: string;
   chainId: number;
@@ -507,8 +510,11 @@ export async function getPackageInfo(
   let ipfsUrl = getIpfsUrl(packageRef);
   let chainId: number | undefined = undefined;
 
-  const cliSettings = resolveCliSettings();
-  const registry = await createDefaultReadRegistry(cliSettings);
+  if (!storage) {
+    const cliSettings = resolveCliSettings();
+    storage = new CannonStorage(await createDefaultReadRegistry(cliSettings), getMainLoader(cliSettings));
+  }
+  const { registry } = storage;
 
   // if its not an ipfs url, try to parse the package reference and get the ipfsUrl, or throw a parsing error
   if (!ipfsUrl) {
@@ -521,7 +527,6 @@ export async function getPackageInfo(
     }
   }
 
-  const storage = new CannonStorage(registry, getMainLoader(cliSettings));
   const deployInfo: DeploymentInfo = await storage.readBlob(ipfsUrl);
   const version = deployInfo.def.version.includes('<%=') ? deployInfo.meta.version : deployInfo.def.version;
   const { fullPackageRef } = PackageReference.from(deployInfo.def.name, version, deployInfo.def.preset);

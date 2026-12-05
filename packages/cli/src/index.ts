@@ -646,7 +646,7 @@ function nonNegativeInteger(flag: string, value: string): number {
 applyCommandsConfig(program.command('plan'), commandsConfig.plan).action(async function (packageRef, options) {
   try {
     spinner?.update({ text: 'Planning...' });
-    const { plan } = await import('./commands/plan');
+    const { runPlanCommand } = await import('./commands/plan/command');
 
     if (!options.rpcUrl) throw new Error('--rpc-url is required: cannon plan reads the chain it checks against');
     const block = options.block !== undefined ? BigInt(nonNegativeInteger('--block', options.block)) : undefined;
@@ -655,7 +655,7 @@ applyCommandsConfig(program.command('plan'), commandsConfig.plan).action(async f
 
     // the report goes to stdout: nothing of the spinner may share the stream
     logSpinnerEnd();
-    const { exitCode } = await plan({
+    process.exitCode = await runPlanCommand({
       packageRef,
       chainId,
       rpcUrl: options.rpcUrl,
@@ -667,7 +667,6 @@ applyCommandsConfig(program.command('plan'), commandsConfig.plan).action(async f
       out: options.out,
       json: Boolean(options.json),
     });
-    process.exitCode = exitCode;
   } catch (err) {
     logSpinnerEnd();
     throw err;

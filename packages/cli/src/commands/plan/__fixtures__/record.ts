@@ -1,19 +1,27 @@
+import path from 'node:path';
 import _ from 'lodash';
 import * as viem from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
   build,
   CannonLoader,
+  CannonRegistry,
   CannonSigner,
   ChainBuilderRuntime,
   ChainDefinition,
   ContractArtifact,
   createInitialContext,
+  CannonStorage,
   DeploymentInfo,
   getContentUrl,
+  IPFSLoader,
   InMemoryRegistry,
   RawChainDefinition,
 } from '@usecannon/builder';
+import { CliLoader } from '../../../loader';
+import { LocalRegistry } from '../../../registry';
+import { createChainReader } from '../read';
+import { PlanSources } from '../sources';
 import fixture from './PlanFixture.json';
 
 // Test-only. anvil's public test mnemonic: its first account is funded on every local anvil. Production code of
@@ -46,12 +54,45 @@ export class ContentLoader implements CannonLoader {
 
 /** Registry and blob store shared by several builds, so one fixture package can `pull` or `clone` another. */
 export interface FixtureStorage {
-  registry: InMemoryRegistry;
-  loader: ContentLoader;
+  registry: CannonRegistry;
+  loader: CannonLoader;
+  /** the loader scheme the blobs are stored under, and the default one of the build */
+  scheme: string;
 }
 
-export function fixtureStorage(): FixtureStorage {
-  return { registry: new InMemoryRegistry(), loader: new ContentLoader() };
+export function fixtureStorage(): FixtureStorage & { registry: InMemoryRegistry; loader: ContentLoader } {
+  return { registry: new InMemoryRegistry(), loader: new ContentLoader(), scheme: 'ipfs' };
+}
+
+/**
+ * Storage in a cannon directory, the one the CLI settings read: the local registry and the CLI's own `ipfs` loader,
+ * which keeps every blob it puts in `<cannonDirectory>/ipfs_cache` and answers reads from there (as `cannon build`
+ * writes and `getMainLoader` reads, `loader.ts:238`). Nothing here touches the network: the remote loader behind it is
+ * never reached while the cache holds the blob.
+ */
+export function localFixtureStorage(cannonDirectory: string): FixtureStorage {
+  return {
+    registry: new LocalRegistry(cannonDirectory),
+    loader: new CliLoader({
+      readIpfs: undefined,
+      writeIpfs: undefined,
+      repoLoader: new IPFSLoader('http://127.0.0.1:1'),
+      fileCacheDir: path.join(cannonDirectory, 'ipfs_cache'),
+    }),
+    scheme: 'ipfs',
+  };
+}
+
+/** The sources `plan()` reads: the node at `rpcUrl`, on `opts.block` when given, and the fixture storage. */
+export async function fixtureSources(
+  rpcUrl: string,
+  storage: FixtureStorage = fixtureStorage(),
+  opts: { block?: bigint } = {}
+): Promise<PlanSources> {
+  return {
+    chain: await createChainReader(rpcUrl, opts),
+    storage: new CannonStorage(storage.registry, { [storage.scheme]: storage.loader }, storage.scheme),
+  };
 }
 
 /**
@@ -90,7 +131,12 @@ export async function buildFixtureRecord(
   rpcUrl: string,
   rawDef: RawChainDefinition,
   storage: FixtureStorage = fixtureStorage()
-): Promise<{ record: DeploymentInfo; readBlob: (url: string) => Promise<any>; addresses: Record<string, viem.Address> }> {
+): Promise<{
+  record: DeploymentInfo;
+  readBlob: (url: string) => Promise<any>;
+  addresses: Record<string, viem.Address>;
+  url: string;
+}> {
   const chainId = await viem.createPublicClient({ transport: viem.http(rpcUrl) }).getChainId();
   const { pub: provider, wallet } = fixtureClients(rpcUrl, chainId);
   const signer: CannonSigner = { wallet, address: FIXTURE_ACCOUNT.address };
@@ -112,8 +158,8 @@ export async function buildFixtureRecord(
       },
     },
     storage.registry,
-    { ipfs: storage.loader },
-    'ipfs'
+    { [storage.scheme]: storage.loader },
+    storage.scheme
   );
 
   const def = new ChainDefinition(rawDef);
@@ -133,7 +179,7 @@ export async function buildFixtureRecord(
     chainId,
   });
   if (!url) throw new Error('fixture record was not stored');
-  await storage.registry.publish([`${rawDef.name}:${rawDef.version}@${rawDef.preset ?? 'main'}`], chainId, url);
+  await storage.registry.publish([`${rawDef.name}:${rawDef.version}@${rawDef.preset ?? 'main'}`], chainId, url, '');
   // the record as a reader loads it: stored as JSON, so event arguments are decimal strings, not the bigints of
   // the in-memory state `build()` returned
   const record: DeploymentInfo | null = await runtime.readBlob(url);
@@ -143,5 +189,5 @@ export async function buildFixtureRecord(
   for (const step of Object.values(state)) {
     for (const [name, c] of Object.entries(step.artifacts.contracts ?? {})) addresses[name] = c.address;
   }
-  return { record, readBlob: (u: string) => runtime.readBlob(u), addresses };
+  return { record, readBlob: (u: string) => runtime.readBlob(u), addresses, url };
 }

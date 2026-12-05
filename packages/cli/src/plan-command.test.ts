@@ -1,19 +1,55 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import * as viem from 'viem';
+import { RawChainDefinition } from '@usecannon/builder';
 import commandsConfig from './commands/config';
+import fixture from './commands/plan/__fixtures__/PlanFixture.json';
+import { buildFixtureRecord, fixtureClients, localFixtureStorage } from './commands/plan/__fixtures__/record';
+import { StepResult } from './commands/plan/types';
+import { CannonRpcNode, runRpc } from './rpc';
 
-const mockPlan = jest.fn();
-jest.mock('./commands/plan', () => ({ plan: (...a: unknown[]) => mockPlan(...a) }));
+const CHAIN_ID = 13370;
+const OWNER = viem.getAddress('0x0000000000000000000000000000000000000b0b');
+const abi = fixture.abi as viem.Abi;
+// a hints module whose enumeration prints to stdout: what a run prints on the way
+const NOISY = path.join(__dirname, 'commands/plan/__fixtures__/hints-noisy.cjs');
+
+const def = (name: string, extra: Partial<RawChainDefinition> = {}): RawChainDefinition => ({
+  name,
+  version: '1.0.0',
+  deploy: { fixture: { artifact: 'PlanFixture', args: [OWNER] } },
+  invoke: { setValue: { target: ['fixture'], func: 'setValue', args: ['42'] } },
+  ...extra,
+});
+
+const ENV = [
+  'CANNON_DIRECTORY',
+  'CANNON_REGISTRY_PRIORITY',
+  'CANNON_PRIVATE_KEY',
+  'CANNON_REGISTRY_ADDRESS',
+  'CANNON_REGISTRY_RPC_URL',
+  'CANNON_REGISTRY_CHAIN_ID',
+] as const;
 
 describe('cannon plan command', () => {
-  const before = process.exitCode;
-  beforeEach(() => {
-    mockPlan.mockReset();
-    mockPlan.mockResolvedValue({ report: {}, exitCode: 2 });
-    process.exitCode = undefined;
-  });
-  afterAll(() => {
-    process.exitCode = before;
-  });
-  // commander keeps option values between parses, so every run gets a fresh program
+  const exitCodeBefore = process.exitCode;
+  const envBefore = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
+  let node: CannonRpcNode;
+  let url: string;
+  let tmp: string;
+  let local: ReturnType<typeof localFixtureStorage>;
+  let stdout: jest.SpyInstance;
+
+  // The registry providers a run creates (eth-provider) re-arm a reconnect timer for ever and are not reachable from
+  // here to close. The timers are recorded, and unref'd at teardown, so they do not keep the jest worker alive.
+  const realSetTimeout = global.setTimeout;
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  let tornDown = false;
+
+  const printed = () => stdout.mock.calls.map((c) => String(c[0])).join('');
+  // commander keeps option values between parses, so every run gets a fresh program; the CLI settings are memoized per
+  // module instance, so a fresh one also reads the environment again
   const run = (...args: string[]) => {
     let cli!: typeof import('./index').default;
     jest.isolateModules(() => {
@@ -23,62 +59,225 @@ describe('cannon plan command', () => {
     return cli.parseAsync(['node', 'cannon', 'plan', ...args]);
   };
 
-  it('maps the options to PlanOptions and sets process.exitCode from the result', async () => {
-    await run(
-      'pkg:1.0.0',
-      '-n',
-      'http://rpc.invalid',
-      '-c',
-      '5',
-      '--cannonfile',
-      'c.toml',
-      '--hints',
-      'h.cjs',
-      '--block',
-      '123',
-      '--depth',
-      '2',
-      '--no-bytecode',
-      '-o',
-      'outdir',
-      '--json'
-    );
-    expect(mockPlan).toHaveBeenCalledWith({
-      packageRef: 'pkg:1.0.0',
-      chainId: 5,
-      rpcUrl: 'http://rpc.invalid',
-      cannonfile: 'c.toml',
-      hints: 'h.cjs',
-      block: 123n,
-      depth: 2,
-      bytecode: false,
-      out: 'outdir',
-      json: true,
-    });
-    expect(process.exitCode).toBe(2);
+  beforeAll(async () => {
+    global.setTimeout = ((...args: Parameters<typeof setTimeout>) => {
+      const timer = realSetTimeout(...args);
+      if (tornDown) timer.unref();
+      else timers.add(timer);
+      return timer;
+    }) as typeof setTimeout;
+    tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'cannon-plan-command-'));
+    process.env.CANNON_DIRECTORY = path.join(tmp, 'cannon');
+    process.env.CANNON_REGISTRY_PRIORITY = 'offline';
+    delete process.env.CANNON_PRIVATE_KEY;
+    local = localFixtureStorage(path.join(tmp, 'cannon'));
+    node = await runRpc({ port: 0, chainId: CHAIN_ID });
+    url = node.host;
+    // the CLI builds its registry providers before it looks at the priority: point them at the local node, so no
+    // run reaches a public RPC
+    process.env.CANNON_REGISTRY_ADDRESS = viem.getAddress('0x0000000000000000000000000000000000000c0c');
+    process.env.CANNON_REGISTRY_RPC_URL = url;
+    process.env.CANNON_REGISTRY_CHAIN_ID = String(CHAIN_ID);
+    // a fresh version stamp: the preAction version check then looks nothing up (no DNS, no `npm view`)
+    await fs.mkdir(path.join(tmp, 'cannon'), { recursive: true });
+    await fs.writeFile(path.join(tmp, 'cannon', 'version'), `0.0.0:${Math.floor(Date.now() / 1000)}`);
+  }, 60000);
+
+  beforeEach(() => {
+    process.exitCode = undefined;
+    stdout = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
   });
 
-  it('defaults: bytecode on, json off, optional values undefined; exit 0 stays 0', async () => {
-    mockPlan.mockResolvedValue({ report: {}, exitCode: 0 });
-    await run('pkg:1.0.0', '-n', 'http://rpc.invalid');
-    expect(mockPlan).toHaveBeenCalledWith({
-      packageRef: 'pkg:1.0.0',
-      chainId: undefined,
-      rpcUrl: 'http://rpc.invalid',
-      cannonfile: undefined,
-      hints: undefined,
-      block: undefined,
-      depth: undefined,
-      bytecode: true,
-      out: undefined,
-      json: false,
-    });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  afterAll(async () => {
+    process.exitCode = exitCodeBefore;
+    for (const k of ENV) {
+      if (envBefore[k] === undefined) delete process.env[k];
+      else process.env[k] = envBefore[k];
+    }
+    if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+    if (node) {
+      const exited = new Promise((resolve) => node.once('exit', resolve));
+      node.kill('SIGTERM');
+      await exited;
+    }
+    // after the node is gone the providers fail and re-arm: whatever they arm from now on is unref'd as it is created (the
+    // wrapper stays: the test environment is dropped with the file)
+    tornDown = true;
+    timers.forEach((t) => t.unref());
+  }, 60000);
+
+  /** a package that clones another, both only in the cannon directory */
+  const buildCloning = async (name: string) => {
+    await buildFixtureRecord(url, def(`${name}-child`), local);
+    await buildFixtureRecord(
+      url,
+      {
+        name,
+        version: '1.0.0',
+        clone: { x: { source: `${name}-child:1.0.0`, target: `${name}-cloned:1.0.0` } },
+      },
+      local
+    );
+  };
+
+  it('an untouched package from the cannon directory: markdown report on stdout, exit 0', async () => {
+    await buildFixtureRecord(url, def('plan-cli-untouched'), local);
+    await run('plan-cli-untouched:1.0.0', '-n', url);
+    expect(printed()).toMatch(/^# cannon plan — plan-cli-untouched:1\.0\.0@main\n/);
     expect(process.exitCode).toBe(0);
   });
 
-  it('refuses without --rpc-url and never calls plan()', async () => {
+  it('a value changed on the chain since the build: drift, exit 2 through process.exitCode', async () => {
+    const b = await buildFixtureRecord(url, def('plan-cli-drift'), local);
+    const { chain, pub, wallet } = fixtureClients(url, CHAIN_ID);
+    const hash = await wallet.writeContract({
+      address: b.addresses.fixture,
+      abi,
+      functionName: 'setValue',
+      args: [99n],
+      chain,
+    });
+    await pub.waitForTransactionReceipt({ hash });
+
+    await run('plan-cli-drift:1.0.0', '-n', url);
+    expect(process.exitCode).toBe(2);
+  });
+
+  it('a package that clones another, both only in the cannon directory: rows of both in sync, exit 0', async () => {
+    await buildCloning('plan-cli-parent');
+    await run('plan-cli-parent:1.0.0', '-n', url, '--json');
+    const report = JSON.parse(printed());
+    expect(report.steps.map((s: StepResult) => [s.pkg, s.step, s.status])).toEqual([
+      ['plan-cli-parent:1.0.0@main.x', 'deploy.fixture', 'in-sync'],
+      ['plan-cli-parent:1.0.0@main.x', 'invoke.setValue', 'in-sync'],
+    ]);
+    expect(process.exitCode).toBe(0);
+  });
+
+  it('--depth 0 leaves the cloned package out', async () => {
+    await buildCloning('plan-cli-shallow');
+    await run('plan-cli-shallow:1.0.0', '-n', url, '--json', '--depth', '0');
+    expect(JSON.parse(printed()).steps.map((s: StepResult) => [s.step, s.status])).toEqual([['clone.x', 'unchecked']]);
+  });
+
+  it('--json: stdout is the JSON report alone; what the run prints goes to stderr', async () => {
+    await buildFixtureRecord(url, def('plan-cli-json'), local);
+    const stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const write = process.stdout.write;
+    await run('plan-cli-json:1.0.0', '-n', url, '--json', '--hints', NOISY);
+    expect(JSON.parse(printed())).toMatchObject({ version: 1, package: 'plan-cli-json:1.0.0@main', chainId: CHAIN_ID });
+    expect(stderr.mock.calls.map((c) => String(c[0]))).toContain('a note from the hints module\n');
+    expect(process.stdout.write).toBe(write);
+  });
+
+  it('--json: stdout is put back when the run fails', async () => {
+    await buildFixtureRecord(url, def('plan-cli-fails'), local);
+    const write = process.stdout.write;
+    // the failure comes from inside plan(), after the run started: a hints file that is not there
+    const missing = path.join(tmp, 'no-such-hints.cjs');
+    await expect(run('plan-cli-fails:1.0.0', '-n', url, '--json', '--hints', missing)).rejects.toThrow(`--hints ${missing}`);
+    expect(process.stdout.write).toBe(write);
+    expect(printed()).toBe('');
+  });
+
+  it('--json: stdout is put back when building the sources fails', async () => {
+    await buildFixtureRecord(url, def('plan-cli-src-fails'), local);
+    const write = process.stdout.write;
+    // the failure comes from the live sources, before plan() runs: a block above the head
+    await expect(run('plan-cli-src-fails:1.0.0', '-n', url, '--json', '--block', '999999999')).rejects.toThrow(
+      'above the chain head'
+    );
+    expect(process.stdout.write).toBe(write);
+    expect(printed()).toBe('');
+  });
+
+  it('-c other than the chain of the RPC: refused with a thrown error, nothing on stdout', async () => {
+    await buildFixtureRecord(url, def('plan-cli-chain-flag'), local);
+    await expect(run('plan-cli-chain-flag:1.0.0', '-n', url, '-c', '1', '--json')).rejects.toThrow(
+      'the RPC at the given URL is chain 13370, but --chain-id is 1'
+    );
+    expect(printed()).toBe('');
+  });
+
+  it('a markdown run leaves stdout alone: the note of the hints module, then the report', async () => {
+    await buildFixtureRecord(url, def('plan-cli-md'), local);
+    await run('plan-cli-md:1.0.0', '-n', url, '--hints', NOISY);
+    expect(printed()).toMatch(/^a note from the hints module\n# cannon plan — plan-cli-md:1\.0\.0@main\n/);
+  });
+
+  it('--out writes plan.json and plan.md into a directory it creates, and still prints to stdout', async () => {
+    await buildFixtureRecord(url, def('plan-cli-out'), local);
+    const out = path.join(tmp, 'nested', 'out');
+    await run('plan-cli-out:1.0.0', '-n', url, '-o', out);
+    const json = JSON.parse(await fs.readFile(path.join(out, 'plan.json'), 'utf8'));
+    expect(json).toMatchObject({ version: 1, package: 'plan-cli-out:1.0.0@main' });
+    expect(json.steps.map((s: StepResult) => [s.step, s.status])).toEqual([
+      ['deploy.fixture', 'in-sync'],
+      ['invoke.setValue', 'in-sync'],
+    ]);
+    expect(await fs.readFile(path.join(out, 'plan.md'), 'utf8')).toBe(printed());
+  });
+
+  it('the flags reach plan(): --block pins the reads, --no-bytecode drops the bytecode row, --cannonfile lists pending', async () => {
+    const b = await buildFixtureRecord(url, def('plan-cli-flags'), local);
+    const { chain, pub, wallet } = fixtureClients(url, CHAIN_ID);
+    const before = await pub.getBlockNumber();
+    const hash = await wallet.writeContract({
+      address: b.addresses.fixture,
+      abi,
+      functionName: 'setValue',
+      args: [99n],
+      chain,
+    });
+    await pub.waitForTransactionReceipt({ hash });
+    const file = path.join(tmp, 'cannonfile.toml');
+    await fs.writeFile(
+      file,
+      [
+        'name = "plan-cli-flags"',
+        'version = "1.0.0"',
+        '[deploy.fixture]',
+        'artifact = "PlanFixture"',
+        `args = ["${OWNER}"]`,
+        '[invoke.setValue]',
+        'target = ["fixture"]',
+        'func = "setValue"',
+        'args = ["42"]',
+        '[invoke.setLimit]',
+        'target = ["fixture"]',
+        'func = "setLimit"',
+        'args = ["7", "5"]',
+        '',
+      ].join('\n')
+    );
+
+    await run(
+      'plan-cli-flags:1.0.0',
+      '-n',
+      url,
+      '-c',
+      String(CHAIN_ID),
+      '--block',
+      String(before),
+      '--no-bytecode',
+      '--cannonfile',
+      file,
+      '--json'
+    );
+    const report = JSON.parse(printed());
+    expect(report.block).toBe(before.toString());
+    expect(report.steps.map((s: StepResult) => [s.step, s.status])).toEqual([['invoke.setValue', 'in-sync']]);
+    expect(report.pending).toEqual([{ step: 'invoke.setLimit', change: 'added' }]);
+    expect(process.exitCode).toBe(2);
+  });
+
+  it('refuses without --rpc-url', async () => {
     await expect(run('pkg:1.0.0')).rejects.toThrow('--rpc-url is required');
-    expect(mockPlan).not.toHaveBeenCalled();
+    expect(printed()).toBe('');
   });
 
   it.each([
@@ -94,16 +293,18 @@ describe('cannon plan command', () => {
     ['--block', '-5'],
     ['--block', '0x10'],
     ['--block', '9007199254740993'],
-  ])('refuses %s %s with a named one-line error, before plan()', async (flag, value) => {
+  ])('refuses %s %s with a named one-line error, before the run', async (flag, value) => {
+    // plan() would go to this URL: another error would mean the flag check did not stop the command first
     await expect(run('pkg:1.0.0', '-n', 'http://rpc.invalid', flag, value)).rejects.toThrow(
       new Error(`${flag} must be a non-negative integer, got "${value}"`)
     );
-    expect(mockPlan).not.toHaveBeenCalled();
+    expect(printed()).toBe('');
   });
 
   it('accepts 0 for --depth and --block', async () => {
-    await run('pkg:1.0.0', '-n', 'http://rpc.invalid', '--depth', '0', '--block', '0');
-    expect(mockPlan).toHaveBeenCalledWith(expect.objectContaining({ depth: 0, block: 0n }));
+    await buildFixtureRecord(url, def('plan-cli-zero'), local);
+    await run('plan-cli-zero:1.0.0', '-n', url, '--json', '--depth', '0', '--block', '0');
+    expect(JSON.parse(printed()).block).toBe('0');
   });
 
   it('its help documents the exit codes and the exports of a hints module', () => {

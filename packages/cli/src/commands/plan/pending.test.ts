@@ -1,8 +1,8 @@
 import _ from 'lodash';
 import * as viem from 'viem';
-import { ChainDefinition, DeploymentInfo, InMemoryRegistry, RawChainDefinition } from '@usecannon/builder';
+import { CannonStorage, ChainDefinition, DeploymentInfo, InMemoryRegistry, RawChainDefinition } from '@usecannon/builder';
 import { CannonRpcNode, runRpc } from '../../rpc';
-import { buildFixtureRecord, ContentLoader, fixtureClients, fixtureStorage } from './__fixtures__/record';
+import { buildFixtureRecord, ContentLoader, fixtureStorage } from './__fixtures__/record';
 import { computePending, createReadOnlyRuntime } from './pending';
 import { PendingChange } from './types';
 
@@ -57,12 +57,9 @@ describe('plan pending changes', () => {
     storage: { registry: InMemoryRegistry; loader: ContentLoader },
     raw: RawChainDefinition
   ): Promise<PendingChange[]> => {
-    const { pub } = fixtureClients(url, CHAIN_ID);
     const runtime = createReadOnlyRuntime({
-      provider: pub,
       chainId: CHAIN_ID,
-      registry: storage.registry,
-      loaders: { ipfs: storage.loader },
+      storage: new CannonStorage(storage.registry, { ipfs: storage.loader }),
     });
     return computePending(record, new ChainDefinition(raw), runtime, CHAIN_ID);
   };
@@ -257,10 +254,8 @@ describe('plan pending changes', () => {
       };
       const runtimeWith = (registry: InMemoryRegistry) =>
         createReadOnlyRuntime({
-          provider: fixtureClients(url, CHAIN_ID).pub,
           chainId: CHAIN_ID,
-          registry,
-          loaders: { ipfs: mainStorage.loader },
+          storage: new CannonStorage(registry, { ipfs: mainStorage.loader }),
         });
 
       it('fails the run when the lookup fails (a network error is not a pending change)', async () => {
@@ -363,11 +358,14 @@ describe('plan pending changes', () => {
   describe('createReadOnlyRuntime', () => {
     const runtime = () =>
       createReadOnlyRuntime({
-        provider: fixtureClients(url, CHAIN_ID).pub,
         chainId: CHAIN_ID,
-        registry: new InMemoryRegistry(),
-        loaders: { ipfs: new ContentLoader() },
+        storage: new CannonStorage(new InMemoryRegistry(), { ipfs: new ContentLoader() }),
       });
+
+    it('reads no chain: its provider refuses every request', async () => {
+      const reader = runtime();
+      await expect(reader.provider.getChainId()).rejects.toThrow('the pending runtime reads no chain');
+    });
 
     it('refuses to sign for any address', async () => {
       await expect(runtime().getSigner(OWNER)).rejects.toThrow('cannon plan is read-only');

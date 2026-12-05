@@ -2,8 +2,7 @@ import _ from 'lodash';
 import * as viem from 'viem';
 import {
   addOutputsToContext,
-  CannonLoader,
-  CannonRegistry,
+  CannonStorage,
   ChainArtifacts,
   ChainBuilderContext,
   ChainBuilderRuntime,
@@ -18,29 +17,35 @@ import { PendingChange } from './types';
 const READ_ONLY = 'cannon plan is read-only';
 
 /**
- * A builder runtime that cannot sign. Both signer paths reject, and `getDefaultSigner` is always given: without
- * it the runtime would fall back to impersonating through the node's test client. No wallet client, no account.
- * It has no `getArtifact` either: nothing is compiled, artifacts come from the record's misc.
+ * A builder runtime that cannot sign and reads no chain. Both signer paths reject, and `getDefaultSigner` is always
+ * given: without it the runtime would fall back to impersonating through the node's test client. No wallet client, no
+ * account. Its provider refuses every request: the plan reads the chain through its pinned reader only, and the state
+ * of a step is computed from the record. It has no `getArtifact` either: nothing is compiled, artifacts come from the
+ * record's misc. Registry, loaders and the default loader scheme are the ones of `storage`.
  */
-export function createReadOnlyRuntime(a: {
-  provider: viem.PublicClient;
-  chainId: number;
-  registry: CannonRegistry;
-  loaders: { [scheme: string]: CannonLoader };
-}): ChainBuilderRuntime {
+export function createReadOnlyRuntime(a: { chainId: number; storage: CannonStorage }): ChainBuilderRuntime {
   const refuse = () => Promise.reject(new Error(READ_ONLY));
+  const provider = viem.createPublicClient({
+    transport: viem.custom({
+      request: async ({ method }) => {
+        throw new Error(
+          `the pending runtime reads no chain: cannon plan reads the chain through its pinned reader only (asked: ${method})`
+        );
+      },
+    }),
+  });
   return new ChainBuilderRuntime(
     {
-      provider: a.provider,
+      provider,
       chainId: a.chainId,
       snapshots: false,
       allowPartialDeploy: false,
       getSigner: refuse,
       getDefaultSigner: refuse,
     },
-    a.registry,
-    a.loaders,
-    Object.keys(a.loaders)[0]
+    a.storage.registry,
+    a.storage.loaders,
+    a.storage.defaultLoaderScheme
   );
 }
 
