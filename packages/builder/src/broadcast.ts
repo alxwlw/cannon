@@ -60,7 +60,8 @@ export type BroadcastContext = {
 // everything viem fills in by default except the nonce. The nonce is assigned exactly once per logical
 // send: local accounts consume it from their nonce manager (which never hands out a nonce lower than
 // the last one it issued, so a stale replica answering an already-used count is harmless — except for a
-// nonce that `broadcastSigned` handed back, see the registry below) and keep it across retries; json-rpc accounts leave it to the node.
+// nonce that `broadcastSigned` handed back, see the registry below) and keep it across retries; json-rpc
+// accounts leave it to the node.
 const PREPARE_PARAMETERS: viem.PrepareTransactionRequestParameterType[] = ['chainId', 'fees', 'gas', 'type'];
 
 // cannonfile `overrides.gasLimit` is a decimal string; viem expects `gas` as a bigint
@@ -204,8 +205,8 @@ async function waitForSealedReceipt(
 // Nonces handed back by exhausted sends, per nonce manager and `${address}.${chainId}` (the key viem's
 // manager uses). The viem manager cannot take an issued nonce back: `reset` clears only its delta and
 // promise maps, not the last nonce it issued, so for N > 0 (viem skips the check at 0) its next `consume`
-// would answer N + 1 and the send would wait for N forever. A handed-back nonce stays here until the next send of the same manager, address and
-// chain takes it.
+// would answer N + 1 and the send would wait for N forever. A handed-back nonce stays here until the
+// next send of the same manager, address and chain takes it.
 const handedBackNonces = new WeakMap<viem.NonceManager, Map<string, Set<number>>>();
 
 function handBackNonce(manager: viem.NonceManager, address: viem.Address, chainId: number, nonce: number): void {
@@ -243,18 +244,20 @@ async function takeNonce(
 }
 
 // Local accounts: sign and broadcast the raw transaction locally. Every attempt re-prepares on the
-// provider (fresh gas and fees), but the nonce is taken once — from the handed-back registry above, else
-// from the account's nonce manager — on whichever attempt first prepares successfully, and reused
-// unchanged after that, so a prepare failure never consumes a nonce. Before every retry the node is asked whether one of the variants signed
-// for this nonce is already known (the RPC may have accepted it and lost the reply); if so, that hash is
-// awaited instead of re-sending. One nonce per logical send means at most one variant can ever execute —
-// a retry can neither double-execute a step nor leave a nonce gap behind. A build with allowPartialDeploy
-// goes on in the same process, so a send that exhausted its attempts while the node knows none of its
-// variants hands its nonce back: the next send of the same account takes it, unless the node's pending
-// count has already passed it, and then the manager issues the next one. Only a lookup that answered
-// "not found" for every signed variant counts as "knows none"; a failed lookup keeps the nonce consumed.
-// The guard is the node's pending count, so a lagging replica that answers not-found for an accepted
-// variant and a stale count too makes the next send collide with it at the same nonce.
+// provider (fresh gas and fees), but the nonce is taken once — from the handed-back registry above,
+// else from the account's nonce manager, or a pending read when it has none — on whichever attempt
+// first prepares successfully, and reused unchanged after that, so a prepare failure never consumes a
+// nonce. Before every retry the node is asked whether one of the variants signed for this nonce is
+// already known (the RPC may have accepted it and lost the reply); if so, that hash is awaited
+// instead of re-sending. One nonce per logical send means at most one variant can ever execute — a
+// retry can neither double-execute a step nor leave a nonce gap behind. A build with
+// allowPartialDeploy goes on in the same process, so a send that exhausted its attempts while the
+// node knows none of its variants hands its nonce back: the next send of the same account takes it,
+// unless the node's pending count has already passed it, and then the manager issues the next one.
+// Only a lookup that answered "not found" for every signed variant counts as "knows none"; a failed
+// lookup keeps the nonce consumed. The guard is the node's pending count, so a lagging replica that
+// answers not-found for an accepted variant and a stale count too makes the next send collide with it
+// at the same nonce.
 async function broadcastSigned(
   ctx: BroadcastContext,
   request: BroadcastRequest,
@@ -352,10 +355,11 @@ async function broadcastViaWallet(
   );
 }
 
-// Returns the first of the given hashes the node already knows (pending or mined), or null. A lookup
-// failure other than "not found" is logged and treated as unknown: if the RPC is really down, the
-// retried send reports it. allNotFound is true only when every lookup answered "not found": a failed
-// lookup proves nothing, so the nonce of a last attempt is then not handed back.
+// Returns `known` (the first of the given hashes the node already knows, pending or mined, or null)
+// and `allNotFound`. A lookup failure other than "not found" is logged and treated as unknown: if the
+// RPC is really down, the retried send reports it. allNotFound is true only when every lookup
+// answered "not found": a failed lookup proves nothing, so the nonce of a last attempt is then not
+// handed back.
 async function findKnownTransaction(
   provider: viem.PublicClient,
   hashes: viem.Hash[]
