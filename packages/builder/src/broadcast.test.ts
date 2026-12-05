@@ -39,6 +39,8 @@ type Harness = {
   walletSends: Record<string, unknown>[];
   known: Set<viem.Hash>;
   setPriorityFee: (hex: viem.Hex) => void;
+  // the pending transaction count the fake node answers eth_getTransactionCount with (STALE_NONCE by default)
+  setPendingNonce: (hex: viem.Hex) => void;
 };
 
 function makeHarness(
@@ -61,6 +63,7 @@ function makeHarness(
   const walletSends: Record<string, unknown>[] = [];
   const known = new Set<viem.Hash>();
   let priorityFee: viem.Hex = '0x1';
+  let pendingNonce: viem.Hex = STALE_NONCE;
 
   const nextBlockHash = (): viem.Hash => {
     if (blockHashes.length === 0) return REAL_BLOCK_HASH;
@@ -78,7 +81,7 @@ function makeHarness(
           case 'eth_chainId':
             return viem.numberToHex(CHAIN.id);
           case 'eth_getTransactionCount':
-            return STALE_NONCE;
+            return pendingNonce;
           case 'eth_estimateGas':
             return '0x5208';
           case 'eth_getBlockByNumber':
@@ -201,6 +204,9 @@ function makeHarness(
     known,
     setPriorityFee: (hex) => {
       priorityFee = hex;
+    },
+    setPendingNonce: (hex) => {
+      pendingNonce = hex;
     },
   };
 }
@@ -410,6 +416,99 @@ describe('broadcast.ts', () => {
       expect(h.signedNonces()).toEqual([5, 5, 5, 5]);
       expect(onRetry).toHaveBeenCalledTimes(3);
       expect(h.receipts).toEqual([]);
+    });
+
+    it('hands the nonce to the next send when retries are exhausted and the node knows none of the signed variants', async () => {
+      const h = makeHarness();
+      const ctx = { signer: h.signer, provider: h.provider, policy: fastPolicy };
+      h.sendErrors.push(new Error('first'), new Error('second'), new Error('third'), new Error('fourth'));
+
+      await expect(broadcastTransaction(ctx, request)).rejects.toThrow('fourth');
+      const receipt = await broadcastTransaction(ctx, request);
+
+      // with allowPartialDeploy the build goes on after the failed step: the next send fills the nonce, no gap
+      expect(h.signedNonces()).toEqual([5, 5, 5, 5, 5]);
+      expect(h.consume).toHaveBeenCalledTimes(1);
+      expect(h.calls.eth_getTransactionCount).toBe(2);
+      expect(receipt.transactionHash).toBe(viem.keccak256(h.rawSends[4]));
+    });
+
+    it('consumes past a handed-back nonce the node already counts as pending', async () => {
+      const h = makeHarness();
+      const ctx = { signer: h.signer, provider: h.provider, policy: fastPolicy };
+      h.sendErrors.push(new Error('first'), new Error('second'), new Error('third'), new Error('fourth'));
+
+      await expect(broadcastTransaction(ctx, request)).rejects.toThrow();
+      h.setPendingNonce('0x6');
+      await broadcastTransaction(ctx, request);
+
+      expect(h.signedNonces()).toEqual([5, 5, 5, 5, 6]);
+      expect(h.consume).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the manager floor after a handed-back nonce was sent', async () => {
+      const h = makeHarness();
+      const ctx = { signer: h.signer, provider: h.provider, policy: fastPolicy };
+      h.sendErrors.push(new Error('first'), new Error('second'), new Error('third'), new Error('fourth'));
+
+      await expect(broadcastTransaction(ctx, request)).rejects.toThrow();
+      await broadcastTransaction(ctx, request);
+      await broadcastTransaction(ctx, request);
+
+      expect(h.signedNonces()).toEqual([5, 5, 5, 5, 5, 6]);
+      expect(h.consume).toHaveBeenCalledTimes(2);
+    });
+
+    it('hands a handed-back nonce back again when its send is exhausted too', async () => {
+      const h = makeHarness();
+      const ctx = { signer: h.signer, provider: h.provider, policy: fastPolicy };
+      for (let i = 0; i < 8; i++) h.sendErrors.push(new Error(`error ${i}`));
+
+      await expect(broadcastTransaction(ctx, request)).rejects.toThrow();
+      await expect(broadcastTransaction(ctx, request)).rejects.toThrow();
+      await broadcastTransaction(ctx, request);
+
+      expect(h.signedNonces()).toEqual([5, 5, 5, 5, 5, 5, 5, 5, 5]);
+      expect(h.consume).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the nonce taken when the lookup of the signed variants failed', async () => {
+      const h = makeHarness();
+      const ctx = { signer: h.signer, provider: h.provider, policy: { ...fastPolicy, retries: 0 } };
+      // the node kept the transaction, but the lookup that would show it fails
+      h.sendErrors.push(new Error('socket hang up'));
+      h.lookupErrors.push(new Error('rpc down'));
+
+      await expect(broadcastTransaction(ctx, request)).rejects.toThrow('socket hang up');
+      await broadcastTransaction(ctx, request);
+
+      expect(h.signedNonces()).toEqual([5, 6]);
+      expect(h.consume).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not hand the nonce back when a later attempt of the send succeeds', async () => {
+      const h = makeHarness();
+      const ctx = { signer: h.signer, provider: h.provider, policy: fastPolicy };
+      h.sendErrors.push(new Error('first'));
+
+      await broadcastTransaction(ctx, request);
+      await broadcastTransaction(ctx, request);
+
+      expect(h.signedNonces()).toEqual([5, 5, 6]);
+      expect(h.consume).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the nonce taken when the node knows a variant of the failed send', async () => {
+      const h = makeHarness();
+      const ctx = { signer: h.signer, provider: h.provider, policy: { ...fastPolicy, retries: 0 } };
+      // the node accepted the transaction but the reply was lost: it knows the variant
+      h.sendErrors.push(new Error('socket hang up'));
+
+      await broadcastTransaction(ctx, request);
+      await broadcastTransaction(ctx, request);
+
+      expect(h.signedNonces()).toEqual([5, 6]);
+      expect(h.consume).toHaveBeenCalledTimes(2);
     });
 
     it('does not retry when a json-rpc signer rejected the request', async () => {
