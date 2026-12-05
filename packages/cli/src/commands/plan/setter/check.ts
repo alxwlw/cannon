@@ -39,7 +39,8 @@ function setLike(x: unknown): unknown {
 
 /**
  * The shape an event arg is compared in: the canonical value, with every number, bigint and flag a string, arrays
- * element by element and `undefined` a `null` (a chain value is never a plain object: a tuple is an array), so a recorded string and a typed chain value for the same quantity are equal.
+ * element by element and `undefined` a `null` (a chain value is never a plain object: a tuple is an array), so a
+ * recorded string and a typed chain value for the same quantity are equal.
  */
 function recordedForm(v: unknown): unknown {
   const c = canonicalValue(v);
