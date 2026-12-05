@@ -1,8 +1,9 @@
+import * as http from 'node:http';
 import * as viem from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { CannonRpcNode, runRpc } from '../../rpc';
 import fixture from './__fixtures__/PlanFixture.json';
-import { countTransportFailures, createChainReader, isTransportError, PinnedChain } from './read';
+import { countTransportFailures, createChainReader, isTransportError, PinnedChain, RPC_RETRY } from './read';
 
 const CHAIN_ID = 13370;
 // anvil's well-known first dev key: test-only, used by this test and never by production code
@@ -159,4 +160,56 @@ describe('transport failures', () => {
     await expect(counted.getTransaction('0x01')).rejects.toBe(boom);
     expect([counted.chainId, counted.blockNumber, counted.transportFailures()]).toEqual([1, 7n, 2]);
   });
+});
+
+describe('retries against a rate-limited RPC', () => {
+  // the longest 429 window measured on the public RPC of the target network, 2026-12-05 (OSS-21)
+  const MEASURED_429_WINDOW_MS = 1327;
+
+  // HTTP 429 (no Retry-After) for windowMs after the first request, then eth_chainId 0x343a and eth_blockNumber 0x10,
+  // for a single request and for a batch (array body, array reply)
+  const rateLimitedRpc = async (windowMs: number): Promise<{ url: string; close(): Promise<void> }> => {
+    let firstAt: number | undefined;
+    const answer = (r: { id: number; method: string }) => ({
+      jsonrpc: '2.0',
+      id: r.id,
+      result: r.method === 'eth_chainId' ? '0x343a' : '0x10',
+    });
+    const server = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        firstAt ??= Date.now();
+        if (Date.now() - firstAt < windowMs) {
+          res.writeHead(429, { 'content-type': 'application/json' });
+          res.end('{"jsonrpc":"2.0","id":null,"error":{"code":-32005,"message":"Rate limit exceeded"}}');
+          return;
+        }
+        const parsed = JSON.parse(body);
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(Array.isArray(parsed) ? parsed.map(answer) : answer(parsed)));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as { port: number };
+    return {
+      url: `http://127.0.0.1:${port}`,
+      close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    };
+  };
+
+  it('the retry budget outlasts the measured 429 window with a margin', () => {
+    const waits = Array.from({ length: RPC_RETRY.retryCount }, (_, i) => (1 << i) * RPC_RETRY.retryDelay);
+    expect(waits.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(1.5 * MEASURED_429_WINDOW_MS);
+  });
+
+  it('createChainReader rides out a 429 window as long as the measured one', async () => {
+    const { url, close } = await rateLimitedRpc(MEASURED_429_WINDOW_MS);
+    try {
+      const reader = await createChainReader(url);
+      expect([reader.chainId, reader.blockNumber]).toEqual([13370, 16n]);
+    } finally {
+      await close();
+    }
+  }, MEASURED_429_WINDOW_MS + 20_000);
 });

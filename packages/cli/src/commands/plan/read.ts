@@ -16,9 +16,12 @@ export interface PinnedChain extends ChainReader {
   readonly chainId: number;
 }
 
+// outlasts the longest 429 window measured on the target network's public RPC with a 1.5x margin (OSS-21)
+export const RPC_RETRY = { retryCount: 4, retryDelay: 150 } as const;
+
 export async function createChainReader(rpcUrl: string, opts: { block?: bigint } = {}): Promise<PinnedChain> {
   const client = viem.createPublicClient({
-    transport: viem.http(rpcUrl, { batch: { batchSize: 40, wait: 20 }, retryCount: 4, timeout: 60000 }),
+    transport: viem.http(rpcUrl, { batch: { batchSize: 40, wait: 20 }, ...RPC_RETRY, timeout: 60000 }),
   });
   const [chainId, head] = await Promise.all([client.getChainId(), client.getBlockNumber()]);
   if (opts.block !== undefined && opts.block > head) {
