@@ -10,6 +10,7 @@ export type Verdict =
   | { status: 'skipped' }
   | { status: 'unchecked'; detail?: string }
   | { status: 'error'; detail: string }
+  | { status: 'unresolved'; detail: string }
   | { status: 'checked'; rule: string; outcome: CheckOutcome }
   | { status: 'code'; comparison: CodeComparison; expected: number | null; actual: number | null };
 
@@ -19,7 +20,7 @@ export interface Subject {
   call?: { func: string; args: readonly unknown[] };
 }
 
-export type OrphanVerdict = Exclude<Verdict, { status: 'code' }>;
+export type OrphanVerdict = Exclude<Verdict, { status: 'code' | 'unresolved' }>;
 
 export type Finding =
   | ({ of: 'step'; pkg: string; step: string; verdict: Verdict } & Subject)
@@ -129,6 +130,8 @@ function stepFields(v: Verdict): Pick<StepResult, 'status' | 'check' | 'slot' | 
       return { status: 'unchecked', ...(v.detail ? { detail: v.detail } : {}) };
     case 'error':
       return { status: 'error', detail: v.detail };
+    case 'unresolved':
+      return { status: 'unresolved', detail: v.detail };
     case 'checked':
       return { status: v.outcome.status, ...checkedFields(v) };
     case 'code':

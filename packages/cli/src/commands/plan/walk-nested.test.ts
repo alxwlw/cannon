@@ -5,7 +5,7 @@ import { CannonRpcNode, runRpc } from '../../rpc';
 import { buildFixtureRecord, fixtureStorage } from './__fixtures__/record';
 import { createChainReader } from './read';
 import { StepResult } from './types';
-import { toRows } from './rows';
+import { toRows, Verdict } from './rows';
 import { walkRecord as walkFindings, WalkOptions } from './walk';
 
 // the rows of the walk alone: the (enumeration) rows that linking adds after them are not what these tests are about
@@ -119,6 +119,19 @@ describe('walkRecord: nested packages', () => {
     expect(cloned).not.toBe(child.addresses.fixture);
     expect(rows.map((r) => r.target?.address)).toEqual(Array(3).fill(cloned));
     expect(rows[1].check?.actual).toEqual(['46']);
+  });
+
+  it('known verdicts act on the root package only: a nested step of the same name is checked as before', async () => {
+    const verdicts = new Map<string, Verdict>([
+      ['invoke.setValue', { status: 'unresolved', detail: 'root only' }],
+      ['invoke.touchChild', { status: 'unresolved', detail: 'root only' }],
+    ]);
+    const rows = await walkAt(parent, { verdicts });
+    expect(shape(rows)).toEqual([
+      ['root.child', 'deploy.fixture', 'deploy', 'in-sync', 0],
+      ['root.child', 'invoke.setValue', 'invoke', 'in-sync', 1],
+      ['root', 'invoke.touchChild', 'invoke', 'unresolved', 2],
+    ]);
   });
 
   it('legacy provision.* is a clone: walked the same way, its own row reported as kind clone', async () => {

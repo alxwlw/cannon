@@ -28,6 +28,8 @@ export interface WalkOptions {
   depth: number;
   /** false: no deployed bytecode rows, and the package's misc blob is never read. */
   bytecode: boolean;
+  /** Verdicts of the root package's steps known before any read, by step name (`<kind>.<label>`). */
+  verdicts?: ReadonlyMap<string, Verdict>;
 }
 
 type Artifact = { deployedBytecode?: string; immutableReferences?: unknown };
@@ -57,7 +59,7 @@ function immutableRangesOf(artifact: Artifact | undefined): ByteRange[] | undefi
  */
 export async function walkRecord(record: DeploymentInfo, pkgPath: string, opts: WalkOptions): Promise<Finding[]> {
   const findings: Finding[] = [];
-  await walkPackage(record, pkgPath, opts.depth, opts, findings, new Set());
+  await walkPackage(record, pkgPath, opts.depth, opts, findings, new Set(), opts.verdicts);
   return findings;
 }
 
@@ -67,7 +69,8 @@ async function walkPackage(
   depth: number,
   opts: WalkOptions,
   rows: Finding[],
-  seen: Set<string>
+  seen: Set<string>,
+  verdicts?: ReadonlyMap<string, Verdict>
 ): Promise<void> {
   let def: ChainDefinition;
   let steps: string[];
@@ -91,15 +94,22 @@ async function walkPackage(
       continue;
     }
 
+    // a verdict known before any read; the root package alone has them
+    const known = verdicts?.get(n);
     let cfg: StepConfig;
     try {
       cfg = def.getConfig(n, ctx);
     } catch (e) {
-      rows.push(recorded ? step({ status: 'error', detail: `render: ${shortError(e)}` }) : notExecuted());
+      if (known) rows.push(step(known));
+      else rows.push(recorded ? step({ status: 'error', detail: `render: ${shortError(e)}` }) : notExecuted());
       continue;
     }
     // `build()` skips such a step without recording it, so its absence is not news
     if (cfg.chains && !cfg.chains.includes(opts.chainId)) continue;
+    if (known) {
+      rows.push(step(known));
+      continue;
+    }
     if (!recorded) {
       rows.push(notExecuted());
       continue;

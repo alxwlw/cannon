@@ -7,7 +7,7 @@ import { buildFixtureRecord, fixtureClients } from './__fixtures__/record';
 import { HintContext, HintsModule } from './hints';
 import { ChainReader, createChainReader } from './read';
 import { StepResult } from './types';
-import { toRows } from './rows';
+import { toRows, Verdict } from './rows';
 import { walkRecord as walkFindings, WalkOptions } from './walk';
 
 // the rows of the walk alone: the (enumeration) rows that linking adds after them are not what these tests are about
@@ -304,6 +304,86 @@ describe('walkRecord', () => {
     });
     const rows = byStep(await walkRecord(router, 'root', await opts()), 'router.r');
     expect(rows.map((r) => [r.kind, r.status, r.target?.name])).toEqual([['router', 'in-sync', 'Router']]);
+  });
+
+  describe('known verdicts', () => {
+    const unresolved = { status: 'unresolved', detail: 'known before any read' } as const;
+    const verdictsOf = (...entries: [string, Verdict][]) => new Map<string, Verdict>(entries);
+    /** a reader that records every call it is asked for */
+    const spied = (reader: ChainReader, asked: string[]): ChainReader => ({
+      blockNumber: reader.blockNumber,
+      call: (address, fn, args) => {
+        asked.push(`call ${fn.name}`);
+        return reader.call(address, fn, args);
+      },
+      getCode: (address) => {
+        asked.push('getCode');
+        return reader.getCode(address);
+      },
+      getTransaction: (hash) => reader.getTransaction(hash),
+    });
+
+    it('a step with a verdict is one row with that verdict and no read for it; an unchecked verdict comes out as is', async () => {
+      const asked: string[] = [];
+      const verdicts = verdictsOf(
+        ['invoke.setValue', unresolved],
+        ['invoke.setLimit', { status: 'unchecked', detail: 'kept as is' }]
+      );
+      const reader = spied(await createChainReader(url, { block: baseBlock }), asked);
+      const rows = await walkRecord(main.record, 'root', await opts({ reader, verdicts }));
+      expect(byStep(rows, 'invoke.setValue').map(brief)).toEqual([
+        { step: 'invoke.setValue', kind: 'invoke', status: 'unresolved', rule: undefined, detail: unresolved.detail },
+      ]);
+      expect(byStep(rows, 'invoke.setLimit').map(brief)).toEqual([
+        { step: 'invoke.setLimit', kind: 'invoke', status: 'unchecked', rule: undefined, detail: 'kept as is' },
+      ]);
+      expect(asked).not.toContain('call getValue');
+      expect(asked).not.toContain('call getLimit');
+      // the other steps are read as without verdicts
+      expect(byStep(rows, 'invoke.setDelay')[0].status).toBe('in-sync');
+    });
+
+    it('a verdict wins over never executed too, and a step with a verdict reads no bytecode', async () => {
+      const asked: string[] = [];
+      const record = edited((r) => delete r.state['invoke.setValue']);
+      const verdicts = verdictsOf(['invoke.setValue', unresolved], ['deploy.fixture', unresolved]);
+      const reader = spied(await createChainReader(url, { block: baseBlock }), asked);
+      const rows = await walkRecord(record, 'root', await opts({ reader, verdicts }));
+      expect(byStep(rows, 'invoke.setValue').map((r) => r.status)).toEqual(['unresolved']);
+      expect(byStep(rows, 'deploy.fixture').map((r) => r.status)).toEqual(['unresolved']);
+      expect(asked).not.toContain('getCode');
+    });
+
+    it('a step excluded by chains gives no row even with a verdict for it', async () => {
+      const verdicts = verdictsOf(['invoke.otherChain', unresolved]);
+      const variants = await buildFixtureRecord(url, VARIANTS);
+      const rows = await walkRecord(
+        variants.record,
+        'root',
+        await opts({ readBlob: variants.readBlob, reader: await createChainReader(url), verdicts })
+      );
+      expect(byStep(rows, 'invoke.otherChain')).toEqual([]);
+    });
+
+    it('a step whose config does not render gives its known verdict, not a render error', async () => {
+      const record = edited((r) => {
+        (r.def.invoke as Record<string, Record<string, unknown>>).setValue.args = ['<%= settings.missing.deep %>'];
+      });
+      const without = await walkRecord(record, 'root', await opts());
+      expect(byStep(without, 'invoke.setValue')[0].detail).toMatch(/^render: /);
+      const verdicts = verdictsOf(['invoke.setValue', unresolved]);
+      const rows = await walkRecord(record, 'root', await opts({ verdicts }));
+      expect(byStep(rows, 'invoke.setValue').map(brief)).toEqual([
+        { step: 'invoke.setValue', kind: 'invoke', status: 'unresolved', rule: undefined, detail: unresolved.detail },
+      ]);
+    });
+
+    it('a step the hints skip stays skipped even with a verdict for it', async () => {
+      const hints: HintsModule = { skip: ['invoke.init'] };
+      const verdicts = verdictsOf(['invoke.init', unresolved]);
+      const rows = await walkRecord(main.record, 'root', await opts({ hints, verdicts }));
+      expect(byStep(rows, 'invoke.init').map((r) => r.status)).toEqual(['skipped']);
+    });
   });
 
   it('a declared step absent from the record is unchecked as never executed', async () => {

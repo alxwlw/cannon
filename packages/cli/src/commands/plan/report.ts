@@ -11,6 +11,7 @@ export function buildReport(a: {
   pending: PendingChange[];
   transportFailures?: number;
   generatedAt?: Date;
+  mode?: PlanReport['mode'];
 }): PlanReport {
   const counts: Record<string, number> = {};
   for (const s of a.steps) {
@@ -30,7 +31,7 @@ export function buildReport(a: {
     package: a.pkg,
     chainId: a.chainId,
     block: a.block.toString(),
-    mode: 'record',
+    mode: a.mode ?? 'record',
     generatedAt: (a.generatedAt ?? new Date()).toISOString(),
     summary,
     steps: a.steps,
@@ -94,6 +95,12 @@ export function toMarkdown(report: PlanReport): string {
     '',
     `chain id ${report.chainId}, block ${report.block}, generated ${report.generatedAt}`,
     '',
+    ...(report.mode === 'recordless'
+      ? [
+          `No record: the cannonfile was built on a local fork of block ${report.block}, every check reads block ${report.block}.`,
+          '',
+        ]
+      : []),
     '## Summary',
     '',
     ...table(
@@ -136,6 +143,12 @@ export function toMarkdown(report: PlanReport): string {
     lines.push('');
   }
 
+  lines.push(
+    ...section(
+      'Unresolved',
+      report.steps.filter((s) => s.status === 'unresolved')
+    )
+  );
   lines.push(
     ...section(
       'Not checked',
