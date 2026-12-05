@@ -9,7 +9,7 @@ import commandsConfig from '../config';
 import fixture from './__fixtures__/PlanFixture.json';
 import { buildFixtureRecord, fixtureClients, fixtureSources, fixtureStorage } from './__fixtures__/record';
 import { plan, PlanOptions } from './index';
-import { exitCodeOf } from './report';
+import { exitCodeOf } from './rows';
 
 const CHAIN_ID = 13370;
 const OWNER = viem.getAddress('0x0000000000000000000000000000000000000b0b');
@@ -230,6 +230,34 @@ describe('plan() orchestration', () => {
     expect(report.steps.map((s) => s.order)).toEqual([0, 1, 2, 3]);
   });
 
+  it('enumerations see the walk rows already linked: the (enumeration) row of a list is among them', async () => {
+    const storage = fixtureStorage();
+    const member = '0x00000000000000000000000000000000000a11ce';
+    await buildFixtureRecord(
+      url,
+      def('plan-enum-linked', {
+        invoke: {
+          setValue: { target: ['fixture'], func: 'setValue', args: ['42'] },
+          allowA: { target: ['fixture'], func: 'addToAllowlist', args: [member] },
+        },
+      }),
+      storage
+    );
+    const hints = path.join(tmp, 'hints-enum-linked.cjs');
+    await fs.writeFile(
+      hints,
+      `module.exports = { enumerations: [
+        async ({ results }) => [{ pkg: 'root', step: 'enum.' + results.map((r) => r.step + '=' + r.status).join(','), status: 'unchecked' }],
+      ] };`
+    );
+
+    const report = await plan(options({ packageRef: 'plan-enum-linked:1.0.0', hints }), await fixtureSources(url, storage));
+
+    expect(report.steps.map((s) => s.step).find((n) => n.startsWith('enum.'))).toBe(
+      'enum.deploy.fixture=in-sync,invoke.allowA=in-sync,invoke.setValue=in-sync,(enumeration)=in-sync'
+    );
+  });
+
   it('a failing enumeration is one error row; the other enumerations and the report stand', async () => {
     const storage = fixtureStorage();
     await buildFixtureRecord(url, def('plan-enum-fail'), storage);
@@ -269,9 +297,9 @@ describe('plan() orchestration', () => {
         kind: 'enumeration',
         status: 'error',
         order: 4,
-        detail: 'an enumeration must return an array of rows',
+        detail: 'row 0 is not a report row: not an object',
       },
-      { pkg: 'root', step: 'enum.good', kind: 'enum', status: 'unchecked', order: 5 },
+      { pkg: 'root', step: 'enum.good', kind: 'enumeration', status: 'unchecked', order: 5 },
     ]);
     expect(report.steps.slice(0, 2).map((s) => [s.step, s.status])).toEqual([
       ['deploy.fixture', 'in-sync'],

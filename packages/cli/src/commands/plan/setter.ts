@@ -2,9 +2,8 @@ import * as viem from 'viem';
 import { RecordedEvents, runCheck, shortError } from './check';
 import { deriveCheck } from './derive';
 import { HintsModule, makeRead } from './hints';
-import { canonicalValue } from './normalize';
 import { ChainReader } from './read';
-import { CheckOutcome, StepResult } from './types';
+import { CheckOutcome } from './types';
 
 export interface SetterCall {
   step: string;
@@ -32,16 +31,6 @@ export function decodeArgs(setter: viem.AbiFunction, args: readonly unknown[]): 
   const abi: viem.Abi = [setter];
   const data = viem.encodeFunctionData({ abi, functionName: setter.name, args: [...args] });
   return viem.decodeFunctionData({ abi, data }).args ?? [];
-}
-
-/** A hint outcome where it enters the report: values in the canonical shape (`canonicalValue`), slot address checksummed. */
-function canonicalOutcome(o: CheckOutcome): CheckOutcome {
-  return {
-    ...o,
-    expected: canonicalValue(o.expected),
-    actual: canonicalValue(o.actual),
-    ...(o.slot ? { slot: { ...o.slot, address: canonicalValue(o.slot.address) as viem.Address } } : {}),
-  };
 }
 
 /** Why a value a hint returned is not a check outcome (`CheckOutcome`), or null when its shape is one. */
@@ -84,7 +73,7 @@ export async function checkSetter(c: SetterCall): Promise<SetterVerdict> {
     if (outcome) {
       const problem = outcomeProblem(outcome);
       if (problem) return { status: 'error', detail: `hint ${name}: not a check outcome: ${problem}` };
-      return { status: 'checked', rule: `hint:${name}`, outcome: canonicalOutcome(outcome) };
+      return { status: 'checked', rule: `hint:${name}`, outcome };
     }
   }
   const check = deriveCheck(c.setter, c.abi);
@@ -93,17 +82,5 @@ export async function checkSetter(c: SetterCall): Promise<SetterVerdict> {
     status: 'checked',
     rule: check.rule,
     outcome: await runCheck(check, c.setter, [...c.args], c.address, c.reader, c.events),
-  };
-}
-
-/** The report fields of a checked verdict: the check, and the slot and detail when the outcome has them. */
-export function checkFields(
-  v: Extract<SetterVerdict, { status: 'checked' }>
-): Pick<StepResult, 'check' | 'slot' | 'detail'> {
-  const { outcome } = v;
-  return {
-    check: { rule: v.rule, getter: outcome.getter, expected: outcome.expected, actual: outcome.actual },
-    ...(outcome.slot ? { slot: outcome.slot } : {}),
-    ...(outcome.detail ? { detail: outcome.detail } : {}),
   };
 }

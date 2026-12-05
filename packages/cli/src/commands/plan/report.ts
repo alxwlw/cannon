@@ -40,12 +40,6 @@ export function toJson(report: PlanReport): string {
   return JSON.stringify(report, bigintReplacer, 2) + '\n';
 }
 
-export function exitCodeOf(report: PlanReport): 0 | 2 {
-  const drift = report.steps.some((s) => s.status === 'drift' || s.orphan?.conflicting === true);
-  const pending = report.pending.some((p) => p.change === 'added' || p.change === 'changed' || p.change === 'removed');
-  return drift || pending ? 2 : 0;
-}
-
 /** One table cell: truncated first, then escaped so that a value can never break the table. */
 function cell(text: string | undefined): string {
   if (!text) return '';

@@ -65,32 +65,6 @@ describe('checkSetter', () => {
   });
 });
 
-describe('checkSetter: a hint outcome where it enters', () => {
-  it('is canonical: bigints as decimal strings, addresses and the slot address checksummed', async () => {
-    const lower = MEMBER.toLowerCase() as viem.Address;
-    const hint = async (): Promise<CheckOutcome> => ({
-      status: 'drift',
-      getter: 'getMember',
-      expected: [7n, lower],
-      actual: { amount: 9n, who: lower, flags: [true] },
-      slot: { address: lower, getter: 'getMember', keys: '["1"]' },
-      detail: 'from the hint',
-    });
-    expect(await checkSetter(call({ hints: { checks: { toString: hint } } }))).toEqual({
-      status: 'checked',
-      rule: 'hint:toString',
-      outcome: {
-        status: 'drift',
-        getter: 'getMember',
-        expected: ['7', MEMBER],
-        actual: { amount: '9', who: MEMBER, flags: [true] },
-        slot: { address: MEMBER, getter: 'getMember', keys: '["1"]' },
-        detail: 'from the hint',
-      },
-    });
-  });
-});
-
 describe('checkSetter: a hint that returns no check outcome', () => {
   const slotProblem = 'slot must have string address, getter and keys';
   it.each([
@@ -122,7 +96,7 @@ describe('checkSetter: a hint outcome that is valid or falls through', () => {
     expect(await run({ status: 'error', getter: 'g', expected: 1n, actual: 1n })).toEqual({
       status: 'checked',
       rule: 'hint:toString',
-      outcome: { status: 'error', getter: 'g', expected: '1', actual: '1' },
+      outcome: { status: 'error', getter: 'g', expected: 1n, actual: 1n },
     });
   });
 
@@ -144,7 +118,7 @@ describe('checkSetter: a hint outcome that is valid or falls through', () => {
     expect(await run({ status: 'in-sync', getter: 'g', expected: 1n, actual: 1n, slot: false })).toEqual({
       status: 'checked',
       rule: 'hint:toString',
-      outcome: { status: 'in-sync', getter: 'g', expected: '1', actual: '1', slot: false },
+      outcome: { status: 'in-sync', getter: 'g', expected: 1n, actual: 1n, slot: false },
     });
   });
 
@@ -160,7 +134,7 @@ describe('checkSetter: a hint outcome with a null slot', () => {
     expect(await checkSetter(call({ hints: { checks: { toString: hint } } }))).toEqual({
       status: 'checked',
       rule: 'hint:toString',
-      outcome: { status: 'in-sync', getter: 'g', expected: '1', actual: '1', slot: null },
+      outcome: { status: 'in-sync', getter: 'g', expected: 1n, actual: 1n, slot: null },
     });
   });
 });

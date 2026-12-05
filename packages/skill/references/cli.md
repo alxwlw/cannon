@@ -140,8 +140,19 @@ module.exports = {
   },
   // steps never checked: names or RegExps
   skip: ['invoke.initialize', /^invoke\.legacy/],
-  // each sees the walked rows and the same pinned `read`, and returns more report rows
-  enumerations: [async ({ results, read }) => []],
+  // each sees the walked rows, linked as the report will have them (`superseded`, `explainedBy`,
+  // `orphan.conflicting`, the `(enumeration)` rows of lists; their `order` may differ in the report), and the same
+  // pinned `read`, and returns more report rows
+  enumerations: [
+    async ({ results, read }) => [
+      {
+        step: 'enum.members',
+        status: 'drift',
+        check: { rule: 'enum:members', getter: 'getMembers', expected: ['0x…'], actual: ['0x…', '0x…'] },
+        detail: 'members on chain not declared: 0x…',
+      },
+    ],
+  ],
 };
 ```
 
@@ -150,10 +161,25 @@ module.exports = {
 - `slot.keys` is a string that must identify exactly one value (for example the JSON of the key arguments): rows of one
   slot are linked in build order (the rows of a cloned package stand at its `clone` step), so a drift that a later step
   overwrote is superseded and an orphan that wrote the live value explains the drift.
+- Rows an enumeration returns do not take part in this linking: they neither supersede a declared step's drift nor
+  explain one, and a declared drift on their slot stays `drift`.
 - A check that throws, or returns anything but a falsy value (`null`, `undefined`: the automatic rule runs) or an
   outcome of that shape (`status` is `in-sync`, `drift` or `error`, `getter` a string, `slot` — a falsy one counts as
   none — with string `address`, `getter` and `keys`), makes its row `error`; an enumeration that throws, or returns anything but an array of rows, is
-  one `(enumeration <i>)` row with status `error`.
+  one `(enumeration <i>)` row with status `error`. A value in an outcome or a row that cannot be put in report form
+  (for example a cyclic object) makes the row of that step, orphan or enumeration `error` with the detail
+  `report form: <reason>`; the rest of the report stands.
+- A row an enumeration returns has `step` (a string) and `status` (`in-sync`, `drift`, `unchecked` or `error`), and
+  may have `pkg` (a string; the checked package by default), `target` (`{ name, address }`), `call` (`{ func, args }`,
+  `args` an array), `check` (`{ rule, getter, expected, actual }`, `rule` and `getter` strings), `slot` (`{ address,
+  getter, keys }`, all strings) and `detail` (a string). A falsy optional field (`null`, `undefined`, `false`, `''`)
+  counts as absent. The command sets `kind` (always `enumeration`) and `order`; any other key (`kind`, `order`,
+  `orphan`, `explainedBy`, unknown ones) is dropped. Addresses and values are in the same form as a check's: the
+  addresses of `target` and `slot` and the values of `check` are checksummed or lower-cased as above, a bigint in
+  `call.args` is its decimal string.
+- If any row has another shape, the whole enumeration becomes one `(enumeration <i>)` row with status `error` and the
+  detail `row <j> is not a report row: <reason>` (for example `step must be a string`); its other rows are not in the
+  report, the other enumerations and the report stand.
 
 ## Publish Command
 

@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { plan } from './index';
-import { exitCodeOf, toJson, toMarkdown } from './report';
+import { exitCodeOf } from './rows';
+import { toJson, toMarkdown } from './report';
 import { liveSources } from './sources';
 
 export interface PlanCommandOptions {

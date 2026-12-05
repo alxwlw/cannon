@@ -1,4 +1,4 @@
-import { buildReport, exitCodeOf, toJson, toMarkdown } from './report';
+import { buildReport, toJson, toMarkdown } from './report';
 import { PendingChange, PlanReport, StepResult } from './types';
 
 const ADDR = '0x00000000000000000000000000000000000000a1' as const;
@@ -93,37 +93,6 @@ describe('buildReport', () => {
     const r = report(steps, pending);
     expect(r.steps).toEqual(steps);
     expect(r.pending).toEqual(pending);
-  });
-});
-
-describe('exitCodeOf', () => {
-  it('is 0 without rows', () => {
-    expect(exitCodeOf(report())).toBe(0);
-  });
-
-  it('is 2 for a drift step', () => {
-    expect(exitCodeOf(report([driftStep()]))).toBe(2);
-  });
-
-  it('is 0 for a non-conflicting orphan only', () => {
-    expect(exitCodeOf(report([orphan('o', false)]))).toBe(0);
-  });
-
-  it('is 2 for a conflicting orphan', () => {
-    expect(exitCodeOf(report([orphan('o', true)]))).toBe(2);
-  });
-
-  it('is 0 for may-change only', () => {
-    expect(exitCodeOf(report([], [{ step: 's', change: 'may-change' }]))).toBe(0);
-  });
-
-  it.each(['added', 'changed', 'removed'] as const)('is 2 for a %s pending change', (change) => {
-    expect(exitCodeOf(report([], [{ step: 's', change }]))).toBe(2);
-  });
-
-  it('is 0 for unchecked, skipped, superseded, in-sync and error only', () => {
-    const steps = (['unchecked', 'skipped', 'superseded', 'in-sync', 'error'] as const).map((status) => step({ status }));
-    expect(exitCodeOf(report(steps))).toBe(0);
   });
 });
 

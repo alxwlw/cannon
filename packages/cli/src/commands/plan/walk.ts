@@ -15,10 +15,10 @@ import { ByteRange, compareCode } from './bytecode';
 import { RecordedEvents, shortError } from './check';
 import { HintsModule, isSkipped } from './hints';
 import { kindOf } from './kind';
-import { checkOrphan } from './link';
+import { checkOrphan } from './orphan';
 import { ChainReader } from './read';
-import { checkFields, checkSetter, decodeArgs } from './setter';
-import { StepResult } from './types';
+import { Finding, Subject, Verdict } from './rows';
+import { checkSetter, decodeArgs } from './setter';
 
 export interface WalkOptions {
   chainId: number;
@@ -31,7 +31,6 @@ export interface WalkOptions {
   bytecode: boolean;
 }
 
-type Row = Omit<StepResult, 'order'>;
 type Artifact = { deployedBytecode?: string; immutableReferences?: unknown };
 /** The rendered fields this walker reads; `getConfig` returns the action's own config type. */
 type StepConfig = { chains?: number[]; target?: string | string[]; func?: string; args?: unknown[]; abi?: string };
@@ -39,7 +38,6 @@ type StepConfig = { chains?: number[]; target?: string | string[]; func?: string
 const NOT_EXECUTED = 'declared, not in record (never executed)';
 const PULLED = 'pulled package — not checked';
 const BEYOND_DEPTH = 'nested package beyond --depth';
-const PACKAGE_STEP = '(package)';
 
 const byteLength = (hex: string | undefined) => (hex ? hex.replace(/^0x/i, '').length / 2 : null);
 
@@ -67,13 +65,13 @@ function findSetter(abi: viem.Abi, func: string): viem.AbiFunction | undefined {
  * it cloned. A pulled package is someone else's deployment: it is neither walked nor checked, its step is one
  * `unchecked` row, as is a clone step past `depth`.
  * Never throws because of one step: a step that cannot be rendered or checked is an `error` row.
- * `order` is the index in the returned array; the rows of a cloned package stand at its `clone` step, where
- * `build()` runs it.
+ * Returns findings, not rows (`toRows` makes the rows); the findings of a cloned package stand at its `clone` step,
+ * where `build()` runs it.
  */
-export async function walkRecord(record: DeploymentInfo, pkgPath: string, opts: WalkOptions): Promise<StepResult[]> {
-  const rows: Row[] = [];
-  await walkPackage(record, pkgPath, opts.depth, opts, rows, new Set());
-  return rows.map((r, order) => ({ ...r, order }));
+export async function walkRecord(record: DeploymentInfo, pkgPath: string, opts: WalkOptions): Promise<Finding[]> {
+  const findings: Finding[] = [];
+  await walkPackage(record, pkgPath, opts.depth, opts, findings, new Set());
+  return findings;
 }
 
 async function walkPackage(
@@ -81,7 +79,7 @@ async function walkPackage(
   pkg: string,
   depth: number,
   opts: WalkOptions,
-  rows: Row[],
+  rows: Finding[],
   seen: Set<string>
 ): Promise<void> {
   let def: ChainDefinition;
@@ -90,7 +88,7 @@ async function walkPackage(
     def = new ChainDefinition(record.def);
     steps = def.topologicalActions;
   } catch (e) {
-    rows.push({ pkg, step: PACKAGE_STEP, kind: 'package', status: 'error', detail: `definition: ${shortError(e)}` });
+    rows.push({ of: 'package', pkg, verdict: { status: 'error', detail: `definition: ${shortError(e)}` } });
     return;
   }
 
@@ -113,10 +111,10 @@ async function walkPackage(
     built.set(n, _.merge(artifacts, own));
 
     const kind = kindOf(n);
-    const base = { pkg, step: n, kind };
-    const notExecuted = (): Row => ({ ...base, status: 'unchecked', detail: NOT_EXECUTED });
+    const step = (verdict: Verdict): Finding => ({ of: 'step', pkg, step: n, verdict });
+    const notExecuted = () => step({ status: 'unchecked', detail: NOT_EXECUTED });
     if (isSkipped(opts.hints, n)) {
-      rows.push({ ...base, status: 'skipped' });
+      rows.push(step({ status: 'skipped' }));
       continue;
     }
 
@@ -124,7 +122,7 @@ async function walkPackage(
     try {
       cfg = def.getConfig(n, ctx);
     } catch (e) {
-      rows.push(recorded ? { ...base, status: 'error', detail: `render: ${shortError(e)}` } : notExecuted());
+      rows.push(recorded ? step({ status: 'error', detail: `render: ${shortError(e)}` }) : notExecuted());
       continue;
     }
     // `build()` skips such a step without recording it, so its absence is not news
@@ -141,13 +139,13 @@ async function walkPackage(
         // the rows of the cloned package stand here, where `build()` runs the clone
         for (const [name, imp] of Object.entries(own.imports ?? {})) if (imp?.url) await walkImport(name, imp.url);
       } else {
-        rows.push({ ...base, status: 'unchecked', detail: BEYOND_DEPTH });
+        rows.push(step({ status: 'unchecked', detail: BEYOND_DEPTH }));
       }
     } else if (kind === 'pull') {
       // a pulled package is someone else's deployment, its drift is not this package's: one row, no walk
-      rows.push({ ...base, status: 'unchecked', detail: PULLED });
+      rows.push(step({ status: 'unchecked', detail: PULLED }));
     } else if (opts.bytecode) {
-      for (const [name, c] of Object.entries(own.contracts ?? {})) rows.push(await checkCode(n, kind, name, c));
+      for (const [name, c] of Object.entries(own.contracts ?? {})) rows.push(await checkCode(n, name, c));
     }
   }
 
@@ -158,16 +156,16 @@ async function walkPackage(
     const all = _.cloneDeep(initialCtx);
     for (const s of Object.values(state)) addOutputsToContext(all, s.artifacts ?? {});
     for (const n of orphans) {
-      const found = await checkOrphan({
-        pkg,
-        step: n,
-        artifacts: state[n].artifacts ?? {},
-        ctx: all,
-        reader: opts.reader,
-        hints: opts.hints,
-        order: rows.length,
-      });
-      rows.push(...found);
+      rows.push(
+        ...(await checkOrphan({
+          pkg,
+          step: n,
+          artifacts: state[n].artifacts ?? {},
+          ctx: all,
+          reader: opts.reader,
+          hints: opts.hints,
+        }))
+      );
     }
   }
 
@@ -175,7 +173,7 @@ async function walkPackage(
     if (seen.has(url)) return;
     seen.add(url);
     const sub = `${pkg}.${name}`;
-    const fail = (detail: string) => rows.push({ pkg: sub, step: PACKAGE_STEP, kind: 'package', status: 'error', detail });
+    const fail = (detail: string) => rows.push({ of: 'package', pkg: sub, verdict: { status: 'error', detail } });
     let child: DeploymentInfo | null;
     try {
       child = await opts.readBlob(url);
@@ -190,11 +188,9 @@ async function walkPackage(
     // `clone` builds on this chain, so only a foreign or edited record lands here: its addresses mean nothing on this one
     if (typeof child.chainId === 'number' && child.chainId !== opts.chainId) {
       rows.push({
+        of: 'package',
         pkg: sub,
-        step: PACKAGE_STEP,
-        kind: 'package',
-        status: 'unchecked',
-        detail: `deployed on chain ${child.chainId}, not on ${opts.chainId}`,
+        verdict: { status: 'unchecked', detail: `deployed on chain ${child.chainId}, not on ${opts.chainId}` },
       });
       return;
     }
@@ -206,24 +202,30 @@ async function walkPackage(
     cfg: StepConfig,
     ctx: ChainBuilderContext,
     txns: NonNullable<ChainArtifacts['txns']>
-  ): Promise<Row[]> {
-    const base = { pkg, step: n, kind: 'invoke' };
+  ): Promise<Finding[]> {
+    const step = (verdict: Verdict, subject: Subject = {}): Finding => ({
+      of: 'step',
+      pkg,
+      step: n,
+      verdict,
+      ...subject,
+    });
     const targets = typeof cfg.target === 'string' ? [cfg.target] : cfg.target ?? [];
     let customAbi: viem.Abi | null;
     try {
       customAbi = resolveAbi(cfg.abi, ctx);
     } catch (e) {
-      return [{ ...base, status: 'error', detail: `abi: ${shortError(e)}` }];
+      return [step({ status: 'error', detail: `abi: ${shortError(e)}` })];
     }
     const label = n.split('.')[1];
-    const out: Row[] = [];
+    const out: Finding[] = [];
     for (const t of targets) {
       // `build()` names the transaction of each target this way
       const events: RecordedEvents = txns[targets.length === 1 ? label : `${label}_${t}`]?.events ?? {};
       try {
         out.push(await checkTarget(n, t, cfg, customAbi, ctx, events));
       } catch (e) {
-        out.push({ ...base, status: 'error', detail: `target ${t}: ${shortError(e)}` });
+        out.push(step({ status: 'error', detail: `target ${t}: ${shortError(e)}` }));
       }
     }
     return out;
@@ -236,15 +238,15 @@ async function walkPackage(
     customAbi: viem.Abi | null,
     ctx: ChainBuilderContext,
     events: RecordedEvents
-  ): Promise<Row> {
-    const base = { pkg, step: n, kind: 'invoke' };
+  ): Promise<Finding> {
+    const step = (verdict: Verdict, subject: Subject = {}): Finding => ({ of: 'step', pkg, step: n, verdict, ...subject });
     let contract: { address: viem.Address; abi: viem.Abi };
     if (viem.isAddress(t)) {
-      if (!customAbi) return { ...base, status: 'error', detail: `target ${t}: an address target needs abi` };
+      if (!customAbi) return step({ status: 'error', detail: `target ${t}: an address target needs abi` });
       contract = { address: viem.getAddress(t), abi: customAbi };
     } else {
       const found = getContractFromPath(ctx, t);
-      if (!found) return { ...base, status: 'error', detail: `target ${t} not found` };
+      if (!found) return step({ status: 'error', detail: `target ${t} not found` });
       contract = { address: found.address, abi: customAbi ?? found.abi };
     }
 
@@ -252,20 +254,17 @@ async function walkPackage(
     const target = { name: t, address: contract.address };
     const setter = findSetter(contract.abi, cfg.func ?? '');
     if (!setter) {
-      return {
-        ...base,
-        target,
-        call: { func: cfg.func ?? '', args },
-        status: 'error',
-        detail: `setter ${cfg.func} not in ABI`,
-      };
+      return step(
+        { status: 'error', detail: `setter ${cfg.func} not in ABI` },
+        { target, call: { func: cfg.func ?? '', args } }
+      );
     }
-    const withCall = { ...base, target, call: { func: setter.name, args } };
+    const withCall = { target, call: { func: setter.name, args } };
     let decoded: readonly unknown[];
     try {
       decoded = decodeArgs(setter, args);
     } catch (e) {
-      return { ...withCall, status: 'error', detail: `args: ${shortError(e)}` };
+      return step({ status: 'error', detail: `args: ${shortError(e)}` }, withCall);
     }
     const verdict = await checkSetter({
       step: n,
@@ -277,26 +276,20 @@ async function walkPackage(
       reader: opts.reader,
       hints: opts.hints,
     });
-    if (verdict.status !== 'checked') return { ...withCall, status: verdict.status, detail: verdict.detail };
-    return { ...withCall, status: verdict.outcome.status, ...checkFields(verdict) };
+    return step(verdict, withCall);
   }
 
-  async function checkCode(n: string, kind: string, name: string, c: ContractData): Promise<Row> {
-    // the step's own kind: a router or diamond contract is not counted as a deploy
-    const base = { pkg, step: n, kind, target: { name, address: c.address } };
+  async function checkCode(n: string, name: string, c: ContractData): Promise<Finding> {
+    const subject = { target: { name, address: c.address } };
+    const found = (verdict: Verdict): Finding => ({ of: 'step', pkg, step: n, verdict, ...subject });
     try {
       const artifacts = await loadMisc();
       const art = artifacts[`${c.sourceName}:${c.contractName}`] ?? artifacts[c.contractName] ?? artifacts[name];
       const code = await opts.reader.getCode(c.address);
-      const r = compareCode(code, art?.deployedBytecode, immutableRangesOf(art));
-      return {
-        ...base,
-        status: r.status,
-        check: { rule: 'code', getter: 'getCode', expected: byteLength(art?.deployedBytecode), actual: byteLength(code) },
-        ...(r.detail ? { detail: r.detail } : {}),
-      };
+      const comparison = compareCode(code, art?.deployedBytecode, immutableRangesOf(art));
+      return found({ status: 'code', comparison, expected: byteLength(art?.deployedBytecode), actual: byteLength(code) });
     } catch (e) {
-      return { ...base, status: 'error', detail: shortError(e) };
+      return found({ status: 'error', detail: shortError(e) });
     }
   }
 }
