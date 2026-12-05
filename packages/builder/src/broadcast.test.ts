@@ -472,6 +472,20 @@ describe('broadcast.ts', () => {
       expect(h.consume).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps the nonce taken when the lookup of the signed variants failed', async () => {
+      const h = makeHarness();
+      const ctx = { signer: h.signer, provider: h.provider, policy: { ...fastPolicy, retries: 0 } };
+      // the node kept the transaction, but the lookup that would show it fails
+      h.sendErrors.push(new Error('socket hang up'));
+      h.lookupErrors.push(new Error('rpc down'));
+
+      await expect(broadcastTransaction(ctx, request)).rejects.toThrow('socket hang up');
+      await broadcastTransaction(ctx, request);
+
+      expect(h.signedNonces()).toEqual([5, 6]);
+      expect(h.consume).toHaveBeenCalledTimes(2);
+    });
+
     it('does not hand the nonce back when a later attempt of the send succeeds', async () => {
       const h = makeHarness();
       const ctx = { signer: h.signer, provider: h.provider, policy: fastPolicy };
