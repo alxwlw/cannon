@@ -5,7 +5,9 @@ export type ByteRange = { start: number; length: number };
 
 // `__$<34 hex>$__` is 40 chars = 20 bytes: a library link reference in unlinked bytecode
 const LINK_PLACEHOLDER = /__\$[0-9a-f]{34}\$__/g;
-const IMMUTABLE_TOLERANCE_BYTES = 32;
+// an immutable is a 32-byte zero slot right after PUSH32 in the artifact
+const IMMUTABLE_SLOT_BYTES = 32;
+const PUSH32 = '7f';
 
 const normalize = (hex: string) => hex.replace(/^0x/i, '').toLowerCase();
 
@@ -68,9 +70,26 @@ export function compareCode(
     };
   }
 
-  const largest = Math.max(...ranges.map(([s, e]) => e - s));
-  if (largest <= IMMUTABLE_TOLERANCE_BYTES) {
-    return { status: 'in-sync', detail: `equal modulo ${ranges.length} immutable slot(s)` };
+  // the start of the slot that holds the whole range [s, e), if the artifact has one
+  const slotOf = (s: number, e: number): number | undefined => {
+    const codeBytes = b.length / 2;
+    for (let w = Math.max(1, e - IMMUTABLE_SLOT_BYTES); w <= s; w++) {
+      if (w + IMMUTABLE_SLOT_BYTES > codeBytes) break;
+      if (b.slice((w - 1) * 2, w * 2) !== PUSH32) continue;
+      if (b.slice(w * 2, (w + IMMUTABLE_SLOT_BYTES) * 2) === '00'.repeat(IMMUTABLE_SLOT_BYTES)) return w;
+    }
+    return undefined;
+  };
+  const slots = new Set<number>();
+  const outside: [number, number][] = [];
+  for (const [s, e] of ranges) {
+    const w = slotOf(s, e);
+    if (w === undefined) outside.push([s, e]);
+    else slots.add(w);
   }
-  return { status: 'drift', detail: `${ranges.length} differing range(s), largest ${largest} bytes` };
+  if (outside.length === 0) return { status: 'in-sync', detail: `equal modulo ${slots.size} immutable slot(s)` };
+  return {
+    status: 'drift',
+    detail: `${outside.length} differing range(s) outside PUSH32 immutable slots, first at byte ${outside[0][0]}`,
+  };
 }

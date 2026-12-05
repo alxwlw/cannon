@@ -654,7 +654,7 @@ describe('walkRecord', () => {
       ]);
     });
 
-    it('masks exactly the immutable ranges the artifact declares; without them the size heuristic applies', async () => {
+    it('masks exactly the immutable ranges the artifact declares; without them a difference outside a zero PUSH32 slot of the artifact is drift', async () => {
       const deployedBytecode = flip(fixture.deployedBytecode, [100, 300]);
       const rowWith = async (extra: Record<string, unknown>) =>
         (await codeRows({ readBlob: withMisc({ PlanFixture: { ...fixture, deployedBytecode, ...extra } }).readBlob }))[0];
@@ -670,7 +670,10 @@ describe('walkRecord', () => {
         status: 'drift',
         detail: '2 differing range(s) outside immutables, first at byte 100',
       });
-      expect(await rowWith({})).toMatchObject({ status: 'in-sync', detail: 'equal modulo 2 immutable slot(s)' });
+      expect(await rowWith({})).toMatchObject({
+        status: 'drift',
+        detail: '2 differing range(s) outside PUSH32 immutable slots, first at byte 100',
+      });
     });
 
     it('a misc blob that cannot be read errors the bytecode rows and nothing else', async () => {

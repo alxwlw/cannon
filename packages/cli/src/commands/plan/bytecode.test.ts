@@ -22,17 +22,52 @@ describe('compareCode', () => {
     expect(r).toEqual({ status: 'in-sync' });
   });
 
-  it('tolerates one 32-byte differing range as immutables and says so', () => {
-    const r = compareCode(hex(withRange(BODY, 10, 32, 0xff), meta(0x11)), hex(BODY, meta(0x11)));
-    expect(r.status).toBe('in-sync');
-    expect(r.detail).toMatch(/1 immutable/);
+  // the artifact's immutable slot: PUSH32 (0x7f) at startByte - 1, then 32 zero bytes
+  const slotAt = (body: string, startByte: number) =>
+    withRange(withRange(body, startByte - 1, 1, 0x7f), startByte, 32, 0x00);
+
+  it('tolerates a difference inside a zero PUSH32 slot of the artifact and says so', () => {
+    const exp = slotAt(BODY, 10);
+    const r = compareCode(hex(withRange(exp, 10, 32, 0xff), meta(0x11)), hex(exp, meta(0x11)));
+    expect(r).toEqual({ status: 'in-sync', detail: 'equal modulo 1 immutable slot(s)' });
   });
 
-  it('reports the number of tolerated ranges', () => {
-    const two = withRange(withRange(BODY, 10, 4, 0xff), 50, 4, 0xee);
-    const r = compareCode(hex(two, meta(0x11)), hex(BODY, meta(0x11)));
-    expect(r.status).toBe('in-sync');
-    expect(r.detail).toMatch(/2 immutable/);
+  it('counts slots, not differing ranges: an address in a slot splits its difference into pieces', () => {
+    const exp = slotAt(slotAt(BODY, 10), 50);
+    const onchain = withRange(withRange(withRange(exp, 22, 4, 0xff), 30, 4, 0xee), 60, 4, 0xdd);
+    const r = compareCode(hex(onchain, meta(0x11)), hex(exp, meta(0x11)));
+    expect(r).toEqual({ status: 'in-sync', detail: 'equal modulo 2 immutable slot(s)' });
+  });
+
+  it('two immutables back to back are two slots', () => {
+    const exp = slotAt(slotAt(BODY, 10), 43); // 7f at 9, zeros 10..41, 7f at 42, zeros 43..74
+    const r = compareCode(hex(withRange(withRange(exp, 10, 32, 0xff), 43, 32, 0xee), meta(0x11)), hex(exp, meta(0x11)));
+    expect(r).toEqual({ status: 'in-sync', detail: 'equal modulo 2 immutable slot(s)' });
+  });
+
+  it('is drift for a changed constant: a small difference where the artifact has no zero PUSH32 slot', () => {
+    // PUSH2 0x1234 in the artifact, PUSH2 0x1235 on chain
+    const exp = withRange(withRange(withRange(BODY, 20, 1, 0x61), 21, 1, 0x12), 22, 1, 0x34);
+    const r = compareCode(hex(withRange(exp, 22, 1, 0x35), meta(0x11)), hex(exp, meta(0x11)));
+    expect(r).toEqual({ status: 'drift', detail: '1 differing range(s) outside PUSH32 immutable slots, first at byte 22' });
+  });
+
+  it('is drift when the zero window is not preceded by PUSH32', () => {
+    const exp = withRange(BODY, 10, 32, 0x00); // byte 9 is 0x60 (PUSH1)
+    const r = compareCode(hex(withRange(exp, 10, 32, 0xff), meta(0x11)), hex(exp, meta(0x11)));
+    expect(r.status).toBe('drift');
+  });
+
+  it('is drift when a difference starts before the slot', () => {
+    const exp = slotAt(BODY, 10); // slot 10..41
+    const r = compareCode(hex(withRange(exp, 6, 8, 0xff), meta(0x11)), hex(exp, meta(0x11)));
+    expect(r).toEqual({ status: 'drift', detail: '1 differing range(s) outside PUSH32 immutable slots, first at byte 6' });
+  });
+
+  it('is drift when a difference runs past the end of the slot', () => {
+    const exp = slotAt(BODY, 10); // slot 10..41
+    const r = compareCode(hex(withRange(exp, 40, 4, 0xff), meta(0x11)), hex(exp, meta(0x11)));
+    expect(r).toEqual({ status: 'drift', detail: '1 differing range(s) outside PUSH32 immutable slots, first at byte 40' });
   });
 
   it('is in-sync with no tolerance detail when immutableRanges cover the difference', () => {
@@ -45,7 +80,7 @@ describe('compareCode', () => {
   it('is drift for a 33-byte differing range', () => {
     const r = compareCode(hex(withRange(BODY, 10, 33, 0xff), meta(0x11)), hex(BODY, meta(0x11)));
     expect(r.status).toBe('drift');
-    expect(r.detail).toMatch(/largest 33 bytes/);
+    expect(r.detail).toMatch(/outside PUSH32 immutable slots, first at byte 10/);
   });
 
   it('is drift for a 33-byte range even when immutableRanges cover its first 32 bytes', () => {
@@ -93,13 +128,19 @@ describe('compareCode', () => {
     it('is drift for a 33-byte difference reaching the last byte', () => {
       const r = compareCode(hex(tail(33), meta(0x11)), hex(BODY, meta(0x11)));
       expect(r.status).toBe('drift');
-      expect(r.detail).toMatch(/largest 33 bytes/);
+      expect(r.detail).toMatch(/outside PUSH32 immutable slots, first at byte 67/);
     });
 
-    it('tolerates a 1-byte difference in the last byte as an immutable slot', () => {
+    it('a slot that ends with the last byte of the code is a slot', () => {
+      const exp = slotAt(BODY, 68); // zeros 68..99
+      const r = compareCode(hex(withRange(exp, 99, 1, 0xff), meta(0x11)), hex(exp, meta(0x11)));
+      expect(r).toEqual({ status: 'in-sync', detail: 'equal modulo 1 immutable slot(s)' });
+    });
+
+    it('is drift for 1 byte at the end where the artifact has no slot', () => {
       const r = compareCode(hex(tail(1), meta(0x11)), hex(BODY, meta(0x11)));
-      expect(r.status).toBe('in-sync');
-      expect(r.detail).toMatch(/1 immutable/);
+      expect(r.status).toBe('drift');
+      expect(r.detail).toMatch(/first at byte 99/);
     });
 
     it('is drift for a 1-byte difference in the last byte outside the given immutableRanges', () => {
@@ -118,7 +159,7 @@ describe('compareCode', () => {
     it('does not strip anything when the encoded length exceeds the code', () => {
       const r = compareCode(hex(withRange(BODY, 10, 33, 0xff), 'ffff'), hex(BODY, 'ffff'));
       expect(r.status).toBe('drift');
-      expect(r.detail).toMatch(/largest 33 bytes/);
+      expect(r.detail).toMatch(/outside PUSH32 immutable slots, first at byte 10/);
     });
   });
 
@@ -140,9 +181,9 @@ describe('compareCode', () => {
     it('does not merge the link slot into an adjacent immutable range', () => {
       // 20-byte link directly followed by a 32-byte immutable: 52 contiguous bytes differ,
       // yet each part is legitimate
-      const imm = byte(0xff, 32);
+      const imm = byte(0x7f) + byte(0xff, 32);
       const onchain = linkedOnchain(imm);
-      const expected = expectedWithLink(byte(0x00, 32));
+      const expected = expectedWithLink(byte(0x7f) + byte(0x00, 32));
       const r = compareCode(hex(onchain, meta(0x11)), hex(expected, meta(0x11)));
       expect(r.status).toBe('in-sync');
       expect(r.detail).toMatch(/1 immutable/);
