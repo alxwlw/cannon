@@ -23,7 +23,14 @@ const def = (name: string, extra: Partial<RawChainDefinition> = {}): RawChainDef
   ...extra,
 });
 
-const ENV = ['CANNON_DIRECTORY', 'CANNON_REGISTRY_PRIORITY', 'CANNON_PRIVATE_KEY'] as const;
+const ENV = [
+  'CANNON_DIRECTORY',
+  'CANNON_REGISTRY_PRIORITY',
+  'CANNON_PRIVATE_KEY',
+  'CANNON_REGISTRY_ADDRESS',
+  'CANNON_REGISTRY_RPC_URL',
+  'CANNON_REGISTRY_CHAIN_ID',
+] as const;
 
 describe('cannon plan command', () => {
   const exitCodeBefore = process.exitCode;
@@ -33,6 +40,12 @@ describe('cannon plan command', () => {
   let tmp: string;
   let local: ReturnType<typeof localFixtureStorage>;
   let stdout: jest.SpyInstance;
+
+  // The registry providers a run creates (eth-provider) re-arm a reconnect timer for ever and are not reachable from
+  // here to close. The timers are recorded, and unref'd at teardown, so they do not keep the jest worker alive.
+  const realSetTimeout = global.setTimeout;
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  let tornDown = false;
 
   const printed = () => stdout.mock.calls.map((c) => String(c[0])).join('');
   // commander keeps option values between parses, so every run gets a fresh program; the CLI settings are memoized per
@@ -47,6 +60,12 @@ describe('cannon plan command', () => {
   };
 
   beforeAll(async () => {
+    global.setTimeout = ((...args: Parameters<typeof setTimeout>) => {
+      const timer = realSetTimeout(...args);
+      if (tornDown) timer.unref();
+      else timers.add(timer);
+      return timer;
+    }) as typeof setTimeout;
     tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'cannon-plan-command-'));
     process.env.CANNON_DIRECTORY = path.join(tmp, 'cannon');
     process.env.CANNON_REGISTRY_PRIORITY = 'offline';
@@ -54,6 +73,14 @@ describe('cannon plan command', () => {
     local = localFixtureStorage(path.join(tmp, 'cannon'));
     node = await runRpc({ port: 0, chainId: CHAIN_ID });
     url = node.host;
+    // the CLI builds its registry providers before it looks at the priority: point them at the local node, so no
+    // run reaches a public RPC
+    process.env.CANNON_REGISTRY_ADDRESS = viem.getAddress('0x0000000000000000000000000000000000000c0c');
+    process.env.CANNON_REGISTRY_RPC_URL = url;
+    process.env.CANNON_REGISTRY_CHAIN_ID = String(CHAIN_ID);
+    // a fresh version stamp: the preAction version check then looks nothing up (no DNS, no `npm view`)
+    await fs.mkdir(path.join(tmp, 'cannon'), { recursive: true });
+    await fs.writeFile(path.join(tmp, 'cannon', 'version'), `0.0.0:${Math.floor(Date.now() / 1000)}`);
   }, 60000);
 
   beforeEach(() => {
@@ -72,10 +99,15 @@ describe('cannon plan command', () => {
       else process.env[k] = envBefore[k];
     }
     if (tmp) await fs.rm(tmp, { recursive: true, force: true });
-    if (!node) return;
-    const exited = new Promise((resolve) => node.once('exit', resolve));
-    node.kill('SIGTERM');
-    await exited;
+    if (node) {
+      const exited = new Promise((resolve) => node.once('exit', resolve));
+      node.kill('SIGTERM');
+      await exited;
+    }
+    // after the node is gone the providers fail and re-arm: whatever they arm from now on is unref'd as it is created (the
+    // wrapper stays: the test environment is dropped with the file)
+    tornDown = true;
+    timers.forEach((t) => t.unref());
   });
 
   /** a package that clones another, both only in the cannon directory */
@@ -164,6 +196,10 @@ describe('cannon plan command', () => {
     await run('plan-cli-out:1.0.0', '-n', url, '-o', out);
     const json = JSON.parse(await fs.readFile(path.join(out, 'plan.json'), 'utf8'));
     expect(json).toMatchObject({ version: 1, package: 'plan-cli-out:1.0.0@main' });
+    expect(json.steps.map((s: StepResult) => [s.step, s.status])).toEqual([
+      ['deploy.fixture', 'in-sync'],
+      ['invoke.setValue', 'in-sync'],
+    ]);
     expect(await fs.readFile(path.join(out, 'plan.md'), 'utf8')).toBe(printed());
   });
 

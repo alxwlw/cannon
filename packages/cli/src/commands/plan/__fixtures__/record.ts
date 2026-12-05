@@ -64,7 +64,7 @@ export function fixtureStorage(): FixtureStorage & { registry: InMemoryRegistry;
 /**
  * Storage in a cannon directory, the one the CLI settings read: the local registry and the CLI's own `ipfs` loader,
  * which keeps every blob it puts in `<cannonDirectory>/ipfs_cache` and answers reads from there (as `cannon build`
- * writes and `getMainLoader` reads, `loader.ts:236`). Nothing here touches the network: the remote loader behind it is
+ * writes and `getMainLoader` reads, `loader.ts:238`). Nothing here touches the network: the remote loader behind it is
  * never reached while the cache holds the blob.
  */
 export function localFixtureStorage(cannonDirectory: string): FixtureStorage {
