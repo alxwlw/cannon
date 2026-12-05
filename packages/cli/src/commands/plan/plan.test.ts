@@ -297,9 +297,9 @@ describe('plan() orchestration', () => {
         kind: 'enumeration',
         status: 'error',
         order: 4,
-        detail: 'an enumeration must return an array of rows',
+        detail: 'row 0 is not a report row: not an object',
       },
-      { pkg: 'root', step: 'enum.good', kind: 'enum', status: 'unchecked', order: 5 },
+      { pkg: 'root', step: 'enum.good', kind: 'enumeration', status: 'unchecked', order: 5 },
     ]);
     expect(report.steps.slice(0, 2).map((s) => [s.step, s.status])).toEqual([
       ['deploy.fixture', 'in-sync'],

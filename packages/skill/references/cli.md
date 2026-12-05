@@ -142,7 +142,16 @@ module.exports = {
   skip: ['invoke.initialize', /^invoke\.legacy/],
   // each sees the walked rows, linked as the report will have them (`superseded`, `explainedBy`,
   // `orphan.conflicting`, the `(enumeration)` rows of lists), and the same pinned `read`, and returns more report rows
-  enumerations: [async ({ results, read }) => []],
+  enumerations: [
+    async ({ results, read }) => [
+      {
+        step: 'enum.members',
+        status: 'drift',
+        check: { rule: 'enum:members', getter: 'getMembers', expected: ['0x…'], actual: ['0x…', '0x…'] },
+        detail: 'members on chain not declared: 0x…',
+      },
+    ],
+  ],
 };
 ```
 
@@ -157,6 +166,17 @@ module.exports = {
   outcome of that shape (`status` is `in-sync`, `drift` or `error`, `getter` a string, `slot` — a falsy one counts as
   none — with string `address`, `getter` and `keys`), makes its row `error`; an enumeration that throws, or returns anything but an array of rows, is
   one `(enumeration <i>)` row with status `error`.
+- A row an enumeration returns has `step` (a string) and `status` (`in-sync`, `drift`, `unchecked` or `error`), and
+  may have `pkg` (a string; the checked package by default), `target` (`{ name, address }`), `call` (`{ func, args }`,
+  `args` an array), `check` (`{ rule, getter, expected, actual }`, `rule` and `getter` strings), `slot` (`{ address,
+  getter, keys }`, all strings) and `detail` (a string). A falsy optional field (`null`, `undefined`, `false`, `''`)
+  counts as absent. The command sets `kind` (always `enumeration`) and `order`; any other key (`kind`, `order`,
+  `orphan`, `explainedBy`, unknown ones) is dropped. Addresses and values are in the same form as a check's: the
+  addresses of `target` and `slot` and the values of `check` are checksummed or lower-cased as above, a bigint in
+  `call.args` is its decimal string.
+- If any row has another shape, the whole enumeration becomes one `(enumeration <i>)` row with status `error` and the
+  detail `row <j> is not a report row: <reason>` (for example `step must be a string`); its other rows are not in the
+  report, the other enumerations and the report stand.
 
 ## Publish Command
 

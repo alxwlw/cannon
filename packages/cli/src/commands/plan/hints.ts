@@ -5,6 +5,7 @@ import * as viem from 'viem';
 import { CheckOutcome, StepResult } from './types';
 import { RecordedEvents } from './check';
 import { ChainReader } from './read';
+import { EnumerationRow } from './rows';
 
 export interface HintContext {
   step: string;
@@ -29,7 +30,7 @@ export interface HintsModule {
   checks?: Record<string, (ctx: HintContext) => Promise<CheckOutcome | null>>;
   /** Step names, e.g. 'invoke.initializeThing'. */
   skip?: (string | RegExp)[];
-  enumerations?: ((ctx: { results: StepResult[]; read: HintContext['read'] }) => Promise<StepResult[]>)[];
+  enumerations?: ((ctx: { results: StepResult[]; read: HintContext['read'] }) => Promise<EnumerationRow[]>)[];
 }
 
 // tsc compiles this package to CommonJS, which rewrites a literal `import(p)` into `require(p)` and so cannot load

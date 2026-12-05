@@ -30,6 +30,71 @@ export type Finding =
 
 type Check = NonNullable<StepResult['check']>;
 
+/** What a hints enumeration returns per row; `toRows` checks the shape and sets kind, order and the report form. */
+export interface EnumerationRow {
+  pkg?: string;
+  step: string;
+  status: 'in-sync' | 'drift' | 'unchecked' | 'error';
+  target?: { name: string; address: string };
+  call?: { func: string; args: unknown[] };
+  check?: { rule: string; getter: string; expected: unknown; actual: unknown };
+  slot?: Slot;
+  detail?: string;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isString = (v: unknown): v is string => typeof v === 'string';
+
+/** The first reason a value an enumeration returned is not a report row, or null. A falsy optional field is absent. */
+function rowProblem(row: unknown): string | null {
+  if (!isObject(row)) return 'not an object';
+  if (!isString(row.step)) return 'step must be a string';
+  if (!['in-sync', 'drift', 'unchecked', 'error'].includes(row.status as string)) {
+    return 'status must be in-sync, drift, unchecked or error';
+  }
+  if (row.pkg && !isString(row.pkg)) return 'pkg must be a string';
+  const { target, call, check, slot } = row;
+  if (target && !(isObject(target) && isString(target.name) && isString(target.address))) {
+    return 'target must have string name and address';
+  }
+  if (call && !(isObject(call) && isString(call.func) && Array.isArray(call.args))) {
+    return 'call must have a string func and an args array';
+  }
+  if (check && !(isObject(check) && isString(check.rule) && isString(check.getter))) {
+    return 'check must have string rule and getter';
+  }
+  if (slot && !(isObject(slot) && isString(slot.address) && isString(slot.getter) && isString(slot.keys))) {
+    return 'slot must have string address, getter and keys';
+  }
+  if (row.detail && !isString(row.detail)) return 'detail must be a string';
+  return null;
+}
+
+/** A checked enumeration row in report form; keys outside the row form are dropped. */
+function enumerationRow(r: EnumerationRow, pkg: string, order: number): StepResult {
+  const sub = subjectFields({ target: r.target || undefined, call: r.call || undefined });
+  return shaped({
+    pkg: r.pkg || pkg,
+    step: r.step,
+    kind: 'enumeration',
+    status: r.status,
+    order,
+    ...sub,
+    ...(r.check
+      ? {
+          check: {
+            rule: r.check.rule,
+            getter: r.check.getter,
+            expected: canonicalValue(r.check.expected),
+            actual: canonicalValue(r.check.actual),
+          },
+        }
+      : {}),
+    ...(r.slot ? { slot: { address: addressOf(r.slot.address), getter: r.slot.getter, keys: r.slot.keys } } : {}),
+    ...(r.detail ? { detail: r.detail } : {}),
+  });
+}
+
 /** Decoded arguments in report form: bigints become decimal strings. */
 function plain(v: unknown): unknown {
   if (typeof v === 'bigint') return v.toString();
@@ -148,8 +213,12 @@ function entriesOf(f: Finding, at: number): Entry[] {
       ];
       if ('threw' in f) return failed(shortError(f.threw));
       const { returned } = f;
-      if (!Array.isArray(returned) || !returned.every((r) => typeof r === 'object' && r !== null)) return failed(NOT_ROWS);
-      return returned.map((r, i) => ({ row: { ...(r as StepResult), order: at + i }, role: 'other' as Role }));
+      if (!Array.isArray(returned)) return failed(NOT_ROWS);
+      for (let j = 0; j < returned.length; j++) {
+        const problem = rowProblem(returned[j]);
+        if (problem) return failed(`row ${j} is not a report row: ${problem}`);
+      }
+      return returned.map((r, i) => ({ row: enumerationRow(r as EnumerationRow, f.pkg, at + i), role: 'other' as Role }));
     }
   }
 }

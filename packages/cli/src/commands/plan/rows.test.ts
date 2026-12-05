@@ -6,6 +6,7 @@ import { CheckOutcome, PendingChange, PlanReport, Slot, StepResult } from './typ
 // checksummed: the report carries EIP-55 addresses; its lower-case form differs (…AA vs …aa)
 const ADDR = '0x00000000000000000000000000000000000000AA' as viem.Address;
 const NESTED = viem.getAddress('0x00000000000000000000000000000000000000bb');
+const LOWER = '0x00000000000000000000000000000000000000aa';
 const A = '0x1111111111111111111111111111111111111111' as viem.Address;
 const B = '0x2222222222222222222222222222222222222222' as viem.Address;
 const MEMBER = viem.getAddress('0x00000000000000000000000000000000000a11ce');
@@ -345,7 +346,6 @@ describe('toRows: one row per finding', () => {
     const rows = toRows([
       { of: 'enumeration', pkg: 'root', index: 0, threw: new Error('rate limited') },
       { of: 'enumeration', pkg: 'root', index: 1, returned: 'not rows' },
-      { of: 'enumeration', pkg: 'root', index: 2, returned: [null] },
     ]);
     expect(rows).toEqual([
       { pkg: 'root', step: '(enumeration 0)', kind: 'enumeration', status: 'error', order: 0, detail: 'rate limited' },
@@ -357,14 +357,111 @@ describe('toRows: one row per finding', () => {
         order: 1,
         detail: 'an enumeration must return an array of rows',
       },
+    ]);
+  });
+
+  it('turns a row an enumeration returned into a report row: kind enumeration, the package unless it names one', () => {
+    const rows = toRows([
+      {
+        of: 'enumeration',
+        pkg: 'root',
+        index: 0,
+        returned: [
+          {
+            step: 'enum.markets',
+            status: 'drift',
+            kind: 'enum',
+            order: 7,
+            explainedBy: 'x',
+            extra: 1,
+            orphan: { effect: 'drift', conflicting: true },
+            target: { name: 'M', address: LOWER },
+            check: { rule: 'enum:markets', getter: 'getMarkets', expected: [1n], actual: [1n, 2n] },
+            detail: 'markets on chain not declared: 2',
+          },
+          { pkg: 'root.sub', step: 'enum.y', status: 'in-sync', slot: null, detail: '' },
+          {
+            step: 'enum.z',
+            detail: 'z',
+            status: 'unchecked',
+            slot: { keys: '[]', getter: 'g', address: LOWER },
+            call: { args: [2n], func: 'f' },
+          },
+        ],
+      },
+    ]);
+    expect(rows).toEqual([
       {
         pkg: 'root',
-        step: '(enumeration 2)',
+        step: 'enum.markets',
         kind: 'enumeration',
-        status: 'error',
-        order: 2,
-        detail: 'an enumeration must return an array of rows',
+        status: 'drift',
+        order: 0,
+        target: { name: 'M', address: viem.getAddress(LOWER) },
+        check: { rule: 'enum:markets', getter: 'getMarkets', expected: ['1'], actual: ['1', '2'] },
+        detail: 'markets on chain not declared: 2',
       },
+      { pkg: 'root.sub', step: 'enum.y', kind: 'enumeration', status: 'in-sync', order: 1 },
+      {
+        pkg: 'root',
+        step: 'enum.z',
+        kind: 'enumeration',
+        status: 'unchecked',
+        order: 2,
+        call: { func: 'f', args: ['2'] },
+        slot: { address: viem.getAddress(LOWER), getter: 'g', keys: '[]' },
+        detail: 'z',
+      },
+    ]);
+    const order = [
+      'pkg',
+      'step',
+      'kind',
+      'status',
+      'order',
+      'target',
+      'call',
+      'check',
+      'slot',
+      'orphan',
+      'explainedBy',
+      'detail',
+    ];
+    for (const r of rows) {
+      expect(Object.keys(r)).toEqual(order.filter((k) => k in r));
+      expect(Object.values(r)).not.toContain(undefined);
+    }
+  });
+
+  it.each([
+    [[null], 'row 0 is not a report row: not an object'],
+    [[[]], 'row 0 is not a report row: not an object'],
+    [['row'], 'row 0 is not a report row: not an object'],
+    [[{ status: 'drift' }], 'row 0 is not a report row: step must be a string'],
+    [[{ step: 'a', status: 'orphan' }], 'row 0 is not a report row: status must be in-sync, drift, unchecked or error'],
+    [[{ step: 'a', status: 'superseded' }], 'row 0 is not a report row: status must be in-sync, drift, unchecked or error'],
+    [[{ step: 'a', status: 'drift', pkg: 1 }], 'row 0 is not a report row: pkg must be a string'],
+    [
+      [{ step: 'a', status: 'drift', target: { name: 'M' } }],
+      'row 0 is not a report row: target must have string name and address',
+    ],
+    [
+      [{ step: 'a', status: 'drift', call: { func: 'f' } }],
+      'row 0 is not a report row: call must have a string func and an args array',
+    ],
+    [
+      [{ step: 'a', status: 'drift', check: { rule: 'r' } }],
+      'row 0 is not a report row: check must have string rule and getter',
+    ],
+    [
+      [{ step: 'a', status: 'drift', slot: { address: ADDR, getter: 'g', keys: [] } }],
+      'row 0 is not a report row: slot must have string address, getter and keys',
+    ],
+    [[{ step: 'a', status: 'drift', detail: 5 }], 'row 0 is not a report row: detail must be a string'],
+    [[{ step: 'ok', status: 'in-sync' }, { step: 1 }], 'row 1 is not a report row: step must be a string'],
+  ])('makes the whole enumeration one error row when a row is not a report row: %j', (returned, detail) => {
+    expect(toRows([{ of: 'enumeration', pkg: 'root', index: 0, returned }])).toEqual([
+      { pkg: 'root', step: '(enumeration 0)', kind: 'enumeration', status: 'error', order: 0, detail },
     ]);
   });
 
