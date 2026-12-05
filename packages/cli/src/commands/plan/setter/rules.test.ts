@@ -63,7 +63,7 @@ describe('setter rules through checkSetter', () => {
   });
 
   it('equal: drift reports normalized expected and actual', async () => {
-    const { out } = await rule('setValue', [7n], { values: { [k('getValue')]: 9n } });
+    const { out } = await rule('setValue', ['7'], { values: { [k('getValue')]: 9n } });
     expect(out).toMatchObject({ status: 'drift', expected: ['7'], actual: ['9'] });
   });
 
@@ -100,7 +100,7 @@ describe('setter rules through checkSetter', () => {
 
   describe('structKeyed', () => {
     it('struct argument given as an object', async () => {
-      const { out, rule: r } = await rule('configureThing', [{ token: OWNER.toLowerCase(), amount: 42n }], {
+      const { out, rule: r } = await rule('configureThing', [{ token: OWNER.toLowerCase(), amount: '42' }], {
         values: { [k('getThingConfiguration', [viem.getAddress(OWNER)])]: { token: viem.getAddress(OWNER), amount: 42n } },
       });
       expect(r).toBe('auto:equal/structKeyed');
@@ -109,7 +109,7 @@ describe('setter rules through checkSetter', () => {
     });
 
     it('struct argument given as an array, drift on a wrong amount', async () => {
-      const { out } = await rule('configureThing', [[OWNER, 42n]], {
+      const { out } = await rule('configureThing', [[OWNER, '42']], {
         values: { [k('getThingConfiguration', [viem.getAddress(OWNER)])]: [viem.getAddress(OWNER), 41n] },
       });
       expect(out.status).toBe('drift');
@@ -179,7 +179,7 @@ describe('setter rules through checkSetter', () => {
   });
 
   describe('normalization by contract', () => {
-    const run = (events?: RecordedEvents, chain = 1n, recorded: unknown = 0n) =>
+    const run = (events?: RecordedEvents, chain = 1n, recorded: unknown = 0) =>
       rule('setDelay', [recorded], { values: { [k('getDelay')]: chain }, events });
 
     it('recorded 0, chain 1, event carries 1n: in-sync', async () => {
@@ -225,7 +225,7 @@ describe('setter rules through checkSetter', () => {
     describe('only the last argument of an event, and never a key argument', () => {
       // setLimit(7, 5): 7 is the key, 5 the value; the chain holds `chain` for key 7
       const limit = async (chain: bigint, args: unknown[]) =>
-        (await rule('setLimit', [7n, 5n], { values: { [k('getLimit', [7n])]: chain }, events: { LimitSet: [{ args }] } }))
+        (await rule('setLimit', ['7', '5'], { values: { [k('getLimit', [7n])]: chain }, events: { LimitSet: [{ args }] } }))
           .out;
 
       it('a key-plus-new-value event explains the live value', async () => {
@@ -282,7 +282,7 @@ describe('setter rules through checkSetter', () => {
     });
 
     it('tupleIn: in-sync when the returned values are the written struct', async () => {
-      const { out, rule: r } = await rule('setIn', [3n, { a: 12n, b: OWNER.toLowerCase() }], {
+      const { out, rule: r } = await rule('setIn', [3n, { a: '12', b: OWNER.toLowerCase() }], {
         abi: tupleAbi,
         values: { [k('getIn', [3n])]: [12n, B] },
       });

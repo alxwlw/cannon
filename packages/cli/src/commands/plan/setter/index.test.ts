@@ -1,5 +1,5 @@
 import * as viem from 'viem';
-import { fakeReader } from '../__fixtures__/reader';
+import { callKey, fakeReader } from '../__fixtures__/reader';
 import { HintsModule } from '../hints';
 import { CheckOutcome } from '../types';
 import { checkSetter, SetterCall } from './index';
@@ -199,6 +199,32 @@ describe('checkSetter: a hint outcome with a null slot', () => {
       status: 'checked',
       rule: 'hint:toString',
       outcome: { status: 'in-sync', getter: 'g', expected: 1n, actual: 1n, slot: null },
+    });
+  });
+});
+
+describe('checkSetter: a hint cannot change the call', () => {
+  const slotAbi = viem.parseAbi(['function setValue(uint256 v)', 'function getValue() view returns (uint256)']);
+
+  it('a hint that mutates its args and has no opinion leaves the derived rule the original arg', async () => {
+    const hints: HintsModule = {
+      checks: {
+        setValue: async (ctx) => {
+          ctx.args[0] = 0n;
+          ctx.args.push(99n);
+          return null;
+        },
+      },
+    };
+    const reader = fakeReader({ values: { [callKey(ADDR, 'getValue', [])]: 5n } });
+    const { verdict } = await checkSetter(
+      { step: 'invoke.x', target: { ...TARGET, abi: slotAbi }, call: { func: 'setValue', args: [5n] }, events: {} },
+      { reader, hints }
+    );
+    expect(verdict).toMatchObject({
+      status: 'checked',
+      rule: 'auto:equal/1',
+      outcome: { status: 'in-sync', expected: ['5'], actual: ['5'] },
     });
   });
 });
