@@ -96,7 +96,7 @@ describe('toRows: superseded slots', () => {
 });
 
 describe('toRows: orphans', () => {
-  it('explains a declared drift by an orphan that wrote the live value', () => {
+  it('explains a declared drift by an orphan whose own check finds the value live', () => {
     const out = toRows([
       eq('invoke.setDelay', '0', '5'),
       orphan('invoke.old', {
