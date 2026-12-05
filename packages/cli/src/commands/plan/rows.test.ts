@@ -179,7 +179,7 @@ describe('toRows: one row per finding', () => {
         pkg: 'root',
         step: 'invoke.m',
         target: { name: 'T', address: lower },
-        call: { func: 'f', args: [5n, [6n], 'x'] },
+        call: { func: 'f', args: [5n, [6n], 'x', lower, '0xABCD'] },
         verdict: {
           status: 'checked',
           rule: 'hint:toString',
@@ -201,7 +201,7 @@ describe('toRows: one row per finding', () => {
       status: 'drift',
       order: 0,
       target: { name: 'T', address: MEMBER },
-      call: { func: 'f', args: ['5', ['6'], 'x'] },
+      call: { func: 'f', args: ['5', ['6'], 'x', MEMBER, '0xabcd'] },
       check: {
         rule: 'hint:toString',
         getter: 'getMember',
@@ -449,6 +449,23 @@ describe('toRows: one row per finding', () => {
       ['in-sync', 1],
     ]);
     expect(exitCodeOf(buildReport({ pkg: 'root', chainId: 1, block: 1n, steps: rows, pending: [] }))).toBe(0);
+  });
+});
+
+describe('toRows: a call arg with an upper case 0X prefix', () => {
+  it('keeps the status of the step, it is not a report form error', () => {
+    const zx = '0X52908400098527886E0F7030069857D2E4169EE7';
+    const rows = toRows([
+      {
+        of: 'step',
+        pkg: 'main',
+        step: 'invoke.n',
+        target: { name: 'T', address: ADDR },
+        call: { func: 'setName', args: [zx] },
+        verdict: { status: 'unchecked', detail: 'no derivable getter' },
+      },
+    ]);
+    expect(rows[0]).toMatchObject({ status: 'unchecked', call: { func: 'setName', args: [zx] } });
   });
 });
 

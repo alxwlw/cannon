@@ -1,10 +1,13 @@
 import * as viem from 'viem';
-import { normalize, sameValue } from './normalize';
-import { ChainReader } from './read';
-import { Check, CheckOutcome, Slot } from './types';
+import { shortError } from '../error';
+import { HintContext } from '../hints';
+import { canonicalValue, sameValue } from '../value';
+import { normalize } from './normalize';
+import { ChainReader } from '../read';
+import { Check, CheckOutcome, RecordedEvents, Slot } from '../types';
 
-/** Events of the step as recorded in the package: args are stored as strings, so they are compared by shape. */
-export type RecordedEvents = Record<string, { args: unknown[] }[]>;
+/** A setter call ready to check: the function and its decoded args — what a hint gets, without `read`. */
+export type PreparedCall = Omit<HintContext, 'read'>;
 
 type Param = viem.AbiParameter;
 const NORMALIZED_BY_CONTRACT = 'normalized by contract (matches recorded event)';
@@ -34,19 +37,17 @@ function setLike(x: unknown): unknown {
     : x;
 }
 
-const firstLine = (s: string) => s.split('\n')[0];
-/** The first line of an error: viem's `shortMessage` when it has one. */
-export function shortError(e: unknown): string {
-  const err = e as { shortMessage?: unknown; message?: unknown };
-  return firstLine(String(err?.shortMessage || err?.message || e));
-}
-
-/** A shape in which a recorded string, a bigint and a normalized chain value for the same quantity are equal. */
-function canon(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(canon);
-  if (typeof v === 'string') return /^0x/i.test(v) ? v.toLowerCase() : v;
-  if (typeof v === 'bigint' || typeof v === 'number' || typeof v === 'boolean') return String(v);
-  return v ?? null;
+/**
+ * The shape an event arg is compared in: the canonical value, with every number, bigint and flag a string, arrays
+ * element by element and `undefined` a `null`, so a recorded string and a typed chain value for the same quantity are
+ * equal. A plain object, such as the `{ owner, nominated }` of a drift, passes through in its canonical form and never
+ * equals an event arg.
+ */
+function recordedForm(v: unknown): unknown {
+  const c = canonicalValue(v);
+  if (Array.isArray(c)) return c.map(recordedForm);
+  if (typeof c === 'number' || typeof c === 'boolean') return String(c);
+  return c ?? null;
 }
 
 /**
@@ -54,7 +55,7 @@ function canon(v: unknown): unknown {
  * struct-keyed check has none here: its parts are matched on their own, and its whole actual is a tuple that no
  * single event arg can equal.
  */
-function keyArgsOf(chk: Check, setter: viem.AbiFunction, args: unknown[]): unknown[] {
+function keyArgsOf(chk: Check, { setter, args }: PreparedCall): unknown[] {
   return 'keyIdx' in chk ? chk.keyIdx.map((i) => normalize(args[i], setter.inputs[i])) : [];
 }
 
@@ -65,30 +66,24 @@ function keyArgsOf(chk: Check, setter: viem.AbiFunction, args: unknown[]): unkno
  */
 function matchesRecordedEvent(actual: unknown, events: RecordedEvents | undefined, keys: unknown[]): boolean {
   if (!events) return false;
-  const target = canon(actual);
-  const single = Array.isArray(actual) && actual.length === 1 ? canon(actual[0]) : undefined;
-  const isKey = (a: unknown) => keys.some((k) => sameValue(canon(k), canon(a)));
+  const target = recordedForm(actual);
+  const single = Array.isArray(actual) && actual.length === 1 ? recordedForm(actual[0]) : undefined;
+  const isKey = (a: unknown) => keys.some((k) => sameValue(recordedForm(k), recordedForm(a)));
   return Object.values(events)
     .flat()
     .some(({ args }) => {
-      if (args.length > 1 && sameValue(canon(args), target)) return true;
+      if (args.length > 1 && sameValue(recordedForm(args), target)) return true;
       const last = args[args.length - 1];
       if (last === undefined || isKey(last)) return false;
-      return sameValue(canon(last), target) || sameValue(canon(last), single);
+      return sameValue(recordedForm(last), target) || sameValue(recordedForm(last), single);
     });
 }
 
-async function evaluate(
-  chk: Check,
-  setter: viem.AbiFunction,
-  args: unknown[],
-  address: viem.Address,
-  reader: ChainReader,
-  events: RecordedEvents | undefined
-): Promise<CheckOutcome> {
+async function evaluate(chk: Check, call: PreparedCall, reader: ChainReader): Promise<CheckOutcome> {
+  const { setter, args, address } = call;
   if (chk.compare === 'fields') {
     const parts: CheckOutcome[] = [];
-    for (const f of chk.fields) parts.push(await runCheck(f, setter, args, address, reader, events));
+    for (const f of chk.fields) parts.push(await runCheck(f, call, reader));
     const drift = parts.some((p) => p.status === 'drift');
     return {
       status: drift ? 'drift' : parts.every((p) => p.status === 'in-sync') ? 'in-sync' : 'error',
@@ -189,23 +184,16 @@ async function evaluate(
  * Runs one derived check against the pinned chain state. Never throws: a failed read is an `error` outcome.
  * `expected` and `actual` are normalized values, so a caller can compare them with `sameValue`.
  */
-export async function runCheck(
-  check: Check,
-  setter: viem.AbiFunction,
-  args: unknown[],
-  address: viem.Address,
-  reader: ChainReader,
-  events?: RecordedEvents
-): Promise<CheckOutcome> {
+export async function runCheck(check: Check, call: PreparedCall, reader: ChainReader): Promise<CheckOutcome> {
   let outcome: CheckOutcome;
   try {
-    outcome = await evaluate(check, setter, args, address, reader, events);
+    outcome = await evaluate(check, call, reader);
   } catch (e) {
     const getter =
       'getter' in check ? check.getter.name : check.fields.map((f) => ('getter' in f ? f.getter.name : '')).join('+');
     return { status: 'error', getter, expected: null, actual: null, detail: shortError(e) };
   }
-  if (outcome.status === 'drift' && matchesRecordedEvent(outcome.actual, events, keyArgsOf(check, setter, args))) {
+  if (outcome.status === 'drift' && matchesRecordedEvent(outcome.actual, call.events, keyArgsOf(check, call))) {
     return { ...outcome, status: 'in-sync', detail: NORMALIZED_BY_CONTRACT };
   }
   return outcome;

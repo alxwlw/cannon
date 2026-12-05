@@ -2,6 +2,9 @@ import * as viem from 'viem';
 
 export type StepStatus = 'in-sync' | 'drift' | 'unchecked' | 'skipped' | 'superseded' | 'orphan' | 'error';
 
+/** Events of the step as recorded in the package: args are stored as strings, so they are compared by shape. */
+export type RecordedEvents = Record<string, { args: unknown[] }[]>;
+
 export interface Slot {
   address: viem.Address;
   getter: string;

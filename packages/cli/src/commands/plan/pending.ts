@@ -10,7 +10,7 @@ import {
   createInitialContext,
   DeploymentInfo,
 } from '@usecannon/builder';
-import { shortError } from './check';
+import { shortError } from './error';
 import { kindOf } from './kind';
 import { PendingChange } from './types';
 

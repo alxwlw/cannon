@@ -160,7 +160,8 @@ module.exports = {
   checksummed, any other hex string is lower case, arrays and plain objects element by element.
 - `slot.keys` is a string that must identify exactly one value (for example the JSON of the key arguments): rows of one
   slot are linked in build order (the rows of a cloned package stand at its `clone` step), so a drift that a later step
-  overwrote is superseded and an orphan that wrote the live value explains the drift.
+  overwrote is superseded; an orphan explains a drift when its own check finds its value live on the same slot
+  (`in-sync`; in a list slot, for the same member), and the values of the rows are not compared for it.
 - Rows an enumeration returns do not take part in this linking: they neither supersede a declared step's drift nor
   explain one, and a declared drift on their slot stays `drift`.
 - A check that throws, or returns anything but a falsy value (`null`, `undefined`: the automatic rule runs) or an
@@ -175,8 +176,8 @@ module.exports = {
   getter, keys }`, all strings) and `detail` (a string). A falsy optional field (`null`, `undefined`, `false`, `''`)
   counts as absent. The command sets `kind` (always `enumeration`) and `order`; any other key (`kind`, `order`,
   `orphan`, `explainedBy`, unknown ones) is dropped. Addresses and values are in the same form as a check's: the
-  addresses of `target` and `slot` and the values of `check` are checksummed or lower-cased as above, a bigint in
-  `call.args` is its decimal string.
+  addresses of `target` and `slot`, the values of `check` and the values of `call.args` are checksummed or
+  lower-cased as above, a bigint in `call.args` is its decimal string.
 - If any row has another shape, the whole enumeration becomes one `(enumeration <i>)` row with status `error` and the
   detail `row <j> is not a report row: <reason>` (for example `step must be a string`); its other rows are not in the
   report, the other enumerations and the report stand.

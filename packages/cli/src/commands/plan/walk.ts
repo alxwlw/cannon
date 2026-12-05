@@ -12,13 +12,14 @@ import {
   getContractFromPath,
 } from '@usecannon/builder';
 import { ByteRange, compareCode } from './bytecode';
-import { RecordedEvents, shortError } from './check';
+import { shortError } from './error';
 import { HintsModule, isSkipped } from './hints';
 import { kindOf } from './kind';
 import { checkOrphan } from './orphan';
 import { ChainReader } from './read';
 import { Finding, Subject, Verdict } from './rows';
-import { checkSetter, decodeArgs } from './setter';
+import { RecordedEvents } from './types';
+import { checkSetter } from './setter';
 
 export interface WalkOptions {
   chainId: number;
@@ -46,18 +47,6 @@ function immutableRangesOf(artifact: Artifact | undefined): ByteRange[] | undefi
   const refs = artifact?.immutableReferences;
   if (!refs || typeof refs !== 'object') return undefined;
   return Object.values(refs as Record<string, ByteRange[]>).flat();
-}
-
-/** Matches the way the builder picks the function: full signature (`f(uint256)`) or bare name, first match. */
-function findSetter(abi: viem.Abi, func: string): viem.AbiFunction | undefined {
-  const want = func.replace(/\s/g, '');
-  return abi.find(
-    (f): f is viem.AbiFunction =>
-      f.type === 'function' &&
-      (f.name === func ||
-        viem.toFunctionSignature(f) === want ||
-        `${f.name}(${f.inputs.map((i) => i.type).join(',')})` === want)
-  );
 }
 
 /**
@@ -239,7 +228,7 @@ async function walkPackage(
     ctx: ChainBuilderContext,
     events: RecordedEvents
   ): Promise<Finding> {
-    const step = (verdict: Verdict, subject: Subject = {}): Finding => ({ of: 'step', pkg, step: n, verdict, ...subject });
+    const step = (verdict: Verdict): Finding => ({ of: 'step', pkg, step: n, verdict });
     let contract: { address: viem.Address; abi: viem.Abi };
     if (viem.isAddress(t)) {
       if (!customAbi) return step({ status: 'error', detail: `target ${t}: an address target needs abi` });
@@ -250,33 +239,11 @@ async function walkPackage(
       contract = { address: found.address, abi: customAbi ?? found.abi };
     }
 
-    const args = cfg.args ?? [];
-    const target = { name: t, address: contract.address };
-    const setter = findSetter(contract.abi, cfg.func ?? '');
-    if (!setter) {
-      return step(
-        { status: 'error', detail: `setter ${cfg.func} not in ABI` },
-        { target, call: { func: cfg.func ?? '', args } }
-      );
-    }
-    const withCall = { target, call: { func: setter.name, args } };
-    let decoded: readonly unknown[];
-    try {
-      decoded = decodeArgs(setter, args);
-    } catch (e) {
-      return step({ status: 'error', detail: `args: ${shortError(e)}` }, withCall);
-    }
-    const verdict = await checkSetter({
-      step: n,
-      setter,
-      abi: contract.abi,
-      address: contract.address,
-      args: decoded,
-      events,
-      reader: opts.reader,
-      hints: opts.hints,
-    });
-    return step(verdict, withCall);
+    const found = await checkSetter(
+      { step: n, target: { name: t, ...contract }, call: { func: cfg.func ?? '', args: cfg.args ?? [] }, events },
+      opts
+    );
+    return { of: 'step', pkg, step: n, ...found };
   }
 
   async function checkCode(n: string, name: string, c: ContractData): Promise<Finding> {

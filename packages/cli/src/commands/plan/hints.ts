@@ -2,8 +2,7 @@ import path from 'node:path';
 import { types } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import * as viem from 'viem';
-import { CheckOutcome, StepResult } from './types';
-import { RecordedEvents } from './check';
+import { CheckOutcome, RecordedEvents, StepResult } from './types';
 import { ChainReader } from './read';
 import { EnumerationRow } from './rows';
 
@@ -25,7 +24,8 @@ export interface HintsModule {
    * returns are kept in one shape: a bigint becomes its decimal string, a 20-byte hex string is checksummed, any other
    * hex string is lower case, arrays and plain objects element by element. Return a `slot` whose `keys` (a string)
    * identifies exactly one value to link the row with other writes of that value: an earlier drift of the same slot
-   * is superseded, and an orphan that wrote the live value explains the drift.
+   * is superseded; an orphan explains a drift when its own check finds its value live on the same slot (`in-sync`; in
+   * a list slot, for the same member), and the values of the rows are not compared for it.
    */
   checks?: Record<string, (ctx: HintContext) => Promise<CheckOutcome | null>>;
   /** Step names, e.g. 'invoke.initializeThing'. */

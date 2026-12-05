@@ -1,8 +1,8 @@
 import * as viem from 'viem';
 import { CodeComparison } from './bytecode';
-import { shortError } from './check';
+import { shortError } from './error';
 import { kindOf } from './kind';
-import { bigintReplacer, canonicalValue, sameValue } from './normalize';
+import { bigintReplacer, canonicalValue, sameValue } from './value';
 import { CheckOutcome, PlanReport, Slot, StepResult } from './types';
 
 /** What a producer found out about one step, orphan or package; `toRows` turns it into a report row. */
@@ -96,20 +96,12 @@ function enumerationRow(r: EnumerationRow, pkg: string, order: number): StepResu
   });
 }
 
-/** Decoded arguments in report form: bigints become decimal strings. */
-function plain(v: unknown): unknown {
-  if (typeof v === 'bigint') return v.toString();
-  if (Array.isArray(v)) return v.map(plain);
-  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]));
-  return v;
-}
-
 const addressOf = (a: string) => canonicalValue(a) as viem.Address;
 
 function subjectFields(s: Subject): Pick<StepResult, 'target' | 'call'> {
   return {
     ...(s.target ? { target: { name: s.target.name, address: addressOf(s.target.address) } } : {}),
-    ...(s.call ? { call: { func: s.call.func, args: plain([...s.call.args]) as unknown[] } } : {}),
+    ...(s.call ? { call: { func: s.call.func, args: canonicalValue([...s.call.args]) as unknown[] } } : {}),
   };
 }
 
@@ -290,14 +282,10 @@ function link(out: StepResult[], declared: StepResult[], orphans: StepResult[]):
     if (r.status === 'drift' && r.order < (last.get(writeKey(r)) as number)) r.status = 'superseded';
   }
 
-  // 2. an orphan wrote the value that is live on the chain
+  // 2. an orphan whose own check finds its value live on the slot
   for (const d of declared) {
     if (d.status !== 'drift' || !d.check) continue;
-    const o = orphans.find(
-      (x) =>
-        slotKey(x.slot as Slot) === slotKey(d.slot as Slot) &&
-        sameValue((x.check as Check).expected, (d.check as Check).actual)
-    );
+    const o = orphans.find((x) => x.orphan?.effect === 'in-sync' && writeKey(x) === writeKey(d));
     if (o) {
       d.explainedBy = o.step;
       conflict(o);
