@@ -284,8 +284,8 @@ function link(out: StepResult[], declared: StepResult[], orphans: StepResult[]):
 
   // 2. an orphan whose own check finds its value live on the slot
   for (const d of declared) {
-    if (d.status !== 'drift' || !d.check || !d.slot) continue;
-    const o = orphans.find((x) => x.slot && x.orphan?.effect === 'in-sync' && writeKey(x) === writeKey(d));
+    if (d.status !== 'drift' || !d.check) continue;
+    const o = orphans.find((x) => x.orphan?.effect === 'in-sync' && writeKey(x) === writeKey(d));
     if (o) {
       d.explainedBy = o.step;
       conflict(o);
