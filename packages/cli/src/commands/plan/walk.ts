@@ -1,17 +1,16 @@
 import _ from 'lodash';
 import * as viem from 'viem';
 import {
-  addOutputsToContext,
   ChainArtifacts,
   ChainBuilderContext,
   ChainDefinition,
   ContractData,
-  createInitialContext,
   DeploymentInfo,
   getContractDefinitionFromPath,
   getContractFromPath,
 } from '@usecannon/builder';
 import { ByteRange, compareCode } from './bytecode';
+import { recordContext, recordedState, stepContexts } from './context';
 import { shortError } from './error';
 import { HintsModule, isSkipped } from './hints';
 import { kindOf } from './kind';
@@ -81,24 +80,10 @@ async function walkPackage(
     return;
   }
 
-  const state = record.state ?? {};
-  const initialCtx = await createInitialContext(def, record.meta ?? {}, opts.chainId, record.options ?? {});
-  const built = new Map<string, ChainArtifacts>();
   let misc: Promise<Record<string, Artifact>> | undefined;
   const loadMisc = () => (misc ??= readMisc(record, opts));
 
-  for (const n of steps) {
-    // the context of one step, exactly as `build()` makes it: the step's dependencies (transitively, through
-    // `built`) plus its own recorded artifacts, on a fresh copy of the initial context
-    const ctx = _.cloneDeep(initialCtx);
-    const artifacts: ChainArtifacts = {};
-    for (const dep of def.getDependencies(n)) _.merge(artifacts, built.get(dep));
-    addOutputsToContext(ctx, artifacts);
-    const recorded = state[n];
-    const own: ChainArtifacts = recorded?.artifacts ?? {};
-    if (recorded) addOutputsToContext(ctx, own);
-    built.set(n, _.merge(artifacts, own));
-
+  for await (const { step: n, recorded, own, ctx } of stepContexts(def, record, opts.chainId)) {
     const kind = kindOf(n);
     const step = (verdict: Verdict): Finding => ({ of: 'step', pkg, step: n, verdict });
     const notExecuted = () => step({ status: 'unchecked', detail: NOT_EXECUTED });
@@ -139,17 +124,16 @@ async function walkPackage(
   }
 
   const declared = new Set(steps);
+  const state = recordedState(record);
   const orphans = Object.keys(state).filter((n) => !declared.has(n));
   if (orphans.length) {
-    // an orphan has no dependency list: its target may be any contract the package recorded, nested ones included
-    const all = _.cloneDeep(initialCtx);
-    for (const s of Object.values(state)) addOutputsToContext(all, s.artifacts ?? {});
+    const all = await recordContext(def, record, opts.chainId);
     for (const n of orphans) {
       rows.push(
         ...(await checkOrphan({
           pkg,
           step: n,
-          artifacts: state[n].artifacts ?? {},
+          artifacts: state[n].artifacts,
           ctx: all,
           reader: opts.reader,
           hints: opts.hints,

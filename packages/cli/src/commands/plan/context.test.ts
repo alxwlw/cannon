@@ -1,13 +1,14 @@
 import _ from 'lodash';
 import * as viem from 'viem';
 import { ChainArtifacts, ChainDefinition, DeploymentInfo, RawChainDefinition } from '@usecannon/builder';
-import { recordedState, stepContexts, StepContext } from './context';
+import { recordContext, recordedState, stepContexts, StepContext } from './context';
 
 const CHAIN_ID = 13370;
 
 const ADDRESS_ONE = viem.getAddress('0x0000000000000000000000000000000000000001');
 const ADDRESS_TWO = viem.getAddress('0x0000000000000000000000000000000000000002');
 const ADDRESS_SIDE = viem.getAddress('0x0000000000000000000000000000000000000003');
+const ADDRESS_GONE = viem.getAddress('0x0000000000000000000000000000000000000004');
 
 const DEF: RawChainDefinition = {
   name: 'plan-context',
@@ -131,5 +132,27 @@ describe('recordedState', () => {
     expect(state['deploy.one'].hash).toBe('hash-deploy.one');
     expect(state['deploy.two'].artifacts).toEqual(artifactsOf('Two', ADDRESS_TWO));
     expect(state).not.toBe(record.state);
+  });
+});
+
+describe('recordContext', () => {
+  const addresses = async (record: DeploymentInfo) =>
+    _.mapValues((await recordContext(new ChainDefinition(DEF), record, CHAIN_ID)).contracts, (c) => c.address);
+
+  it('holds the artifacts of every recorded step, declared in def or not', async () => {
+    const record = recordOf();
+    record.state['invoke.gone'] = { artifacts: artifactsOf('Gone', ADDRESS_GONE), hash: 'hash-invoke.gone', version: 1 };
+    expect(await addresses(record)).toEqual({
+      One: ADDRESS_ONE,
+      Two: ADDRESS_TWO,
+      Side: ADDRESS_SIDE,
+      Gone: ADDRESS_GONE,
+    });
+  });
+
+  it('a recorded step without artifacts does not break it', async () => {
+    const record = recordOf();
+    delete (record.state['deploy.one'] as { artifacts?: unknown }).artifacts;
+    expect(await addresses(record)).toEqual({ Two: ADDRESS_TWO, Side: ADDRESS_SIDE });
   });
 });

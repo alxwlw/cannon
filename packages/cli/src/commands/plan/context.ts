@@ -36,6 +36,9 @@ export function recordedState(record: DeploymentInfo): DeploymentState {
   return _.mapValues(record.state ?? {}, (s) => ({ ...s, artifacts: s.artifacts ?? {} }));
 }
 
+const initialContext = (def: ChainDefinition, record: DeploymentInfo, chainId: number) =>
+  createInitialContext(def, record.meta ?? {}, chainId, record.options ?? {});
+
 /**
  * The steps of `def` in its topological order (not the order of the record's keys), each with the context `build()`
  * gives it: a fresh copy of the initial context (from the record's `meta` and `options`), the merged artifacts of the
@@ -49,7 +52,7 @@ export async function* stepContexts(
   chainId: number
 ): AsyncGenerator<StepContext> {
   const state = recordedState(record);
-  const initial = await createInitialContext(def, record.meta ?? {}, chainId, record.options ?? {});
+  const initial = await initialContext(def, record, chainId);
   const built = new Map<string, ChainArtifacts>();
 
   for (const step of def.topologicalActions) {
@@ -65,4 +68,19 @@ export async function* stepContexts(
 
     yield { step, recorded, own, ctx };
   }
+}
+
+/**
+ * The initial context with the artifacts of every recorded step, declared in `def` or not, in the order of the
+ * record's state: the context an orphan is checked in. An orphan has no dependency list, so its target may be any
+ * contract the record holds.
+ */
+export async function recordContext(
+  def: ChainDefinition,
+  record: DeploymentInfo,
+  chainId: number
+): Promise<ChainBuilderContext> {
+  const ctx = await initialContext(def, record, chainId);
+  for (const s of Object.values(recordedState(record))) addOutputsToContext(ctx, s.artifacts);
+  return ctx;
 }
