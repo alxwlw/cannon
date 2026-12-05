@@ -452,6 +452,61 @@ describe('toRows: one row per finding', () => {
   });
 });
 
+describe('toRows: a value the report form cannot hold', () => {
+  const cyclic = () => {
+    const c: Record<string, unknown> = {};
+    c.self = c;
+    return c;
+  };
+  const DETAIL = 'report form: Maximum call stack size exceeded';
+
+  it('makes an error row of a declared finding whose outcome cannot be walked, the others stand', () => {
+    const good = declared('invoke.good', { expected: '7', actual: '7' });
+    const alone = toRows([good]);
+    const out = toRows([good, declared('invoke.bad', { expected: cyclic(), actual: '1' })]);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toEqual(alone[0]);
+    expect(out[1]).toEqual({ pkg: 'main', step: 'invoke.bad', kind: 'invoke', status: 'error', order: 1, detail: DETAIL });
+    expect(Object.keys(out[1])).toEqual(['pkg', 'step', 'kind', 'status', 'order', 'detail']);
+  });
+
+  it('makes an orphan error row of an orphan finding whose outcome cannot be walked', () => {
+    const out = toRows([orphan('invoke.bad', { actual: cyclic() }), orphan('invoke.good')]);
+    expect(out[0]).toEqual({
+      pkg: 'main',
+      step: 'invoke.bad',
+      kind: 'invoke',
+      status: 'orphan',
+      order: 0,
+      orphan: { effect: 'error', conflicting: false },
+      detail: DETAIL,
+    });
+    expect(out[1].status).toBe('orphan');
+    expect(out[1].order).toBe(1);
+    expect(out[1].check).toBeDefined();
+  });
+
+  it('makes the one (enumeration) error row of an enumeration with a row it cannot convert', () => {
+    const rows = [
+      { step: 'e.ok', status: 'in-sync' },
+      { step: 'e.bad', status: 'drift', check: { rule: 'r', getter: 'g', expected: 1, actual: cyclic() } },
+    ];
+    const out = toRows([
+      declared('invoke.good', { expected: '7', actual: '7' }),
+      { of: 'enumeration', pkg: 'main', index: 3, returned: rows },
+    ]);
+    expect(out.map((r) => r.step)).toEqual(['invoke.good', '(enumeration 3)']);
+    expect(out[1]).toEqual({
+      pkg: 'main',
+      step: '(enumeration 3)',
+      kind: 'enumeration',
+      status: 'error',
+      order: 1,
+      detail: DETAIL,
+    });
+  });
+});
+
 describe('exitCodeOf', () => {
   const step = (over: Partial<StepResult> = {}): StepResult => ({
     pkg: 'demo:1.0.0',

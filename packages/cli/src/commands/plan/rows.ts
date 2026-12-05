@@ -148,23 +148,29 @@ function stepFields(v: Verdict): Pick<StepResult, 'status' | 'check' | 'slot' | 
   }
 }
 
+/** Every key of a report row, in the order of `StepResult`. */
+const ROW_KEYS = [
+  'pkg',
+  'step',
+  'kind',
+  'status',
+  'order',
+  'target',
+  'call',
+  'check',
+  'slot',
+  'orphan',
+  'explainedBy',
+  'detail',
+] as const satisfies readonly (keyof StepResult)[];
+
+// a field added to `StepResult` and missing from `ROW_KEYS` would be dropped from every row: this fails `tsc`
+const everyKeyListed: [Exclude<keyof StepResult, (typeof ROW_KEYS)[number]>] extends [never] ? true : never = true;
+void everyKeyListed;
+
 /** Puts the keys of a row in the order of `StepResult`, without the ones that are `undefined`. */
 function shaped(r: Record<string, unknown>): StepResult {
-  const keys = [
-    'pkg',
-    'step',
-    'kind',
-    'status',
-    'order',
-    'target',
-    'call',
-    'check',
-    'slot',
-    'orphan',
-    'explainedBy',
-    'detail',
-  ];
-  return Object.fromEntries(keys.filter((k) => r[k] !== undefined).map((k) => [k, r[k]])) as unknown as StepResult;
+  return Object.fromEntries(ROW_KEYS.filter((k) => r[k] !== undefined).map((k) => [k, r[k]])) as unknown as StepResult;
 }
 
 type Role = 'declared' | 'orphan' | 'other';
@@ -175,7 +181,44 @@ interface Entry {
 
 const NOT_ROWS = 'an enumeration must return an array of rows';
 
+/** The row of a finding that cannot be put in report form (a value the conversion cannot walk): an `error` row. */
 function entriesOf(f: Finding, at: number): Entry[] {
+  try {
+    return convert(f, at);
+  } catch (e) {
+    const row = (r: Omit<StepResult, 'order'>): StepResult => shaped({ ...r, order: at });
+    const detail = `report form: ${shortError(e)}`;
+    switch (f.of) {
+      case 'step':
+        return [{ row: row({ pkg: f.pkg, step: f.step, kind: kindOf(f.step), status: 'error', detail }), role: 'other' }];
+      case 'orphan':
+        return [
+          {
+            row: row({
+              pkg: f.pkg,
+              step: f.step,
+              kind: kindOf(f.step),
+              status: 'orphan',
+              orphan: { effect: 'error', conflicting: false },
+              detail,
+            }),
+            role: 'other',
+          },
+        ];
+      case 'enumeration':
+        return [
+          {
+            row: row({ pkg: f.pkg, step: `(enumeration ${f.index})`, kind: 'enumeration', status: 'error', detail }),
+            role: 'other',
+          },
+        ];
+      case 'package':
+        throw e;
+    }
+  }
+}
+
+function convert(f: Finding, at: number): Entry[] {
   const row = (r: Omit<StepResult, 'order'>): StepResult => shaped({ ...r, order: at });
   switch (f.of) {
     case 'step': {
