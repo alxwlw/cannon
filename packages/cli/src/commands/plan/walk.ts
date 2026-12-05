@@ -236,7 +236,7 @@ async function walkPackage(
       const artifacts = await loadMisc();
       const art = artifacts[`${c.sourceName}:${c.contractName}`] ?? artifacts[c.contractName] ?? artifacts[name];
       const code = await opts.reader.getCode(c.address);
-      const comparison = compareCode(code, art?.deployedBytecode, immutableRangesOf(art));
+      const comparison = compareCode(code, art?.deployedBytecode, immutableRangesOf(art), c.linkedLibraries);
       return found({ status: 'code', comparison, expected: byteLength(art?.deployedBytecode), actual: byteLength(code) });
     } catch (e) {
       return found({ status: 'error', detail: shortError(e) });

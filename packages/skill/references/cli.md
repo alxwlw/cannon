@@ -117,7 +117,10 @@ What is checked:
 - each `invoke` step: the getter derived from the setter by name and types (`setX(v)` → `getX()` or `x()`,
   `addToX(m)` → `m` in `getX()`), or a hint for that setter; a value the contract changed and announced in the last
   argument of a recorded event counts as in sync
-- the deployed bytecode of `deploy`, `router` and `diamond` contracts against the recorded artifact
+- the deployed bytecode of `deploy`, `router` and `diamond` contracts against the recorded artifact (metadata stripped; a
+  difference is tolerated only inside a zero `PUSH32` immutable slot of the artifact, or the artifact's
+  `immutableReferences`; library links are compared with the record's `linkedLibraries`, a link the record lacks is
+  masked and named in the row's detail)
 - steps kept in the record but no longer in its definition (orphans), and the packages it cloned, up to `--depth`
 - a pulled package is someone else's deployment: its `pull` step is one `unchecked` row, and it is not walked
 

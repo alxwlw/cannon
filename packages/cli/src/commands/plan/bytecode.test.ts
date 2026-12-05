@@ -167,9 +167,63 @@ describe('compareCode', () => {
     const expectedWithLink = (after: string) => BODY.slice(0, 20) + PLACEHOLDER + after + BODY.slice(20 + 40 + after.length);
     const linkedOnchain = (after: string) => BODY.slice(0, 20) + byte(0xcd, 20) + after + BODY.slice(20 + 40 + after.length);
 
+    const L_PLACEHOLDER = '__$4c16fbf014d6086bcf3dd554e2b0eab296$__'; // keccak256("src/A.sol:L")[0..17]
+    const RECORDED = '0x00000000000000000000000000000000000000cd';
+    const OTHER = '0x00000000000000000000000000000000000000ee';
+    const libs = (address: string) => ({ 'src/A.sol': { L: address } });
+    // the artifact links L at `start`; on chain `address` sits there
+    const linkedAt = (body: string, start: number) =>
+      body.slice(0, start * 2) + L_PLACEHOLDER + body.slice(start * 2 + 40);
+    const addressAt = (body: string, start: number, address: string) =>
+      body.slice(0, start * 2) + address.slice(2) + body.slice(start * 2 + 40);
+
+    it('is drift when the library linked on chain is not the one in the record', () => {
+      const r = compareCode(hex(addressAt(BODY, 30, OTHER), meta(0x11)), hex(linkedAt(BODY, 30), meta(0x11)), undefined, libs(RECORDED));
+      expect(r).toEqual({
+        status: 'drift',
+        detail:
+          `1 library link(s) differ from the record, first src/A.sol:L at byte 30: ${viem.getAddress(OTHER)} on chain, ` +
+          `${viem.getAddress(RECORDED)} in the record`,
+      });
+    });
+
+    it('is in-sync when the linked address matches the record, in any case', () => {
+      const r = compareCode(hex(addressAt(BODY, 30, RECORDED), meta(0x11)), hex(linkedAt(BODY, 30), meta(0x11)), undefined,
+        libs(RECORDED.toUpperCase().replace('0X', '0x')));
+      expect(r).toEqual({ status: 'in-sync' });
+    });
+
+    it('keeps the mask and says so when the record has no address for the placeholder', () => {
+      const r = compareCode(hex(addressAt(BODY, 30, OTHER), meta(0x11)), hex(linkedAt(BODY, 30), meta(0x11)), undefined, {});
+      expect(r).toEqual({ status: 'in-sync', detail: '1 library link(s) not in the record, not compared' });
+    });
+
+    it('checks every link of a library, also one next to an immutable slot', () => {
+      // L at 10..29, PUSH32 at 30 and its slot 31..62, L again at 70..89
+      const exp = linkedAt(withRange(withRange(linkedAt(BODY, 10), 30, 1, 0x7f), 31, 32, 0x00), 70);
+      const good = addressAt(withRange(addressAt(BODY, 10, RECORDED), 30, 1, 0x7f), 70, RECORDED);
+      expect(compareCode(hex(good, meta(0x11)), hex(exp, meta(0x11)), undefined, libs(RECORDED))).toEqual({
+        status: 'in-sync',
+        detail: 'equal modulo 1 immutable slot(s)',
+      });
+      const bad = addressAt(good, 70, OTHER);
+      expect(compareCode(hex(bad, meta(0x11)), hex(exp, meta(0x11)), undefined, libs(RECORDED)).detail).toMatch(
+        /^1 library link\(s\) differ from the record, first src\/A\.sol:L at byte 70:/
+      );
+    });
+
+    it('joins the immutable and the unrecorded-link parts', () => {
+      const exp = withRange(withRange(expectedWithLink(''), 70, 1, 0x7f), 71, 32, 0x00);
+      const onchain = withRange(withRange(linkedOnchain(''), 70, 1, 0x7f), 71, 32, 0xff);
+      expect(compareCode(hex(onchain, meta(0x11)), hex(exp, meta(0x11)), undefined, {})).toEqual({
+        status: 'in-sync',
+        detail: 'equal modulo 1 immutable slot(s); 1 library link(s) not in the record, not compared',
+      });
+    });
+
     it('masks the placeholder when immutableRanges are given', () => {
       const r = compareCode(hex(linkedOnchain(''), meta(0x11)), hex(expectedWithLink(''), meta(0x11)), []);
-      expect(r).toEqual({ status: 'in-sync' });
+      expect(r).toEqual({ status: 'in-sync', detail: '1 library link(s) not in the record, not compared' });
     });
 
     it('still flags a difference elsewhere when immutableRanges are given alongside a placeholder', () => {
@@ -195,7 +249,7 @@ describe('compareCode', () => {
         hex(expectedWithLink('').replace(PLACEHOLDER, PLACEHOLDER.toUpperCase()), meta(0x11)),
         []
       );
-      expect(r).toEqual({ status: 'in-sync' });
+      expect(r).toEqual({ status: 'in-sync', detail: '1 library link(s) not in the record, not compared' });
     });
   });
 });
