@@ -1,7 +1,10 @@
-import { CannonStorage } from '@usecannon/builder';
+import path from 'node:path';
+import { CannonStorage, ContractArtifact } from '@usecannon/builder';
+import { getFoundryArtifact } from '../../foundry';
 import { getMainLoader } from '../../loader';
 import { createDefaultReadRegistry } from '../../registry';
 import { resolveCliSettings } from '../../settings';
+import { Fork, forkAt } from './fork';
 import { createChainReader, PinnedChain } from './read';
 
 /**
@@ -11,6 +14,13 @@ import { createChainReader, PinnedChain } from './read';
 export interface PlanSources {
   chain: PinnedChain;
   storage: CannonStorage;
+  fork(): Promise<Fork>; // a fork of `chain` at `chain.blockNumber`, chain id `chain.chainId`
+  artifact(name: string, cannonfile: string): Promise<ContractArtifact>; // from the forge project of the cannonfile
+}
+
+/** The artifact of contract `name` from the forge project around the cannonfile; no sources, so no `forge inspect`. */
+export function foundryArtifact(name: string, cannonfile: string): Promise<ContractArtifact> {
+  return getFoundryArtifact(name, path.dirname(cannonfile), false);
 }
 
 /** The sources of the command: the RPC at `rpcUrl`, and the registry and loaders of the CLI settings. */
@@ -19,5 +29,10 @@ export async function liveSources(o: { rpcUrl: string; block?: bigint }): Promis
   // the settings are memoized and shared: a copy without the key, the cached object is not touched
   const cliSettings = { ...resolveCliSettings(), privateKey: undefined };
   const storage = new CannonStorage(await createDefaultReadRegistry(cliSettings), getMainLoader(cliSettings));
-  return { chain, storage };
+  return {
+    chain,
+    storage,
+    fork: () => forkAt(o.rpcUrl, { chainId: chain.chainId, block: chain.blockNumber }),
+    artifact: foundryArtifact,
+  };
 }
