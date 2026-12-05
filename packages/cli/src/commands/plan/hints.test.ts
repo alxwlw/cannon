@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { types } from 'node:util';
 import * as viem from 'viem';
-import { ChainReader } from './read';
+import { callKey, fakeReader } from './__fixtures__/reader';
 import { isSkipped, loadHints, makeRead } from './hints';
 
 const fx = (name: string) => path.join(__dirname, '__fixtures__', name);
@@ -138,45 +138,36 @@ describe('isSkipped', () => {
 
 describe('makeRead', () => {
   const addr = '0x0000000000000000000000000000000000000001' as viem.Address;
-  const fakeReader = () => {
-    const calls: { address: viem.Address; fn: viem.AbiFunction; args: unknown[] }[] = [];
-    const reader = {
-      blockNumber: 1n,
-      call: async (address: viem.Address, fn: viem.AbiFunction, args: unknown[]) => {
-        calls.push({ address, fn, args });
-        return 'result';
-      },
-    } as unknown as ChainReader;
-    return { reader, calls };
-  };
+  const thing = (args: unknown[] = [7n]) =>
+    fakeReader({ values: { [callKey(addr, 'getThing', args)]: 'result' } });
 
   it('parses a human-readable signature', async () => {
-    const { reader, calls } = fakeReader();
+    const reader = thing();
     const out = await makeRead(reader)(addr, 'function getThing(uint256 id) view returns (address)', [7n]);
     expect(out).toBe('result');
-    expect(calls).toHaveLength(1);
-    expect(calls[0].address).toBe(addr);
-    expect(calls[0].fn).toEqual(viem.parseAbiItem('function getThing(uint256 id) view returns (address)'));
-    expect(calls[0].args).toEqual([7n]);
+    expect(reader.calls).toHaveLength(1);
+    expect(reader.calls[0].address).toBe(addr);
+    expect(reader.calls[0].fn).toEqual(viem.parseAbiItem('function getThing(uint256 id) view returns (address)'));
+    expect(reader.calls[0].args).toEqual([7n]);
   });
 
   it('accepts a signature without the leading function keyword', async () => {
-    const { reader, calls } = fakeReader();
+    const reader = thing();
     await makeRead(reader)(addr, 'getThing(uint256 id) view returns (address)', [7n]);
-    expect(calls[0].fn.name).toBe('getThing');
-    expect(calls[0].fn.type).toBe('function');
+    expect(reader.calls[0].fn.name).toBe('getThing');
+    expect(reader.calls[0].fn.type).toBe('function');
   });
 
   it('passes an AbiFunction through unchanged', async () => {
-    const { reader, calls } = fakeReader();
+    const reader = thing([]);
     const fn = viem.parseAbiItem('function getThing() view returns (uint256)') as viem.AbiFunction;
     await makeRead(reader)(addr, fn, []);
-    expect(calls[0].fn).toBe(fn);
+    expect(reader.calls[0].fn).toBe(fn);
   });
 
   it('throws on a signature that is not a function', async () => {
-    const { reader, calls } = fakeReader();
+    const reader = thing();
     await expect(makeRead(reader)(addr, 'event Thing(uint256 a)', [])).rejects.toThrow(/not a function/);
-    expect(calls).toHaveLength(0);
+    expect(reader.calls).toHaveLength(0);
   });
 });
