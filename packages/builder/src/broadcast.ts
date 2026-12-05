@@ -201,15 +201,57 @@ async function waitForSealedReceipt(
   }
 }
 
+// Nonces handed back by exhausted sends, per nonce manager and `${address}.${chainId}` (the key viem's
+// manager uses). The viem manager cannot take an issued nonce back: `reset` clears only its delta and
+// promise maps, not the last nonce it issued, so its next `consume` would answer N + 1 and the send would
+// wait for N forever. A handed-back nonce stays here until the next send of the same manager, address and
+// chain takes it.
+const handedBackNonces = new WeakMap<viem.NonceManager, Map<string, Set<number>>>();
+
+function handBackNonce(manager: viem.NonceManager, address: viem.Address, chainId: number, nonce: number): void {
+  let byKey = handedBackNonces.get(manager);
+  if (!byKey) {
+    byKey = new Map();
+    handedBackNonces.set(manager, byKey);
+  }
+  const key = `${address}.${chainId}`;
+  const nonces = byKey.get(key) ?? new Set<number>();
+  nonces.add(nonce);
+  byKey.set(key, nonces);
+}
+
+async function takeNonce(
+  manager: viem.NonceManager,
+  address: viem.Address,
+  chainId: number,
+  provider: viem.PublicClient
+): Promise<number> {
+  const nonces = handedBackNonces.get(manager)?.get(`${address}.${chainId}`);
+  if (nonces && nonces.size > 0) {
+    const pending = await provider.getTransactionCount({ address, blockTag: 'pending' });
+    // a nonce below the pending count was taken by someone else, or one of its variants did arrive
+    for (const handedBack of nonces) {
+      if (handedBack < pending) nonces.delete(handedBack);
+    }
+    if (nonces.size > 0) {
+      const lowest = Math.min(...nonces);
+      nonces.delete(lowest);
+      return lowest;
+    }
+  }
+  return manager.consume({ address, chainId, client: provider });
+}
+
 // Local accounts: sign and broadcast the raw transaction locally. Every attempt re-prepares on the
 // provider (fresh gas and fees), but the nonce is taken from the account's nonce manager exactly once —
 // on whichever attempt first prepares successfully — and reused unchanged after that, so a prepare
 // failure never consumes a nonce. Before every retry the node is asked whether one of the variants signed
 // for this nonce is already known (the RPC may have accepted it and lost the reply); if so, that hash is
 // awaited instead of re-sending. One nonce per logical send means at most one variant can ever execute —
-// a retry can neither double-execute a step nor leave a nonce gap behind. If the nonce was taken by
-// someone else meanwhile, every attempt fails with the node's nonce error and the build stops; the next
-// build reads a fresh nonce.
+// a retry can neither double-execute a step nor leave a nonce gap behind. A build with allowPartialDeploy
+// goes on in the same process, so a send that exhausted its attempts while the node knows none of its
+// variants hands its nonce back: the next send of the same account takes it, unless the node's pending
+// count has already passed it, and then the manager issues the next one.
 async function broadcastSigned(
   ctx: BroadcastContext,
   request: BroadcastRequest,
@@ -220,6 +262,7 @@ async function broadcastSigned(
   const maxAttempts = policy.retries + 1;
 
   let nonce: number | undefined;
+  let chainId: number | undefined;
   const signedHashes: viem.Hash[] = [];
 
   return promiseRetry(
@@ -232,9 +275,9 @@ async function broadcastSigned(
         // the nonce is taken once per logical send and reused by every later attempt, so at most one of
         // the signed variants can ever execute
         if (nonce === undefined) {
-          const chainId = prepared.chainId ?? (await provider.getChainId());
+          chainId = prepared.chainId ?? (await provider.getChainId());
           nonce = account.nonceManager
-            ? await account.nonceManager.consume({ address: account.address, chainId, client: provider })
+            ? await takeNonce(account.nonceManager, account.address, chainId, provider)
             : await provider.getTransactionCount({ address: account.address, blockTag: 'pending' });
         }
 
@@ -253,6 +296,10 @@ async function broadcastSigned(
         if (known) {
           debug(`transaction ${known} (nonce ${nonce}) is already known to the node; awaiting it instead of re-sending`);
           return known;
+        }
+
+        if (attempt === maxAttempts && nonce !== undefined && chainId !== undefined && account.nonceManager) {
+          handBackNonce(account.nonceManager, account.address, chainId, nonce);
         }
 
         if (attempt < maxAttempts) ctx.onRetry?.(attempt, maxAttempts, err);
