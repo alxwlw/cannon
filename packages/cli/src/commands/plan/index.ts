@@ -19,8 +19,8 @@ export interface PlanOptions {
 
 /**
  * Checks a deployed package record against the chain and, with a cannonfile, lists what a build would change.
- * Everything it reads comes through `sources`: the chain on one block fixed by the source, the record and its nested
- * blobs from the storage. It signs nothing and prints nothing: the command prints the report.
+ * What it reads from outside comes through `sources`: the chain on one block fixed by the source, and the record and
+ * its nested blobs from the storage (`--hints` and `--cannonfile` are files read from disk). It signs nothing and prints nothing: the command prints the report.
  */
 export async function plan(o: PlanOptions, sources: PlanSources): Promise<PlanReport> {
   const reader = sources.chain;

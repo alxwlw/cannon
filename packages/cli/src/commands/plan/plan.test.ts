@@ -188,6 +188,27 @@ describe('plan() orchestration', () => {
     expect(created).not.toHaveBeenCalled();
   });
 
+  it('--cannonfile: a pull step reads the registry of the sources, the one the record came from', async () => {
+    const storage = fixtureStorage();
+    await buildFixtureRecord(url, def('plan-pull-src'), storage);
+    await buildFixtureRecord(
+      url,
+      { name: 'plan-pull', version: '1.0.0', pull: { p: { source: 'plan-pull-src:1.0.0' } } },
+      storage
+    );
+    const file = path.join(tmp, 'pull.toml');
+    await fs.writeFile(
+      file,
+      ['name = "plan-pull"', 'version = "1.0.0"', '[pull.p]', 'source = "plan-pull-src:1.0.0"', ''].join('\n')
+    );
+
+    const report = await plan(
+      options({ packageRef: 'plan-pull:1.0.0', cannonfile: file }),
+      await fixtureSources(url, storage)
+    );
+    expect(report.pending).toEqual([]);
+  });
+
   it('rows of a hints enumeration follow the walk rows and every order is its index', async () => {
     const storage = fixtureStorage();
     await buildFixtureRecord(url, def('plan-enum'), storage);

@@ -56,8 +56,11 @@ describe('createChainReader', () => {
   const getValue = abi.find((f) => f.type === 'function' && f.name === 'getValue') as viem.AbiFunction;
 
   it('reports the chain id of the node it reads, through the same client', async () => {
+    const created = jest.spyOn(viem, 'createPublicClient');
     const reader = await createChainReader(url);
     expect(reader.chainId).toBe(CHAIN_ID);
+    expect(created).toHaveBeenCalledTimes(1);
+    created.mockRestore();
   });
 
   it('reads at the block resolved at creation, not at the head', async () => {

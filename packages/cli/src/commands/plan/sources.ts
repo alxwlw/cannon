@@ -5,8 +5,8 @@ import { resolveCliSettings } from '../../settings';
 import { createChainReader, PinnedChain } from './read';
 
 /**
- * Everything `plan()` reads from outside: the chain, every read on one block, and the storage the record, the nested
- * blobs and whatever the pending runtime reads come from.
+ * What `plan()` reads from outside besides files: the chain, every read on one block, and the storage the record, the
+ * nested blobs and whatever the pending runtime reads come from.
  */
 export interface PlanSources {
   chain: PinnedChain;
