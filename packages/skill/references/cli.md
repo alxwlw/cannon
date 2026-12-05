@@ -137,8 +137,8 @@ Without a record (a cannonfile in place of the package):
 - The artifacts come from the `out/` directory of the forge project around the cannonfile: run `forge build` first, the
   sources are not compiled. Settings (`key=value`) and the preset are not passed: the build takes the cannonfile's
   defaults.
-- `plan.json` has `mode: "recordless"`, its `package` is the `name:version@preset` of the cannonfile and `pending` is
-  empty; `plan.md` says under its header that the cannonfile was built on a local fork of block B.
+- The JSON report has `mode: "recordless"`, its `package` is the `name:version@preset` of the cannonfile and `pending`
+  is empty; the Markdown report says under its header that the cannonfile was built on a local fork of block B.
 - `--cannonfile` with a cannonfile in place of the package is refused: there is no record to compare it with.
 - A contract that `deploy` or `router` deploys with `create2` has the same address on the fork as on the live chain (a
   contract already there is kept, the build continues over it). Any other address is the fork's own, and a step that
@@ -159,10 +159,10 @@ Without a record (a cannonfile in place of the package):
 - A step whose `chains` leave out the chain is not built and gets no row, as with a record. The steps that depend on it
   do not run on the fork either: they are `unresolved` with `did not run on the fork: dependency operation not
   completed: <step>`.
-- `unresolved` does not change the exit code. Its rows are under their own `## Unresolved` section of `plan.md`. A read
-  that the fork made of the RPC and that failed on the transport after retries is counted under `rpc:transport-error`
-  and the run exits 1, as for a read of the live chain. A fork that cannot start (an RPC that refuses the fork's first
-  reads) fails the run with exit 1 when the anvil start timeout (10 s) runs out.
+- `unresolved` does not change the exit code. Its rows are under their own `## Unresolved` section of the Markdown
+  report. A read that the fork made of the RPC and that failed on the transport after retries is counted under
+  `rpc:transport-error` and the run exits 1, as for a read of the live chain. A fork that cannot start (an RPC that
+  refuses the fork's first reads) fails the run with exit 1 when the anvil start timeout (10 s) runs out.
 - `--anchors <file>` is a JSON object of context paths to live addresses: `contracts.<Name>` for a contract of a root
   `deploy.<Name>` or `router.<Name>` step, `imports.<label>[.imports.<label>…].contracts.<Name>` for a contract of the
   nested package of `clone.<label>`. An anchor replaces the fork's address in the synthesized record before the checks,
