@@ -19,6 +19,8 @@ jest.mock('viem/accounts', () => {
 });
 
 const CHAIN_ID = 13370;
+// anvil's public test key: the first account of the mnemonic every local anvil funds
+const ANVIL_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 const OWNER = viem.getAddress('0x0000000000000000000000000000000000000b0b');
 const abi = fixture.abi as viem.Abi;
 // a hints module whose enumeration prints to stdout: what a run prints on the way
@@ -80,7 +82,10 @@ describe('cannon plan command', () => {
     tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'cannon-plan-command-'));
     process.env.CANNON_DIRECTORY = path.join(tmp, 'cannon');
     process.env.CANNON_REGISTRY_PRIORITY = 'offline';
-    delete process.env.CANNON_PRIVATE_KEY;
+    // The settings the command reads are memoized once for this file (`sources.ts` and what it imports come from this
+    // file's registry, see `run`): the first run fixes them. With a key in the environment from the start they hold it,
+    // so a run that made a signer of it shows in the tests that count the derivations, whichever test runs first.
+    process.env.CANNON_PRIVATE_KEY = ANVIL_KEY;
     local = localFixtureStorage(path.join(tmp, 'cannon'));
     // its own process, outside `runRpc`: the fork of a cannonfile run starts through `runRpc`, which stops the node it
     // started before, and the `rpc.ts` of the command is this file's
@@ -363,8 +368,7 @@ describe('cannon plan command', () => {
     const anchors = path.join(tmp, 'anchors.json');
     await fs.writeFile(anchors, JSON.stringify({ 'contracts.plain': b.addresses.plain }));
     jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    // anvil's public test key: the first account of the mnemonic every local anvil funds
-    process.env.CANNON_PRIVATE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
+    process.env.CANNON_PRIVATE_KEY = ANVIL_KEY;
     const account = viemAccounts.privateKeyToAccount as jest.Mock;
     account.mockClear();
     try {
