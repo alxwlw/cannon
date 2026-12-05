@@ -108,7 +108,7 @@ describe('cannon plan command', () => {
     // wrapper stays: the test environment is dropped with the file)
     tornDown = true;
     timers.forEach((t) => t.unref());
-  });
+  }, 60000);
 
   /** a package that clones another, both only in the cannon directory */
   const buildCloning = async (name: string) => {
@@ -180,6 +180,17 @@ describe('cannon plan command', () => {
     // the failure comes from inside plan(), after the run started: a hints file that is not there
     const missing = path.join(tmp, 'no-such-hints.cjs');
     await expect(run('plan-cli-fails:1.0.0', '-n', url, '--json', '--hints', missing)).rejects.toThrow(`--hints ${missing}`);
+    expect(process.stdout.write).toBe(write);
+    expect(printed()).toBe('');
+  });
+
+  it('--json: stdout is put back when building the sources fails', async () => {
+    await buildFixtureRecord(url, def('plan-cli-src-fails'), local);
+    const write = process.stdout.write;
+    // the failure comes from the live sources, before plan() runs: a block above the head
+    await expect(run('plan-cli-src-fails:1.0.0', '-n', url, '--json', '--block', '999999999')).rejects.toThrow(
+      'above the chain head'
+    );
     expect(process.stdout.write).toBe(write);
     expect(printed()).toBe('');
   });
