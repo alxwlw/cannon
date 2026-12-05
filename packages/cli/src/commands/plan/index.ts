@@ -1,5 +1,3 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import * as viem from 'viem';
 import { CannonLoader, CannonRegistry, CannonStorage, DeploymentInfo } from '@usecannon/builder';
 import { getMainLoader } from '../../loader';
@@ -11,7 +9,7 @@ import { loadHints, makeRead } from './hints';
 import { linkResults } from './link';
 import { computePending, createReadOnlyRuntime } from './pending';
 import { createChainReader } from './read';
-import { buildReport, exitCodeOf, toJson, toMarkdown } from './report';
+import { buildReport } from './report';
 import { PendingChange, PlanReport, StepResult } from './types';
 import { walkRecord } from './walk';
 
@@ -24,8 +22,6 @@ export interface PlanOptions {
   block?: bigint;
   depth?: number;
   bytecode: boolean;
-  out?: string;
-  json: boolean;
 }
 
 export interface LoadedRecord {
@@ -48,38 +44,7 @@ export interface PlanDeps {
  * Checks a deployed package record against the live chain and, with a cannonfile, lists what a build would change.
  * Read-only: it creates public clients only, never a signer, and every check reads one block fixed at the start.
  */
-export async function plan(o: PlanOptions, deps: PlanDeps = {}): Promise<{ report: PlanReport; exitCode: 0 | 2 }> {
-  // with --json, stdout carries the report alone: whatever prints on the way (the registry's offline warning, for one)
-  // goes to stderr until the report is ready, also when the run fails
-  const restore = o.json ? divertStdout() : () => undefined;
-  let report: PlanReport;
-  try {
-    report = await makeReport(o, deps);
-  } finally {
-    restore();
-  }
-
-  if (o.out) {
-    await fs.mkdir(o.out, { recursive: true });
-    await fs.writeFile(path.join(o.out, 'plan.json'), toJson(report));
-    await fs.writeFile(path.join(o.out, 'plan.md'), toMarkdown(report));
-  }
-  process.stdout.write(o.json ? toJson(report) : toMarkdown(report));
-
-  return { report, exitCode: exitCodeOf(report) };
-}
-
-/** Sends what is written to stdout to stderr; the returned function puts stdout back. */
-function divertStdout(): () => void {
-  const write = process.stdout.write;
-  process.stdout.write = ((...args: unknown[]) =>
-    (process.stderr.write as (...a: unknown[]) => boolean).apply(process.stderr, args)) as typeof write;
-  return () => {
-    process.stdout.write = write;
-  };
-}
-
-async function makeReport(o: PlanOptions, deps: PlanDeps): Promise<PlanReport> {
+export async function plan(o: PlanOptions, deps: PlanDeps = {}): Promise<PlanReport> {
   const loaded = await (deps.loadRecord ?? ((opts: PlanOptions) => defaultLoadRecord(opts, deps.storage)))(o);
 
   const rpcChainId = await viem.createPublicClient({ transport: viem.http(o.rpcUrl) }).getChainId();

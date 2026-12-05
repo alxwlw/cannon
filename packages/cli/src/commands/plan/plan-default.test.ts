@@ -23,8 +23,8 @@ describe('plan() default record loader', () => {
   let parent: Awaited<ReturnType<typeof buildFixtureRecord>>;
   let loads: string[];
 
-  const options = (): PlanOptions => ({ packageRef: 'plan-default:1.0.0', rpcUrl: url, bytecode: true, json: false });
-  const nestedRows = (r: { report: { steps: { pkg: string }[] } }) => r.report.steps.map((s) => s.pkg);
+  const options = (): PlanOptions => ({ packageRef: 'plan-default:1.0.0', rpcUrl: url, bytecode: true });
+  const nestedRows = (r: { steps: { pkg: string }[] }) => r.steps.map((s) => s.pkg);
 
   beforeAll(async () => {
     node = await runRpc({ port: 0, chainId: CHAIN_ID });
@@ -51,7 +51,6 @@ describe('plan() default record loader', () => {
   }, 60000);
 
   beforeEach(() => {
-    jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
     loads = [];
     mockGetPackageInfo.mockReset().mockResolvedValue({
       fullPackageRef: 'plan-default:1.0.0@main',
@@ -71,8 +70,6 @@ describe('plan() default record loader', () => {
       },
     });
   });
-
-  afterEach(() => jest.restoreAllMocks());
 
   afterAll(async () => {
     if (!node) return;
