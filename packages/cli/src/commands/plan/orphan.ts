@@ -83,7 +83,7 @@ export async function checkOrphan(a: {
       const target = candidates.find((c) => c.abi.some(hasSelector));
       if (!target) return fail(`cannot decode input ${selector} against ${candidates.map((c) => c.name).join(', ')}`);
 
-      const found = await checkSetter(
+      const finding = await checkSetter(
         {
           step: a.step,
           target: { name: target.name, address: to, abi: target.abi },
@@ -92,7 +92,7 @@ export async function checkOrphan(a: {
         },
         a
       );
-      return { of: 'orphan', pkg: a.pkg, step: a.step, ...found };
+      return { of: 'orphan', pkg: a.pkg, step: a.step, ...finding };
     } catch (e) {
       return fail(shortError(e));
     }
