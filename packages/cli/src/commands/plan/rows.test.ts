@@ -433,6 +433,15 @@ describe('toRows: one row per finding', () => {
     }
   });
 
+  it('takes a falsy optional field of an enumeration row as absent: the default package, no such keys', () => {
+    const returned = [
+      { step: 'e', status: 'in-sync', pkg: 0, target: null, call: false, check: 0, slot: undefined, detail: 0 },
+    ];
+    expect(toRows([{ of: 'enumeration', pkg: 'root', index: 0, returned }])).toEqual([
+      { pkg: 'root', step: 'e', kind: 'enumeration', status: 'in-sync', order: 0 },
+    ]);
+  });
+
   it.each([
     [[null], 'row 0 is not a report row: not an object'],
     [[[]], 'row 0 is not a report row: not an object'],

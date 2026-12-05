@@ -73,6 +73,7 @@ function rowProblem(row: unknown): string | null {
 /** A checked enumeration row in report form; keys outside the row form are dropped. */
 function enumerationRow(r: EnumerationRow, pkg: string, order: number): StepResult {
   const sub = subjectFields({ target: r.target || undefined, call: r.call || undefined });
+  // `shaped` is a guard of the row form: the literal below is already in order, nothing relies on it
   return shaped({
     pkg: r.pkg || pkg,
     step: r.step,
