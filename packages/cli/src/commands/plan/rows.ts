@@ -1,0 +1,252 @@
+import * as viem from 'viem';
+import { CodeComparison } from './bytecode';
+import { shortError } from './check';
+import { kindOf } from './kind';
+import { bigintReplacer, canonicalValue, sameValue } from './normalize';
+import { CheckOutcome, PlanReport, Slot, StepResult } from './types';
+
+/** What a producer found out about one step, orphan or package; `toRows` turns it into a report row. */
+export type Verdict =
+  | { status: 'skipped' }
+  | { status: 'unchecked'; detail?: string }
+  | { status: 'error'; detail: string }
+  | { status: 'checked'; rule: string; outcome: CheckOutcome }
+  | { status: 'code'; comparison: CodeComparison; expected: number | null; actual: number | null };
+
+/** What the row shows of the call a step made; `toRows` puts addresses and values in report form. */
+export interface Subject {
+  target?: { name: string; address: string };
+  call?: { func: string; args: readonly unknown[] };
+}
+
+export type OrphanVerdict = Exclude<Verdict, { status: 'code' }>;
+
+export type Finding =
+  | ({ of: 'step'; pkg: string; step: string; verdict: Verdict } & Subject)
+  | ({ of: 'orphan'; pkg: string; step: string; verdict: OrphanVerdict } & Subject)
+  | { of: 'package'; pkg: string; verdict: { status: 'unchecked' | 'error'; detail: string } }
+  | { of: 'enumeration'; pkg: string; index: number; returned: unknown }
+  | { of: 'enumeration'; pkg: string; index: number; threw: unknown };
+
+type Check = NonNullable<StepResult['check']>;
+
+/** Decoded arguments in report form: bigints become decimal strings. */
+function plain(v: unknown): unknown {
+  if (typeof v === 'bigint') return v.toString();
+  if (Array.isArray(v)) return v.map(plain);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]));
+  return v;
+}
+
+const addressOf = (a: string) => canonicalValue(a) as viem.Address;
+
+function subjectFields(s: Subject): Pick<StepResult, 'target' | 'call'> {
+  return {
+    ...(s.target ? { target: { name: s.target.name, address: addressOf(s.target.address) } } : {}),
+    ...(s.call ? { call: { func: s.call.func, args: plain([...s.call.args]) as unknown[] } } : {}),
+  };
+}
+
+/** The `check`, `slot` and `detail` fields of a checked verdict. */
+function checkedFields(v: Extract<Verdict, { status: 'checked' }>): Pick<StepResult, 'check' | 'slot' | 'detail'> {
+  const { outcome } = v;
+  return {
+    check: {
+      rule: v.rule,
+      getter: outcome.getter,
+      expected: canonicalValue(outcome.expected),
+      actual: canonicalValue(outcome.actual),
+    },
+    ...(outcome.slot ? { slot: { ...outcome.slot, address: addressOf(outcome.slot.address) } } : {}),
+    ...(outcome.detail ? { detail: outcome.detail } : {}),
+  };
+}
+
+/** The status and the verdict's own fields of a step row (everything but pkg, step, kind, order and the subject). */
+function stepFields(v: Verdict): Pick<StepResult, 'status' | 'check' | 'slot' | 'detail'> {
+  switch (v.status) {
+    case 'skipped':
+      return { status: 'skipped' };
+    case 'unchecked':
+      return { status: 'unchecked', ...(v.detail ? { detail: v.detail } : {}) };
+    case 'error':
+      return { status: 'error', detail: v.detail };
+    case 'checked':
+      return { status: v.outcome.status, ...checkedFields(v) };
+    case 'code':
+      return {
+        status: v.comparison.status,
+        check: { rule: 'code', getter: 'getCode', expected: v.expected, actual: v.actual },
+        ...(v.comparison.detail ? { detail: v.comparison.detail } : {}),
+      };
+  }
+}
+
+/** Puts the keys of a row in the order of `StepResult`, without the ones that are `undefined`. */
+function shaped(r: Record<string, unknown>): StepResult {
+  const keys = [
+    'pkg',
+    'step',
+    'kind',
+    'status',
+    'order',
+    'target',
+    'call',
+    'check',
+    'slot',
+    'orphan',
+    'explainedBy',
+    'detail',
+  ];
+  return Object.fromEntries(keys.filter((k) => r[k] !== undefined).map((k) => [k, r[k]])) as unknown as StepResult;
+}
+
+type Role = 'declared' | 'orphan' | 'other';
+interface Entry {
+  row: StepResult;
+  role: Role;
+}
+
+const NOT_ROWS = 'an enumeration must return an array of rows';
+
+function entriesOf(f: Finding, at: number): Entry[] {
+  const row = (r: Omit<StepResult, 'order'>): StepResult => shaped({ ...r, order: at });
+  switch (f.of) {
+    case 'step': {
+      const fields = stepFields(f.verdict);
+      const r = row({ pkg: f.pkg, step: f.step, kind: kindOf(f.step), ...subjectFields(f), ...fields });
+      return [{ row: r, role: 'declared' }];
+    }
+    case 'orphan': {
+      const v = f.verdict;
+      const base = { pkg: f.pkg, step: f.step, kind: kindOf(f.step) };
+      if (v.status === 'skipped') return [{ row: row({ ...base, status: 'skipped' }), role: 'other' }];
+      const fields = stepFields(v);
+      const effect = v.status === 'checked' ? v.outcome.status : v.status;
+      const r = row({
+        ...base,
+        ...subjectFields(f),
+        ...fields,
+        status: 'orphan',
+        orphan: { effect: effect as 'in-sync' | 'drift' | 'unchecked' | 'error', conflicting: false },
+      });
+      return [{ row: r, role: 'orphan' }];
+    }
+    case 'package':
+      return [
+        {
+          row: row({ pkg: f.pkg, step: '(package)', kind: 'package', status: f.verdict.status, detail: f.verdict.detail }),
+          role: 'other',
+        },
+      ];
+    case 'enumeration': {
+      const failed = (detail: string): Entry[] => [
+        {
+          row: row({ pkg: f.pkg, step: `(enumeration ${f.index})`, kind: 'enumeration', status: 'error', detail }),
+          role: 'other',
+        },
+      ];
+      if ('threw' in f) return failed(shortError(f.threw));
+      const { returned } = f;
+      if (!Array.isArray(returned) || !returned.every((r) => typeof r === 'object' && r !== null)) return failed(NOT_ROWS);
+      return returned.map((r, i) => ({ row: { ...(r as StepResult), order: at + i }, role: 'other' as Role }));
+    }
+  }
+}
+
+const slotKey = (s: Slot) => `${s.address.toLowerCase()}|${s.getter}|${s.keys}`;
+const isContainsFamily = (r: StepResult) => r.check?.rule === 'auto:contains' || r.check?.rule === 'auto:notContains';
+/** Rows overwrite each other by slot; in a list slot only the same member is the same write. */
+const writeKey = (r: StepResult) =>
+  isContainsFamily(r)
+    ? `list|${slotKey(r.slot as Slot)}|${JSON.stringify(r.check?.expected, bigintReplacer)}`
+    : `value|${slotKey(r.slot as Slot)}`;
+
+const memberText = (m: unknown) => (typeof m === 'string' ? m : JSON.stringify(m, bigintReplacer));
+
+/** Links the rows of declared steps and orphans; `out` is changed in place, the enumeration rows come after it. */
+function link(out: StepResult[], declared: StepResult[], orphans: StepResult[]): void {
+  const conflict = (o: StepResult) => {
+    if (o.orphan) o.orphan.conflicting = true;
+  };
+
+  // 1. several steps write one slot: the last by order judges
+  const last = new Map<string, number>();
+  for (const r of declared) last.set(writeKey(r), Math.max(last.get(writeKey(r)) ?? -Infinity, r.order));
+  for (const r of declared) {
+    if (r.status === 'drift' && r.order < (last.get(writeKey(r)) as number)) r.status = 'superseded';
+  }
+
+  // 2. an orphan wrote the value that is live on the chain
+  for (const d of declared) {
+    if (d.status !== 'drift' || !d.check) continue;
+    const o = orphans.find(
+      (x) =>
+        slotKey(x.slot as Slot) === slotKey(d.slot as Slot) &&
+        sameValue((x.check as Check).expected, (d.check as Check).actual)
+    );
+    if (o) {
+      d.explainedBy = o.step;
+      conflict(o);
+    }
+  }
+
+  // 3. members of an on-chain list that no step declared
+  const groups = new Map<string, StepResult[]>();
+  for (const r of declared) {
+    if (r.check?.rule !== 'auto:contains') continue;
+    const k = slotKey(r.slot as Slot);
+    groups.set(k, [...(groups.get(k) || []), r]);
+  }
+  let next = out.length;
+  for (const rows of groups.values()) {
+    const first = rows[0];
+    const members = rows.map((r) => (r.check as Check).expected);
+    const chain = Array.isArray(first.check?.actual) ? (first.check?.actual as unknown[]) : [];
+    const extras = chain.filter((m) => !members.some((d) => sameValue(d, m)));
+    const row: StepResult = {
+      pkg: first.pkg,
+      step: '(enumeration)',
+      kind: 'enumeration',
+      status: extras.length ? 'drift' : 'in-sync',
+      order: next++,
+      ...(first.target ? { target: first.target } : {}),
+      slot: first.slot,
+      check: { rule: 'enum:contains', getter: (first.check as Check).getter, expected: members, actual: chain },
+    };
+    if (extras.length) {
+      row.detail = `undeclared member(s): ${extras.map(memberText).join(', ')}`;
+      const explainers = orphans.filter(
+        (o) =>
+          o.check?.rule === 'auto:contains' &&
+          slotKey(o.slot as Slot) === slotKey(first.slot as Slot) &&
+          extras.some((x) => sameValue(x, o.check?.expected))
+      );
+      if (explainers.length) {
+        row.explainedBy = [...new Set(explainers.map((o) => o.step))].join(', ');
+        explainers.forEach(conflict);
+      }
+    }
+    out.push(row);
+  }
+}
+
+/** Pure. One row per finding (an enumeration: one per returned row), linked. Never mutates its input. */
+export function toRows(findings: readonly Finding[]): StepResult[] {
+  const entries: Entry[] = [];
+  for (const f of findings) entries.push(...entriesOf(f, entries.length));
+  const out = entries.map((e) => e.row);
+  const declared = entries.filter((e) => e.role === 'declared' && e.row.slot).map((e) => e.row);
+  // only an invoke can change live state: var, setting, deploy, contract and router orphans never conflict
+  const orphans = entries
+    .filter((e) => e.role === 'orphan' && e.row.kind === 'invoke' && e.row.slot && e.row.check)
+    .map((e) => e.row);
+  link(out, declared, orphans);
+  return out;
+}
+
+export function exitCodeOf(report: PlanReport): 0 | 2 {
+  const drift = report.steps.some((s) => s.status === 'drift' || s.orphan?.conflicting === true);
+  const pending = report.pending.some((p) => p.change === 'added' || p.change === 'changed' || p.change === 'removed');
+  return drift || pending ? 2 : 0;
+}

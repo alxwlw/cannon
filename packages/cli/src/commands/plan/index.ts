@@ -1,11 +1,10 @@
 import { getPackageInfo, loadCannonfile } from '../../helpers';
-import { shortError } from './check';
 import { loadHints, makeRead } from './hints';
-import { linkResults } from './link';
 import { computePending, createReadOnlyRuntime } from './pending';
 import { buildReport } from './report';
+import { Finding, toRows } from './rows';
 import { PlanSources } from './sources';
-import { PendingChange, PlanReport, StepResult } from './types';
+import { PendingChange, PlanReport } from './types';
 import { walkRecord } from './walk';
 
 export interface PlanOptions {
@@ -50,23 +49,19 @@ export async function plan(o: PlanOptions, sources: PlanSources): Promise<PlanRe
     bytecode: o.bytecode,
   });
 
-  // enumerations see the walked rows and may add more; `order` is the index in the combined array
+  // enumerations see the walked rows, linked as the report will have them, and may add more
   const read = makeRead(reader);
-  const rows: StepResult[] = [...walked];
-  for (const [i, enumerate] of (hints.enumerations ?? []).entries()) {
+  const findings: Finding[] = [...walked];
+  const seen = toRows(walked);
+  for (const [index, enumerate] of (hints.enumerations ?? []).entries()) {
     // a failing enumeration is one error row: the rest of the report stands
     try {
-      const found: unknown = await enumerate({ results: walked, read });
-      if (!Array.isArray(found) || !found.every((r) => typeof r === 'object' && r !== null)) {
-        throw new Error('an enumeration must return an array of rows');
-      }
-      rows.push(...(found as StepResult[]));
-    } catch (e) {
-      const step = `(enumeration ${i})`;
-      rows.push({ pkg: fullPackageRef, step, kind: 'enumeration', status: 'error', order: 0, detail: shortError(e) });
+      findings.push({ of: 'enumeration', pkg: fullPackageRef, index, returned: await enumerate({ results: seen, read }) });
+    } catch (threw) {
+      findings.push({ of: 'enumeration', pkg: fullPackageRef, index, threw });
     }
   }
-  const steps = linkResults(rows.map((r, order) => ({ ...r, order })));
+  const steps = toRows(findings);
 
   let pending: PendingChange[] = [];
   if (o.cannonfile) {

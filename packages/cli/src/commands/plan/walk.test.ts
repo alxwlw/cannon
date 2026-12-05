@@ -7,7 +7,12 @@ import { buildFixtureRecord, fixtureClients } from './__fixtures__/record';
 import { HintContext, HintsModule } from './hints';
 import { ChainReader, createChainReader } from './read';
 import { StepResult } from './types';
-import { walkRecord, WalkOptions } from './walk';
+import { toRows } from './rows';
+import { walkRecord as walkFindings, WalkOptions } from './walk';
+
+// the rows of the walk alone: the (enumeration) rows that linking adds after them are not what these tests are about
+const walkRecord = async (...a: Parameters<typeof walkFindings>) =>
+  toRows(await walkFindings(...a)).filter((r) => r.step !== '(enumeration)');
 
 const CHAIN_ID = 13370;
 const OWNER = viem.getAddress('0x0000000000000000000000000000000000000b0b');

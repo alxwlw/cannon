@@ -9,7 +9,7 @@ import commandsConfig from '../config';
 import fixture from './__fixtures__/PlanFixture.json';
 import { buildFixtureRecord, fixtureClients, fixtureSources, fixtureStorage } from './__fixtures__/record';
 import { plan, PlanOptions } from './index';
-import { exitCodeOf } from './report';
+import { exitCodeOf } from './rows';
 
 const CHAIN_ID = 13370;
 const OWNER = viem.getAddress('0x0000000000000000000000000000000000000b0b');

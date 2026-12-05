@@ -140,7 +140,8 @@ module.exports = {
   },
   // steps never checked: names or RegExps
   skip: ['invoke.initialize', /^invoke\.legacy/],
-  // each sees the walked rows and the same pinned `read`, and returns more report rows
+  // each sees the walked rows, linked as the report will have them (`superseded`, `explainedBy`,
+  // `orphan.conflicting`, the `(enumeration)` rows of lists), and the same pinned `read`, and returns more report rows
   enumerations: [async ({ results, read }) => []],
 };
 ```
@@ -150,6 +151,8 @@ module.exports = {
 - `slot.keys` is a string that must identify exactly one value (for example the JSON of the key arguments): rows of one
   slot are linked in build order (the rows of a cloned package stand at its `clone` step), so a drift that a later step
   overwrote is superseded and an orphan that wrote the live value explains the drift.
+- Rows an enumeration returns do not take part in this linking: they neither supersede a declared step's drift nor
+  explain one, and a declared drift on their slot stays `drift`.
 - A check that throws, or returns anything but a falsy value (`null`, `undefined`: the automatic rule runs) or an
   outcome of that shape (`status` is `in-sync`, `drift` or `error`, `getter` a string, `slot` — a falsy one counts as
   none — with string `address`, `getter` and `keys`), makes its row `error`; an enumeration that throws, or returns anything but an array of rows, is
