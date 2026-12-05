@@ -100,6 +100,13 @@ describe('plan pending changes', () => {
     expect(await pending(main.record, mainStorage, DEF)).toEqual([]);
   });
 
+  it('a record without state has every step of the cannonfile added and nothing removed', async () => {
+    const record = { ..._.cloneDeep(main.record), state: undefined } as unknown as DeploymentInfo;
+    expect(await pending(record, mainStorage, DEF)).toEqual(
+      new ChainDefinition(DEF).topologicalActions.map((step) => ({ step, change: 'added' }))
+    );
+  });
+
   it('an invoke with a changed argument is changed, and only it', async () => {
     const def = editedDef((d) => (d.invoke.setValue.args = ['43']));
     expect(await pending(main.record, mainStorage, def)).toEqual([{ step: 'invoke.setValue', change: 'changed' }]);
