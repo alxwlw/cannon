@@ -22,7 +22,7 @@ const DEF: RawChainDefinition = {
 };
 
 const artifactsOf = (name: string, address: viem.Address) =>
-  ({ contracts: { [name]: { address } } }) as unknown as ChainArtifacts;
+  ({ contracts: { [name]: { address } } } as unknown as ChainArtifacts);
 
 const recordOf = (omit: string[] = []): DeploymentInfo => {
   // the keys go in the reverse of any topological order
@@ -37,7 +37,15 @@ const recordOf = (omit: string[] = []): DeploymentInfo => {
   for (const [k, artifacts] of Object.entries(all)) {
     if (!omit.includes(k)) state[k] = { artifacts, hash: `hash-${k}`, version: 1 };
   }
-  return { generator: 'cannon plan-context', timestamp: 0, def: DEF, state, meta: {}, options: {}, miscUrl: '' } as DeploymentInfo;
+  return {
+    generator: 'cannon plan-context',
+    timestamp: 0,
+    def: DEF,
+    state,
+    meta: {},
+    options: {},
+    miscUrl: '',
+  } as DeploymentInfo;
 };
 
 const drain = async (it: AsyncIterable<StepContext>): Promise<StepContext[]> => {
