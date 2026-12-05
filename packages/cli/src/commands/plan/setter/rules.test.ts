@@ -72,6 +72,14 @@ describe('setter rules through checkSetter', () => {
     expect(out).toMatchObject({ status: 'drift', expected: ['7'], actual: ['9'] });
   });
 
+  it('equal: a recorded event arg with an upper case 0X prefix does not throw, the drift stays drift', async () => {
+    const { out } = await rule('setValue', ['7'], {
+      values: { [k('getValue')]: 9n },
+      events: { Named: [{ args: ['0X52908400098527886E0F7030069857D2E4169EE7'] }] },
+    });
+    expect(out.status).toBe('drift');
+  });
+
   it('slot carries the getter and the normalized key arguments', async () => {
     const { out, calls } = await rule('setLimit', [7n, 5n], { values: { [k('getLimit', [7n])]: 5n } });
     expect(out.slot).toEqual({ address: ADDR, getter: 'getLimit', keys: '["7"]' });

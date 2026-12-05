@@ -22,6 +22,13 @@ describe('sameValue', () => {
 });
 
 describe('canonicalValue', () => {
+  it('keeps a string with an upper case 0X prefix as written, it is not hex', () => {
+    const zx = '0X52908400098527886E0F7030069857D2E4169EE7';
+    expect(() => canonicalValue(zx)).not.toThrow();
+    expect(canonicalValue(zx)).toBe(zx);
+    expect(canonicalValue('0XABCD')).toBe('0XABCD');
+  });
+
   it('bigints to decimal strings, addresses checksummed, other hex lower case, nested arrays and plain objects', () => {
     expect(canonicalValue({ a: [7n, lower], b: { c: '0xABCD', d: 'Text 0xAB' }, e: 3, f: true, g: null })).toEqual({
       a: ['7', checksummed],

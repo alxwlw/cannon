@@ -452,6 +452,23 @@ describe('toRows: one row per finding', () => {
   });
 });
 
+describe('toRows: a call arg with an upper case 0X prefix', () => {
+  it('keeps the status of the step, it is not a report form error', () => {
+    const zx = '0X52908400098527886E0F7030069857D2E4169EE7';
+    const rows = toRows([
+      {
+        of: 'step',
+        pkg: 'main',
+        step: 'invoke.n',
+        target: { name: 'T', address: ADDR },
+        call: { func: 'setName', args: [zx] },
+        verdict: { status: 'unchecked', detail: 'no derivable getter' },
+      },
+    ]);
+    expect(rows[0]).toMatchObject({ status: 'unchecked', call: { func: 'setName', args: [zx] } });
+  });
+});
+
 describe('toRows: a value the report form cannot hold', () => {
   const cyclic = () => {
     const c: Record<string, unknown> = {};
