@@ -5,7 +5,8 @@ import { spawnAnvil } from './__fixtures__/anvil';
 import { fixtureClients } from './__fixtures__/record';
 import { forkAt } from './fork';
 
-const CHAIN_ID = 13370;
+// not 13370, the chain id `runRpc` falls back to: a fork that lost the live chain id would show it
+const CHAIN_ID = 4242;
 const X: viem.Address = '0x00000000000000000000000000000000000000a1';
 const IMPERSONATED: viem.Address = '0x00000000000000000000000000000000000000b2';
 
@@ -25,7 +26,7 @@ describe('forkAt', () => {
   // public RPC it does not know `eth_getAccountInfo`, the anvil-only call a forking anvil tries first: when it
   // answered, the fork would not wait for the failing `eth_getBalance` and the read would not fail.
   const upstream = async () => {
-    let failing = false;
+    let failing: false | 'http429' | 'rpc-limit' = false;
     const server = http.createServer((req, res) => {
       let body = '';
       req.on('data', (c) => (body += c));
@@ -34,8 +35,14 @@ describe('forkAt', () => {
         if (!body) return void res.writeHead(400).end();
         const parsed = JSON.parse(body);
         if (failing && [parsed].flat().some((r: { method: string }) => r.method === 'eth_getBalance')) {
-          res.writeHead(429, { 'content-type': 'application/json' });
-          res.end('{"jsonrpc":"2.0","id":null,"error":{"code":-32005,"message":"Rate limit exceeded"}}');
+          const limit = '{"jsonrpc":"2.0","id":null,"error":{"code":-32005,"message":"Rate limit exceeded"}}';
+          // an HTTP 429 without a JSON-RPC code, or HTTP 200 with the rate-limit error of JSON-RPC
+          res.writeHead(failing === 'http429' ? 429 : 200, { 'content-type': 'application/json' });
+          res.end(
+            failing === 'http429'
+              ? limit
+              : JSON.stringify({ jsonrpc: '2.0', id: [parsed].flat()[0].id, error: { code: -32005, message: 'limit' } })
+          );
           return;
         }
         if ([parsed].flat().some((r: { method: string }) => r.method === 'eth_getAccountInfo')) {
@@ -57,8 +64,8 @@ describe('forkAt', () => {
     const { port } = server.address() as { port: number };
     return {
       url: `http://127.0.0.1:${port}`,
-      failBalance: () => {
-        failing = true;
+      failBalance: (kind: 'http429' | 'rpc-limit' = 'http429') => {
+        failing = kind;
       },
       close: () =>
         new Promise<void>((resolve) => {
@@ -134,6 +141,42 @@ describe('forkAt', () => {
     }
   }, 120_000);
 
+  describe('the proxy in front of the upstream', () => {
+    const post = async (url: string, body: unknown) =>
+      (await fetch(url, { method: 'POST', body: JSON.stringify(body) })).json();
+
+    it('answers a batch with one reply per request, in the order of the requests', async () => {
+      const fork = await forkOf(live.url, await clients.pub.getBlockNumber());
+      const proxy = await proxyUrlOf(fork.client);
+      const reply = await post(proxy, [
+        { jsonrpc: '2.0', id: 7, method: 'eth_chainId', params: [] },
+        { jsonrpc: '2.0', id: 3, method: 'eth_blockNumber', params: [] },
+      ]);
+      expect(reply.map((r: { id: number }) => r.id)).toEqual([7, 3]);
+      expect(reply[0].result).toBe(viem.toHex(CHAIN_ID));
+    }, 60_000);
+
+    it('hands anvil -32603 for a transport failure and counts it, whatever code the upstream gave', async () => {
+      const limited = await upstream();
+      try {
+        const fork = await forkOf(limited.url, await clients.pub.getBlockNumber());
+        limited.failBalance('rpc-limit');
+        const proxy = await proxyUrlOf(fork.client);
+        const before = fork.transportFailures();
+        const reply = await post(proxy, {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'eth_getBalance',
+          params: ['0x00000000000000000000000000000000000000d4', 'latest'],
+        });
+        expect(reply.error.code).toBe(-32603);
+        expect(fork.transportFailures()).toBe(before + 1);
+      } finally {
+        await limited.close();
+      }
+    }, 60_000);
+  });
+
   it('close stops the node and the proxy', async () => {
     const head = await clients.pub.getBlockNumber();
     const fork = await forkOf(live.url, head);
@@ -148,9 +191,13 @@ describe('forkAt', () => {
 });
 
 // anvil reports where it forks from through `anvil_nodeInfo`
-async function proxyPortOf(client: viem.TestClient): Promise<number> {
+async function proxyUrlOf(client: viem.TestClient): Promise<string> {
   const info = (await (client as any).request({ method: 'anvil_nodeInfo' })) as { forkConfig: { forkUrl: string } };
-  return Number(new URL(info.forkConfig.forkUrl).port);
+  return info.forkConfig.forkUrl;
+}
+
+async function proxyPortOf(client: viem.TestClient): Promise<number> {
+  return Number(new URL(await proxyUrlOf(client)).port);
 }
 
 function canConnect(port: number): Promise<boolean> {
