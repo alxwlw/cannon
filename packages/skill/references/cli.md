@@ -83,17 +83,19 @@ Package reference: `<name>:<version>@<preset>`
 ## Plan Command
 
 ```bash
-cannon plan <package-reference> --rpc-url <url> [options]
+cannon plan <package-reference | cannonfile.toml> --rpc-url <url> [options]
 ```
 
 Read-only: checks a deployed package against the live chain and, with `--cannonfile`, lists what the next build would
-change. It takes no key and makes no signer, not even from `CANNON_PRIVATE_KEY`; every check reads one block, fixed at
-the start.
+change; given the path of a cannonfile instead of a package, it checks the cannonfile without a record (see below). It
+takes no key and makes no signer, not even from `CANNON_PRIVATE_KEY`; a cannonfile run signs only on the local fork,
+with impersonated accounts; every check reads one block, fixed at the start.
 
 Options:
 - `--rpc-url <url>` — RPC endpoint of the chain to check (required)
 - `--chain-id <id>` — Chain ID of the variant to check
 - `--cannonfile <path>` — Cannonfile to compare with the deployed record: the steps a build would add, change or remove
+- `--anchors <file>` — A cannonfile run only: JSON file of live addresses by context path, see below
 - `--hints <file>` — Hints module (CommonJS, or ESM as `.mjs`), see below
 - `--block <number>` — Block to read every check at (default: the latest block); not above the head
 - `--depth <number>` — Levels of cloned packages to walk into (default: all); a clone past it is one `unchecked` row
@@ -102,13 +104,13 @@ Options:
 - `--json` — Print the report as JSON instead of Markdown
 
 Exit codes:
-- `0` — nothing drifted and nothing is pending; `unchecked`, `skipped`, `error` and `may-change` rows, and orphans
-  that conflict with no declared step, keep 0
+- `0` — nothing drifted and nothing is pending; `unchecked`, `skipped`, `error`, `unresolved` and `may-change` rows,
+  and orphans that conflict with no declared step, keep 0
 - `2` — a drift, an orphan whose effect explains a declared step's drift, or a step the cannonfile adds, changes or removes
 - `1` — the run failed: bad options, an RPC on another chain, a record, registry or block that cannot be read; or a read
-  that failed on the RPC transport after retries (HTTP error, timeout, rate limit) — the report is still printed and its
-  summary counts the reads under `rpc:transport-error`; this takes precedence over `2`: exit 1 even when a drift or a
-  pending change was found
+  that failed on the RPC transport after retries (HTTP error, timeout, rate limit), a read of the live chain or one the
+  fork of a cannonfile run made of it — the report is still printed and its summary counts the reads under
+  `rpc:transport-error`; this takes precedence over `2`: exit 1 even when a drift or a pending change was found
 
 With `--cannonfile`, a step whose state cannot be computed (an artifact the record lacks, a module not deployed yet)
 is judged by its config: configured otherwise than recorded (`depends` aside) it is `changed`, the same config below
@@ -125,6 +127,53 @@ What is checked:
   masked and counted in the detail of an in-sync row)
 - steps kept in the record but no longer in its definition (orphans), and the packages it cloned, up to `--depth`
 - a pulled package is someone else's deployment: its `pull` step is one `unchecked` row, and it is not walked
+
+Without a record (a cannonfile in place of the package):
+- A positional argument that ends in `.toml` is a cannonfile. Its record is synthesized: the cannonfile is built from
+  scratch on a local anvil fork of the chain at block B, the block every check reads, with every signer an impersonated
+  account of the fork. Nothing is sent to the RPC: the fork only reads from it, and the blobs and the registry entries
+  of the build stay in memory. The synthesized record is then checked like a record of the registry, every read on the
+  live chain at block B.
+- The artifacts come from the `out/` directory of the forge project around the cannonfile: run `forge build` first, the
+  sources are not compiled. Settings (`key=value`) and the preset are not passed: the build takes the cannonfile's
+  defaults.
+- `plan.json` has `mode: "recordless"`, its `package` is the `name:version@preset` of the cannonfile and `pending` is
+  empty; `plan.md` says under its header that the cannonfile was built on a local fork of block B.
+- `--cannonfile` with a cannonfile in place of the package is refused: there is no record to compare it with.
+- A contract that `deploy` or `router` deploys with `create2` has the same address on the fork as on the live chain (a
+  contract already there is kept, the build continues over it). Any other address is the fork's own, and a step that
+  depends on one cannot be checked: its row is `unresolved`, with the reason in `detail`, and steps that depend on it
+  (directly or through `var` and other steps) are `unresolved` with `depends on <step>: <reason>`. The reasons:
+  - `did not run on the fork: <error>` — the step failed on the fork (a revert, a missing artifact, a dependency that
+    did not complete); the build goes on, and the steps that do not depend on it are checked. A failure inside a cloned
+    package is the failure of its root `clone.<label>` step: `did not run on the fork: <nested step>: <error>`. A clone
+    that rebuilds a CREATE2 package already deployed on the chain collides at the CREATE2 address on the fork, so such
+    a clone is `unresolved`, not checked.
+  - `not CREATE2 and no anchor for contracts.<Name>, …` — a `deploy` or `router` step without `create2`, and a
+    contract of it without an anchor.
+  - `nested package built on the fork, no anchor for imports.<label>.contracts.<Name>, …` — a `clone` step whose nested
+    package has a contract without an anchor. Nested packages are not walked without a record: with an anchor for each
+    of their contracts the `clone` row is `unchecked` (`nested package: not walked without a record`).
+  - `reads an event emitted on the fork` — an `invoke` with `var`, `extra` or `factory`: the step itself is checked,
+    the steps that depend on it are `unresolved` with `depends on <invoke step>: reads an event emitted on the fork`.
+- A step whose `chains` leave out the chain is not built and gets no row, as with a record. The steps that depend on it
+  do not run on the fork either: they are `unresolved` with `did not run on the fork: dependency operation not
+  completed: <step>`.
+- `unresolved` does not change the exit code. Its rows are under their own `## Unresolved` section of `plan.md`. A read
+  that the fork made of the RPC and that failed on the transport after retries is counted under `rpc:transport-error`
+  and the run exits 1, as for a read of the live chain. A fork that cannot start (an RPC that refuses the fork's first
+  reads) fails the run with exit 1 when the anvil start timeout (10 s) runs out.
+- `--anchors <file>` is a JSON object of context paths to live addresses: `contracts.<Name>` for a contract of a root
+  `deploy.<Name>` or `router.<Name>` step, `imports.<label>[.imports.<label>…].contracts.<Name>` for a contract of the
+  nested package of `clone.<label>`. An anchor replaces the fork's address in the synthesized record before the checks,
+  even for a `create2` contract. The run is refused (exit 1) for a file that is not a JSON object, a key of another
+  shape or a value that is not an address (before the fork starts, `anchors <file>: <key>: …`), and for a key that no
+  `deploy`, `router` or `clone` step of the cannonfile produces (`anchor <key>: …`). `--anchors` with a package
+  reference is refused.
+
+  ```json
+  { "contracts.Proxy": "0x…", "imports.oracle.contracts.Oracle": "0x…" }
+  ```
 
 Hints module:
 

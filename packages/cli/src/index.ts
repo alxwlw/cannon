@@ -666,6 +666,7 @@ applyCommandsConfig(program.command('plan'), commandsConfig.plan).action(async f
       bytecode: options.bytecode !== false,
       out: options.out,
       json: Boolean(options.json),
+      anchors: options.anchors,
     });
   } catch (err) {
     logSpinnerEnd();

@@ -559,11 +559,12 @@ export const commandsConfig: CommandsConfig = {
   },
   plan: {
     description:
-      'Check a deployed package against the live chain and show what a build would change (read-only). Exit code: 0 in sync, 2 drift or pending changes, 1 the run failed',
+      'Check a deployed package, or a cannonfile without a record, against the live chain and show what a build would change (read-only). Exit code: 0 in sync, 2 drift or pending changes, 1 the run failed',
     arguments: [
       {
         flags: '<packageRef>',
-        description: 'Name, version and preset of the deployed Cannon package (name:version@preset) or its ipfs:// url',
+        description:
+          'Name, version and preset of the deployed Cannon package (name:version@preset) or its ipfs:// url, or the path of a cannonfile (*.toml) to check without a record: it is built on a local fork of the chain',
       },
     ],
     options: [
@@ -578,6 +579,11 @@ export const commandsConfig: CommandsConfig = {
       {
         flags: '--cannonfile <path>',
         description: 'Cannonfile to compare with the deployed record: lists the steps a build would add, change or remove',
+      },
+      {
+        flags: '--anchors <file>',
+        description:
+          'A cannonfile run only: JSON file of live addresses by context path (`{"contracts.<Name>": "0x…"}`, `imports.<clone>.contracts.<Name>`) for contracts not deployed with create2 and for the contracts of cloned packages',
       },
       {
         flags: '--hints <file>',

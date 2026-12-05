@@ -1,14 +1,15 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import toml from '@iarna/toml';
 import * as viem from 'viem';
 import * as viemAccounts from 'viem/accounts';
 import { RawChainDefinition } from '@usecannon/builder';
 import commandsConfig from './commands/config';
 import fixture from './commands/plan/__fixtures__/PlanFixture.json';
 import { buildFixtureRecord, fixtureClients, localFixtureStorage } from './commands/plan/__fixtures__/record';
+import { spawnAnvil } from './commands/plan/__fixtures__/anvil';
 import { StepResult } from './commands/plan/types';
-import { CannonRpcNode, runRpc } from './rpc';
 
 // jest.isolateModules gives every run its own copy of the CLI modules, but a registered mock reaches them all: the
 // spy is on the real function, so a derived account is counted wherever in the CLI it happens
@@ -43,7 +44,7 @@ const ENV = [
 describe('cannon plan command', () => {
   const exitCodeBefore = process.exitCode;
   const envBefore = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
-  let node: CannonRpcNode;
+  let node: { url: string; stop(): Promise<void> } | undefined;
   let url: string;
   let tmp: string;
   let local: ReturnType<typeof localFixtureStorage>;
@@ -57,7 +58,9 @@ describe('cannon plan command', () => {
 
   const printed = () => stdout.mock.calls.map((c) => String(c[0])).join('');
   // commander keeps option values between parses, so every run gets a fresh program; the CLI settings are memoized per
-  // module instance, so a fresh one also reads the environment again
+  // module instance, so a fresh one also reads the environment again. The command itself (`commands/plan/command` and
+  // what it imports, `rpc.ts` among them) is loaded by a dynamic import that runs after `isolateModules` returns: it
+  // comes from this file's registry, shared by every run
   const run = (...args: string[]) => {
     let cli!: typeof import('./index').default;
     jest.isolateModules(() => {
@@ -79,8 +82,10 @@ describe('cannon plan command', () => {
     process.env.CANNON_REGISTRY_PRIORITY = 'offline';
     delete process.env.CANNON_PRIVATE_KEY;
     local = localFixtureStorage(path.join(tmp, 'cannon'));
-    node = await runRpc({ port: 0, chainId: CHAIN_ID });
-    url = node.host;
+    // its own process, outside `runRpc`: the fork of a cannonfile run starts through `runRpc`, which stops the node it
+    // started before, and the `rpc.ts` of the command is this file's
+    node = await spawnAnvil({ chainId: CHAIN_ID });
+    url = node.url;
     // the CLI builds its registry providers before it looks at the priority: point them at the local node, so no
     // run reaches a public RPC
     process.env.CANNON_REGISTRY_ADDRESS = viem.getAddress('0x0000000000000000000000000000000000000c0c');
@@ -107,11 +112,7 @@ describe('cannon plan command', () => {
       else process.env[k] = envBefore[k];
     }
     if (tmp) await fs.rm(tmp, { recursive: true, force: true });
-    if (node) {
-      const exited = new Promise((resolve) => node.once('exit', resolve));
-      node.kill('SIGTERM');
-      await exited;
-    }
+    await node?.stop();
     // after the node is gone the providers fail and re-arm: whatever they arm from now on is unref'd as it is created (the
     // wrapper stays: the test environment is dropped with the file)
     tornDown = true;
@@ -332,10 +333,66 @@ describe('cannon plan command', () => {
     expect(JSON.parse(printed()).block).toBe('0');
   });
 
-  it('its help documents the exit codes and the exports of a hints module', () => {
+  it('a cannonfile path runs without a record', async () => {
+    // a forge project around the cannonfile: its artifact in `out/`, as `forge build` leaves it
+    const proj = path.join(tmp, 'proj');
+    await fs.mkdir(path.join(proj, 'out', 'PlanFixture.sol'), { recursive: true });
+    await fs.writeFile(path.join(proj, 'foundry.toml'), '[profile.default]\nsrc = "src"\nout = "out"\n');
+    await fs.writeFile(
+      path.join(proj, 'out', 'PlanFixture.sol', 'PlanFixture.json'),
+      JSON.stringify({
+        abi: fixture.abi,
+        bytecode: { object: fixture.bytecode, linkReferences: {} },
+        deployedBytecode: { object: fixture.deployedBytecode, linkReferences: {} },
+        metadata: { settings: { compilationTarget: { 'src/PlanFixture.sol': 'PlanFixture' } } },
+      })
+    );
+    const raw: RawChainDefinition = {
+      name: 'plan-cli-recordless',
+      version: '1.0.0',
+      deploy: {
+        fixture: { artifact: 'PlanFixture', args: [OWNER], create2: true, salt: 'plan-cli-recordless' },
+        // not CREATE2: resolved by its anchor alone, so the rows are in sync only if --anchors reaches the run
+        plain: { artifact: 'PlanFixture', args: [OWNER] },
+      },
+      invoke: { setValue: { target: ['fixture'], func: 'setValue', args: ['42'] } },
+    };
+    const b = await buildFixtureRecord(url, raw, local);
+    const cannonfile = path.join(proj, 'cannonfile.toml');
+    await fs.writeFile(cannonfile, toml.stringify(raw as unknown as toml.JsonMap));
+    const anchors = path.join(tmp, 'anchors.json');
+    await fs.writeFile(anchors, JSON.stringify({ 'contracts.plain': b.addresses.plain }));
+    jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    // anvil's public test key: the first account of the mnemonic every local anvil funds
+    process.env.CANNON_PRIVATE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
+    const account = viemAccounts.privateKeyToAccount as jest.Mock;
+    account.mockClear();
+    try {
+      await run(cannonfile, '-n', url, '--json', '--anchors', anchors);
+      expect(process.exitCode).toBe(0);
+      const report = JSON.parse(printed());
+      expect(report).toMatchObject({ package: 'plan-cli-recordless:1.0.0@main', chainId: CHAIN_ID, mode: 'recordless' });
+      expect(report.steps.map((s: StepResult) => [s.step, s.status, s.target?.address])).toEqual([
+        ['deploy.fixture', 'in-sync', b.addresses.fixture],
+        ['deploy.plain', 'in-sync', b.addresses.plain],
+        ['invoke.setValue', 'in-sync', b.addresses.fixture],
+      ]);
+      // a signer is the derivation that carries a nonce manager (`util/provider.ts`): none, not even on the fork
+      expect(account.mock.calls.filter((c) => c[1] !== undefined)).toEqual([]);
+    } finally {
+      delete process.env.CANNON_PRIVATE_KEY;
+    }
+  }, 60000);
+
+  it('its help documents the exit codes, the exports of a hints module and the cannonfile run', () => {
     const config = commandsConfig.plan;
     expect(config.description).toContain('Exit code: 0 in sync, 2 drift or pending changes, 1 the run failed');
     const hints = (config.options ?? []).find((o) => o.flags === '--hints <file>');
     expect(hints?.description).toMatch(/`checks`.*`skip`.*`enumerations`/);
+    const [packageRef] = config.arguments ?? [];
+    expect(packageRef.description).toContain('cannonfile');
+    expect(packageRef.description).toContain('without a record');
+    const anchors = (config.options ?? []).find((o) => o.flags === '--anchors <file>');
+    expect(anchors?.description).toContain('contracts.');
   });
 });

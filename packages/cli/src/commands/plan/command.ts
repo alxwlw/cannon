@@ -16,6 +16,7 @@ export interface PlanCommandOptions {
   bytecode: boolean;
   out?: string;
   json: boolean;
+  anchors?: string;
 }
 
 /**
