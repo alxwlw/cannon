@@ -697,7 +697,7 @@ describe('exitCodeOf', () => {
   });
   const report = (steps: StepResult[] = [], pending: PendingChange[] = []): PlanReport =>
     buildReport({ pkg: 'demo:1.0.0', chainId: 31337, block: 123n, steps, pending });
-  const orphanRow = (name: string, conflicting: boolean) =>
+  const orphanStep = (name: string, conflicting: boolean) =>
     step({ step: name, status: 'orphan', orphan: { effect: 'drift', conflicting } });
 
   it('is 0 without rows', () => {
@@ -709,11 +709,11 @@ describe('exitCodeOf', () => {
   });
 
   it('is 0 for a non-conflicting orphan only', () => {
-    expect(exitCodeOf(report([orphanRow('o', false)]))).toBe(0);
+    expect(exitCodeOf(report([orphanStep('o', false)]))).toBe(0);
   });
 
   it('is 2 for a conflicting orphan', () => {
-    expect(exitCodeOf(report([orphanRow('o', true)]))).toBe(2);
+    expect(exitCodeOf(report([orphanStep('o', true)]))).toBe(2);
   });
 
   it('is 0 for may-change only', () => {
