@@ -114,6 +114,54 @@ describe('toRows: one row per finding', () => {
     expect(Object.keys(row)).toEqual(['pkg', 'step', 'kind', 'status', 'order', 'target', 'call', 'check', 'slot']);
   });
 
+  it('leaves out a key whose value is undefined, an explicit undefined too', () => {
+    const [row] = toRows([
+      { of: 'package', pkg: 'p', verdict: { status: 'error', detail: undefined as unknown as string } },
+    ]);
+    expect('detail' in row).toBe(false);
+  });
+
+  it('keeps the key order of StepResult on the rows linking adds or edits', () => {
+    const keys = [
+      'pkg',
+      'step',
+      'kind',
+      'status',
+      'order',
+      'target',
+      'call',
+      'check',
+      'slot',
+      'orphan',
+      'explainedBy',
+      'detail',
+    ];
+    const inOrder = (r: StepResult) => keys.filter((k) => k in r);
+    const writer = orphan('invoke.oldAdd', {
+      slot: slotOf('getAllowlist'),
+      rule: 'auto:contains',
+      getter: 'getAllowlist',
+      expected: B,
+      actual: [A, B],
+    });
+    const list = toRows([member('invoke.addA', 'auto:contains', A, [A, B]), writer]).find((r) => r.kind === 'enumeration')!;
+    expect(list.explainedBy).toBe('invoke.oldAdd');
+    expect(Object.keys(list)).toEqual(inOrder(list));
+    expect(Object.keys(list)).toEqual(['pkg', 'step', 'kind', 'status', 'order', 'check', 'slot', 'explainedBy', 'detail']);
+
+    const same = orphan('invoke.old', {
+      slot: slotOf('getDelay'),
+      rule: 'auto:equal/1',
+      getter: 'getDelay',
+      expected: ['5'],
+      actual: ['5'],
+    });
+    const [drift] = toRows([eq('invoke.setDelay', '0', '5', { detail: 'note' }), same]);
+    expect(drift.explainedBy).toBe('invoke.old');
+    expect(Object.keys(drift)).toEqual(inOrder(drift));
+    expect(Object.keys(drift).slice(-2)).toEqual(['explainedBy', 'detail']);
+  });
+
   it('takes kind from the step name, legacy names mapped', () => {
     const step = (name: string): Finding => ({ of: 'step', pkg: 'root', step: name, verdict: { status: 'skipped' } });
     const rows = toRows(['contract.x', 'provision.x', 'import.x', 'router.x', 'invoke.x'].map(step));
@@ -424,6 +472,10 @@ describe('toRows: superseded slots', () => {
       eq('invoke.first', '0', '5'),
       eq('invoke.second', '5', '5'),
       orphan('invoke.old', { expected: [1n, A], actual: { who: A } }),
+      {
+        ...declared('invoke.low', { slot: { ...slotOf('getLow'), address: ADDR.toLowerCase() as viem.Address } }),
+        target: { name: 'T', address: ADDR.toLowerCase() },
+      } as Finding,
       { ...member('invoke.addA', 'auto:contains', A, [A, B]), call: { func: 'f', args: [1n, [2n]] } } as Finding,
       {
         of: 'enumeration',
@@ -557,10 +609,13 @@ describe('toRows: orphans', () => {
 
 describe('toRows: enumerations', () => {
   it('adds a drift row for chain members nobody declared', () => {
-    const out = toRows([member('invoke.addA', 'auto:contains', A, [A, B])]);
+    const out = toRows([
+      { ...member('invoke.addA', 'auto:contains', A, [A, B]), target: { name: 'T', address: ADDR } } as Finding,
+    ]);
     expect(out).toHaveLength(2);
     const e = out[1];
     expect(e).toMatchObject({
+      target: { name: 'T', address: ADDR },
       pkg: 'main',
       step: '(enumeration)',
       kind: 'enumeration',

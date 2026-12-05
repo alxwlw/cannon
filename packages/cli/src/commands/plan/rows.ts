@@ -242,7 +242,10 @@ export function toRows(findings: readonly Finding[]): StepResult[] {
     .filter((e) => e.role === 'orphan' && e.row.kind === 'invoke' && e.row.slot && e.row.check)
     .map((e) => e.row);
   link(out, declared, orphans);
-  return out;
+  // linking added keys to some rows: every row the module made is put back in the order of `StepResult`
+  return out.map((r, i) =>
+    i < entries.length && entries[i].role === 'other' ? r : shaped(r as unknown as Record<string, unknown>)
+  );
 }
 
 export function exitCodeOf(report: PlanReport): 0 | 2 {
