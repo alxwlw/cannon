@@ -1,8 +1,12 @@
 import * as viem from 'viem';
 import { shortError } from '../error';
+import { HintContext } from '../hints';
 import { normalize, sameValue } from '../normalize';
 import { ChainReader } from '../read';
 import { Check, CheckOutcome, RecordedEvents, Slot } from '../types';
+
+/** A setter call ready to check: the function and its decoded args — what a hint gets, without `read`. */
+export type PreparedCall = Omit<HintContext, 'read'>;
 
 type Param = viem.AbiParameter;
 const NORMALIZED_BY_CONTRACT = 'normalized by contract (matches recorded event)';
@@ -45,7 +49,7 @@ function canon(v: unknown): unknown {
  * struct-keyed check has none here: its parts are matched on their own, and its whole actual is a tuple that no
  * single event arg can equal.
  */
-function keyArgsOf(chk: Check, setter: viem.AbiFunction, args: unknown[]): unknown[] {
+function keyArgsOf(chk: Check, { setter, args }: PreparedCall): unknown[] {
   return 'keyIdx' in chk ? chk.keyIdx.map((i) => normalize(args[i], setter.inputs[i])) : [];
 }
 
@@ -69,17 +73,11 @@ function matchesRecordedEvent(actual: unknown, events: RecordedEvents | undefine
     });
 }
 
-async function evaluate(
-  chk: Check,
-  setter: viem.AbiFunction,
-  args: unknown[],
-  address: viem.Address,
-  reader: ChainReader,
-  events: RecordedEvents | undefined
-): Promise<CheckOutcome> {
+async function evaluate(chk: Check, call: PreparedCall, reader: ChainReader): Promise<CheckOutcome> {
+  const { setter, args, address } = call;
   if (chk.compare === 'fields') {
     const parts: CheckOutcome[] = [];
-    for (const f of chk.fields) parts.push(await runCheck(f, setter, args, address, reader, events));
+    for (const f of chk.fields) parts.push(await runCheck(f, call, reader));
     const drift = parts.some((p) => p.status === 'drift');
     return {
       status: drift ? 'drift' : parts.every((p) => p.status === 'in-sync') ? 'in-sync' : 'error',
@@ -180,23 +178,16 @@ async function evaluate(
  * Runs one derived check against the pinned chain state. Never throws: a failed read is an `error` outcome.
  * `expected` and `actual` are normalized values, so a caller can compare them with `sameValue`.
  */
-export async function runCheck(
-  check: Check,
-  setter: viem.AbiFunction,
-  args: unknown[],
-  address: viem.Address,
-  reader: ChainReader,
-  events?: RecordedEvents
-): Promise<CheckOutcome> {
+export async function runCheck(check: Check, call: PreparedCall, reader: ChainReader): Promise<CheckOutcome> {
   let outcome: CheckOutcome;
   try {
-    outcome = await evaluate(check, setter, args, address, reader, events);
+    outcome = await evaluate(check, call, reader);
   } catch (e) {
     const getter =
       'getter' in check ? check.getter.name : check.fields.map((f) => ('getter' in f ? f.getter.name : '')).join('+');
     return { status: 'error', getter, expected: null, actual: null, detail: shortError(e) };
   }
-  if (outcome.status === 'drift' && matchesRecordedEvent(outcome.actual, events, keyArgsOf(check, setter, args))) {
+  if (outcome.status === 'drift' && matchesRecordedEvent(outcome.actual, call.events, keyArgsOf(check, call))) {
     return { ...outcome, status: 'in-sync', detail: NORMALIZED_BY_CONTRACT };
   }
   return outcome;

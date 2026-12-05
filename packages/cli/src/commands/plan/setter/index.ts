@@ -1,6 +1,6 @@
 import * as viem from 'viem';
 import { shortError } from '../error';
-import { runCheck } from './check';
+import { PreparedCall, runCheck } from './check';
 import { deriveCheck } from './derive';
 import { HintsModule, makeRead } from '../hints';
 import { ChainReader } from '../read';
@@ -127,21 +127,20 @@ async function verdictOf(
   args: readonly unknown[]
 ): Promise<SetterVerdict> {
   const name = setter.name;
-  const { abi, address } = c.target;
+  const prepared: PreparedCall = {
+    step: c.step,
+    setter,
+    args: [...args],
+    address: c.target.address,
+    abi: c.target.abi,
+    events: c.events,
+  };
   // an own key only: a setter named `toString` must not find Object.prototype.toString
   const hint = hints.checks && Object.prototype.hasOwnProperty.call(hints.checks, name) ? hints.checks[name] : null;
   if (hint) {
     let outcome: CheckOutcome | null;
     try {
-      outcome = await hint({
-        step: c.step,
-        setter,
-        args: [...args],
-        address,
-        abi,
-        events: c.events,
-        read: makeRead(reader),
-      });
+      outcome = await hint({ ...prepared, args: [...prepared.args], read: makeRead(reader) });
     } catch (e) {
       return { status: 'error', detail: `hint ${name}: ${shortError(e)}` };
     }
@@ -151,11 +150,11 @@ async function verdictOf(
       return { status: 'checked', rule: `hint:${name}`, outcome };
     }
   }
-  const check = deriveCheck(setter, abi);
+  const check = deriveCheck(setter, prepared.abi);
   if (!check) return { status: 'unchecked', detail: 'no derivable getter' };
   return {
     status: 'checked',
     rule: check.rule,
-    outcome: await runCheck(check, setter, [...args], address, reader, c.events),
+    outcome: await runCheck(check, prepared, reader),
   };
 }
