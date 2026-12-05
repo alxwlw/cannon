@@ -2,12 +2,20 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import * as viem from 'viem';
+import * as viemAccounts from 'viem/accounts';
 import { RawChainDefinition } from '@usecannon/builder';
 import commandsConfig from './commands/config';
 import fixture from './commands/plan/__fixtures__/PlanFixture.json';
 import { buildFixtureRecord, fixtureClients, localFixtureStorage } from './commands/plan/__fixtures__/record';
 import { StepResult } from './commands/plan/types';
 import { CannonRpcNode, runRpc } from './rpc';
+
+// jest.isolateModules gives every run its own copy of the CLI modules, but a registered mock reaches them all: the
+// spy is on the real function, so a derived account is counted wherever in the CLI it happens
+jest.mock('viem/accounts', () => {
+  const actual = jest.requireActual('viem/accounts');
+  return { ...actual, privateKeyToAccount: jest.fn(actual.privateKeyToAccount) };
+});
 
 const CHAIN_ID = 13370;
 const OWNER = viem.getAddress('0x0000000000000000000000000000000000000b0b');
@@ -129,6 +137,23 @@ describe('cannon plan command', () => {
     await run('plan-cli-untouched:1.0.0', '-n', url);
     expect(printed()).toMatch(/^# cannon plan — plan-cli-untouched:1\.0\.0@main\n/);
     expect(process.exitCode).toBe(0);
+  });
+
+  it('holds no key: CANNON_PRIVATE_KEY in the environment makes no signer', async () => {
+    // anvil's public test key: the first account of the mnemonic every local anvil funds
+    process.env.CANNON_PRIVATE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
+    const account = viemAccounts.privateKeyToAccount as jest.Mock;
+    account.mockClear();
+    try {
+      await buildFixtureRecord(url, def('plan-cli-nokey'), local);
+      await run('plan-cli-nokey:1.0.0', '-n', url);
+      expect(process.exitCode).toBe(0);
+      // the settings check the key they hold with one bare derivation (`isPrivateKey`, called from `settings.ts` and
+      // kept out of this task's scope); a signer is the derivation that carries a nonce manager (`util/provider.ts`)
+      expect(account.mock.calls.filter((c) => c[1] !== undefined)).toEqual([]);
+    } finally {
+      delete process.env.CANNON_PRIVATE_KEY;
+    }
   });
 
   it('a value changed on the chain since the build: drift, exit 2 through process.exitCode', async () => {

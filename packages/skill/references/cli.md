@@ -87,7 +87,7 @@ cannon plan <package-reference> --rpc-url <url> [options]
 ```
 
 Read-only: checks a deployed package against the live chain and, with `--cannonfile`, lists what the next build would
-change. It creates no signer, and every check reads one block, fixed at the start.
+change. It takes no key and derives no account, not even from `CANNON_PRIVATE_KEY`; every check reads one block, fixed at the start.
 
 Options:
 - `--rpc-url <url>` — RPC endpoint of the chain to check (required)
