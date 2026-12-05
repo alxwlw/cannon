@@ -138,8 +138,7 @@ describe('isSkipped', () => {
 
 describe('makeRead', () => {
   const addr = '0x0000000000000000000000000000000000000001' as viem.Address;
-  const thing = (args: unknown[] = [7n]) =>
-    fakeReader({ values: { [callKey(addr, 'getThing', args)]: 'result' } });
+  const thing = (args: unknown[] = [7n]) => fakeReader({ values: { [callKey(addr, 'getThing', args)]: 'result' } });
 
   it('parses a human-readable signature', async () => {
     const reader = thing();
