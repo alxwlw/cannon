@@ -1,4 +1,3 @@
-import _ from 'lodash';
 import * as viem from 'viem';
 import {
   ChainArtifacts,
