@@ -100,7 +100,7 @@ async function check(c: SetterCall, seams: SetterSeams, target: SetterFinding['t
     );
     if (!setter) return fail(`cannot decode input ${selector}`);
     try {
-      args = viem.decodeFunctionData({ abi: [setter], data: c.call.data }).args ?? [];
+      args = viem.decodeFunctionData({ abi: [setter], data: `${selector}${c.call.data.slice(10)}` as viem.Hex }).args ?? [];
     } catch (e) {
       return fail(`input: ${shortError(e)}`);
     }

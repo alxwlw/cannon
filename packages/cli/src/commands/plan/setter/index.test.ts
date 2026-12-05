@@ -92,6 +92,15 @@ describe('checkSetter: the call it is given', () => {
     expect(bare.call).toEqual({ func: 'setX', args: [1n] });
   });
 
+  it('finds the setter of call data whose selector is in upper-case hex', async () => {
+    const data = viem.encodeFunctionData({ abi, functionName: 'setMember', args: [MEMBER, true] });
+    const upper = `0x${data.slice(2, 10).toUpperCase()}${data.slice(10)}` as viem.Hex;
+    expect(await check({ call: { data: upper } })).toMatchObject({
+      target: TARGET,
+      call: { func: 'setMember', args: [MEMBER, true] },
+    });
+  });
+
   it('makes call data it cannot decode an error row with its target, never a throw', async () => {
     expect(await check({ call: { data: '0xdeadbeef' } })).toEqual({
       verdict: { status: 'error', detail: 'cannot decode input 0xdeadbeef' },
