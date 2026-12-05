@@ -1,65 +1,28 @@
 import _ from 'lodash';
 import * as viem from 'viem';
 import { DeploymentInfo, RawChainDefinition } from '@usecannon/builder';
-import { CannonRpcNode, runRpc } from '../../rpc';
 import fixture from './__fixtures__/PlanFixture.json';
 import { buildFixtureRecord, fixtureClients } from './__fixtures__/record';
+import {
+  ADDRESS_A,
+  brief,
+  byStep,
+  CHAIN_ID,
+  OWNER,
+  startWalkChain,
+  VALUE_ABI,
+  VARIANTS,
+  WalkChain,
+  walkRows as walkRecord,
+} from './__fixtures__/walk';
 import { HintContext, HintsModule } from './hints';
 import { ChainReader, createChainReader } from './read';
 import { StepResult } from './types';
-import { toRows, Verdict } from './rows';
-import { walkRecord as walkFindings, WalkOptions } from './walk';
+import { WalkOptions } from './walk';
 
-// the rows of the walk alone: the (enumeration) rows that linking adds after them are not what these tests are about
-const walkRecord = async (...a: Parameters<typeof walkFindings>) =>
-  toRows(await walkFindings(...a)).filter((r) => r.step !== '(enumeration)');
-
-const CHAIN_ID = 13370;
-const OWNER = viem.getAddress('0x0000000000000000000000000000000000000b0b');
-const ADDRESS_A = viem.getAddress('0x00000000000000000000000000000000000a11ce');
-const THING = viem.padHex('0x2a', { size: 32 });
 const NORMALIZED = 'normalized by contract (matches recorded event)';
 const NOT_EXECUTED = 'declared, not in record (never executed)';
 const abi = fixture.abi as viem.Abi;
-const VALUE_ABI = abi.filter((f) => f.type === 'function' && (f.name === 'setValue' || f.name === 'getValue'));
-
-const DEF: RawChainDefinition = {
-  name: 'plan-walk',
-  version: '1.0.0',
-  deploy: { fixture: { artifact: 'PlanFixture', args: [OWNER] } },
-  invoke: {
-    setValue: { target: ['fixture'], func: 'setValue', args: ['42'] },
-    setLimit: { target: ['fixture'], func: 'setLimit', args: ['7', '5'] },
-    allowA: { target: ['fixture'], func: 'addToAllowlist', args: [ADDRESS_A] },
-    setDelay: { target: ['fixture'], func: 'setDelay', args: ['0'] },
-    init: { target: ['fixture'], func: 'initializeThing', args: [THING] },
-  },
-};
-
-const VARIANTS: RawChainDefinition = {
-  name: 'plan-walk-variants',
-  version: '1.0.0',
-  deploy: {
-    fixture: { artifact: 'PlanFixture', args: [OWNER] },
-    fixture2: { artifact: 'PlanFixture', args: [ADDRESS_A] },
-  },
-  invoke: {
-    setDelay: { target: ['fixture', 'fixture2'], func: 'setDelay', args: ['0'] },
-    byJsonAbi: {
-      target: ['<%= contracts.fixture2.address %>'],
-      abi: JSON.stringify(VALUE_ABI),
-      func: 'setValue',
-      args: ['43'],
-    },
-    byPathAbi: {
-      target: ['<%= contracts.fixture2.address %>'],
-      abi: 'fixture2',
-      func: 'setLimit(uint128,uint256)',
-      args: ['8', '6'],
-    },
-    otherChain: { target: ['fixture'], func: 'setValue', args: ['44'], chains: [1] },
-  },
-};
 
 const LEGACY: RawChainDefinition = {
   name: 'plan-walk-legacy',
@@ -67,15 +30,6 @@ const LEGACY: RawChainDefinition = {
   contract: { fixture: { artifact: 'PlanFixture', args: [OWNER] } },
   invoke: { setValue: { target: ['fixture'], func: 'setValue', args: ['45'] } },
 };
-
-const brief = (r: StepResult) => ({
-  step: r.step,
-  kind: r.kind,
-  status: r.status,
-  rule: r.check?.rule,
-  detail: r.detail,
-});
-const byStep = (rows: StepResult[], step: string) => rows.filter((r) => r.step === step);
 
 function failingCall(reader: ChainReader, getter: string): ChainReader {
   return {
@@ -88,39 +42,19 @@ function failingCall(reader: ChainReader, getter: string): ChainReader {
 }
 
 describe('walkRecord', () => {
-  let node: CannonRpcNode;
+  let chain: WalkChain;
   let url: string;
-  let main: Awaited<ReturnType<typeof buildFixtureRecord>>;
-  let baseBlock: bigint;
+  let main: WalkChain['main'];
 
-  const opts = async (over: Partial<WalkOptions> = {}): Promise<WalkOptions> => ({
-    chainId: CHAIN_ID,
-    reader: await createChainReader(url, { block: baseBlock }),
-    readBlob: main.readBlob,
-    hints: {},
-    depth: Infinity,
-    bytecode: true,
-    ...over,
-  });
-  const edited = (edit: (r: DeploymentInfo) => void) => {
-    const r = _.cloneDeep(main.record);
-    edit(r);
-    return r;
-  };
+  const opts = (over: Partial<WalkOptions> = {}) => chain.opts(over);
+  const edited = (edit: (r: DeploymentInfo) => void) => chain.edited(edit);
 
   beforeAll(async () => {
-    node = await runRpc({ port: 0, chainId: CHAIN_ID });
-    url = node.host;
-    main = await buildFixtureRecord(url, DEF);
-    baseBlock = await viem.createPublicClient({ transport: viem.http(url) }).getBlockNumber();
+    chain = await startWalkChain();
+    ({ url, main } = chain);
   }, 60000);
 
-  afterAll(async () => {
-    if (!node) return;
-    const exited = new Promise((resolve) => node.once('exit', resolve));
-    node.kill('SIGTERM');
-    await exited;
-  });
+  afterAll(() => chain?.stop());
 
   it('untouched chain: every declared check in sync, init unchecked, bytecode in sync', async () => {
     const rows = await walkRecord(main.record, 'root', await opts());
@@ -304,86 +238,6 @@ describe('walkRecord', () => {
     });
     const rows = byStep(await walkRecord(router, 'root', await opts()), 'router.r');
     expect(rows.map((r) => [r.kind, r.status, r.target?.name])).toEqual([['router', 'in-sync', 'Router']]);
-  });
-
-  describe('known verdicts', () => {
-    const unresolved = { status: 'unresolved', detail: 'known before any read' } as const;
-    const verdictsOf = (...entries: [string, Verdict][]) => new Map<string, Verdict>(entries);
-    /** a reader that records every call it is asked for */
-    const spied = (reader: ChainReader, asked: string[]): ChainReader => ({
-      blockNumber: reader.blockNumber,
-      call: (address, fn, args) => {
-        asked.push(`call ${fn.name}`);
-        return reader.call(address, fn, args);
-      },
-      getCode: (address) => {
-        asked.push('getCode');
-        return reader.getCode(address);
-      },
-      getTransaction: (hash) => reader.getTransaction(hash),
-    });
-
-    it('a step with a verdict is one row with that verdict and no read for it; an unchecked verdict comes out as is', async () => {
-      const asked: string[] = [];
-      const verdicts = verdictsOf(
-        ['invoke.setValue', unresolved],
-        ['invoke.setLimit', { status: 'unchecked', detail: 'kept as is' }]
-      );
-      const reader = spied(await createChainReader(url, { block: baseBlock }), asked);
-      const rows = await walkRecord(main.record, 'root', await opts({ reader, verdicts }));
-      expect(byStep(rows, 'invoke.setValue').map(brief)).toEqual([
-        { step: 'invoke.setValue', kind: 'invoke', status: 'unresolved', rule: undefined, detail: unresolved.detail },
-      ]);
-      expect(byStep(rows, 'invoke.setLimit').map(brief)).toEqual([
-        { step: 'invoke.setLimit', kind: 'invoke', status: 'unchecked', rule: undefined, detail: 'kept as is' },
-      ]);
-      expect(asked).not.toContain('call getValue');
-      expect(asked).not.toContain('call getLimit');
-      // the other steps are read as without verdicts
-      expect(byStep(rows, 'invoke.setDelay')[0].status).toBe('in-sync');
-    });
-
-    it('a verdict wins over never executed too, and a step with a verdict reads no bytecode', async () => {
-      const asked: string[] = [];
-      const record = edited((r) => delete r.state['invoke.setValue']);
-      const verdicts = verdictsOf(['invoke.setValue', unresolved], ['deploy.fixture', unresolved]);
-      const reader = spied(await createChainReader(url, { block: baseBlock }), asked);
-      const rows = await walkRecord(record, 'root', await opts({ reader, verdicts }));
-      expect(byStep(rows, 'invoke.setValue').map((r) => r.status)).toEqual(['unresolved']);
-      expect(byStep(rows, 'deploy.fixture').map((r) => r.status)).toEqual(['unresolved']);
-      expect(asked).not.toContain('getCode');
-    });
-
-    it('a step excluded by chains gives no row even with a verdict for it', async () => {
-      const verdicts = verdictsOf(['invoke.otherChain', unresolved]);
-      const variants = await buildFixtureRecord(url, VARIANTS);
-      const rows = await walkRecord(
-        variants.record,
-        'root',
-        await opts({ readBlob: variants.readBlob, reader: await createChainReader(url), verdicts })
-      );
-      expect(byStep(rows, 'invoke.otherChain')).toEqual([]);
-    });
-
-    it('a step whose config does not render gives its known verdict, not a render error', async () => {
-      const record = edited((r) => {
-        (r.def.invoke as Record<string, Record<string, unknown>>).setValue.args = ['<%= settings.missing.deep %>'];
-      });
-      const without = await walkRecord(record, 'root', await opts());
-      expect(byStep(without, 'invoke.setValue')[0].detail).toMatch(/^render: /);
-      const verdicts = verdictsOf(['invoke.setValue', unresolved]);
-      const rows = await walkRecord(record, 'root', await opts({ verdicts }));
-      expect(byStep(rows, 'invoke.setValue').map(brief)).toEqual([
-        { step: 'invoke.setValue', kind: 'invoke', status: 'unresolved', rule: undefined, detail: unresolved.detail },
-      ]);
-    });
-
-    it('a step the hints skip stays skipped even with a verdict for it', async () => {
-      const hints: HintsModule = { skip: ['invoke.init'] };
-      const verdicts = verdictsOf(['invoke.init', unresolved]);
-      const rows = await walkRecord(main.record, 'root', await opts({ hints, verdicts }));
-      expect(byStep(rows, 'invoke.init').map((r) => r.status)).toEqual(['skipped']);
-    });
   });
 
   it('a declared step absent from the record is unchecked as never executed', async () => {
