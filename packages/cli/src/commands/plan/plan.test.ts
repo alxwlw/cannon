@@ -258,6 +258,62 @@ describe('plan() orchestration', () => {
     );
   });
 
+  it('the RPC fails on the transport after the chain check: the report stands, its summary counts it, exit 1', async () => {
+    const storage = fixtureStorage();
+    await buildFixtureRecord(url, def('plan-rpc-down'), storage);
+    const sources = await fixtureSources(url, storage);
+    const down = () => Promise.reject(new viem.HttpRequestError({ url, status: 503 }));
+    const report = await plan(options({ packageRef: 'plan-rpc-down:1.0.0' }), {
+      ...sources,
+      chain: {
+        chainId: sources.chain.chainId,
+        blockNumber: sources.chain.blockNumber,
+        call: down,
+        getCode: down,
+        getTransaction: down,
+      },
+    });
+
+    expect(report.steps.map((s) => [s.step, s.status])).toEqual([
+      ['deploy.fixture', 'error'],
+      ['invoke.setValue', 'error'],
+    ]);
+    expect(report.summary['rpc:transport-error']).toBeGreaterThanOrEqual(2);
+    expect(exitCodeOf(report)).toBe(1);
+  });
+
+  it('a transport failure inside the read of a hints enumeration is counted: exit 1, the walk rows stand', async () => {
+    const storage = fixtureStorage();
+    await buildFixtureRecord(url, def('plan-enum-down'), storage);
+    const hints = path.join(tmp, 'hints-enum-down.cjs');
+    await fs.writeFile(
+      hints,
+      `module.exports = { enumerations: [
+        async ({ results, read }) => read(results[0].target.address, 'function absent() view returns (uint256)', []),
+      ] };`
+    );
+    const sources = await fixtureSources(url, storage);
+    const { chain } = sources;
+    const report = await plan(options({ packageRef: 'plan-enum-down:1.0.0', hints }), {
+      ...sources,
+      chain: {
+        chainId: chain.chainId,
+        blockNumber: chain.blockNumber,
+        getCode: (a) => chain.getCode(a),
+        getTransaction: (h) => chain.getTransaction(h),
+        call: (a, fn, args) =>
+          fn.name === 'absent' ? Promise.reject(new viem.HttpRequestError({ url, status: 503 })) : chain.call(a, fn, args),
+      },
+    });
+
+    expect(report.steps.slice(0, 2).map((s) => [s.step, s.status])).toEqual([
+      ['deploy.fixture', 'in-sync'],
+      ['invoke.setValue', 'in-sync'],
+    ]);
+    expect(report.summary['rpc:transport-error']).toBe(1);
+    expect(exitCodeOf(report)).toBe(1);
+  });
+
   it('a failing enumeration is one error row; the other enumerations and the report stand', async () => {
     const storage = fixtureStorage();
     await buildFixtureRecord(url, def('plan-enum-fail'), storage);

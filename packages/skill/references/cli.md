@@ -104,7 +104,10 @@ Exit codes:
 - `0` — nothing drifted and nothing is pending; `unchecked`, `skipped`, `error` and `may-change` rows, and orphans
   that conflict with no declared step, keep 0
 - `2` — a drift, an orphan whose effect explains a declared step's drift, or a step the cannonfile adds, changes or removes
-- `1` — the run failed: bad options, an RPC on another chain, a record, registry or block that cannot be read
+- `1` — the run failed: bad options, an RPC on another chain, a record, registry or block that cannot be read; or a read
+  that failed on the RPC transport after retries (HTTP error, timeout, rate limit) — the report is still printed and its
+  summary counts the reads under `rpc:transport-error`; this takes precedence over `2`: exit 1 even when a drift or a
+  pending change was found
 
 With `--cannonfile`, a step whose state cannot be computed (an artifact the record lacks, a module not deployed yet)
 is judged by its config: configured otherwise than recorded (`depends` aside) it is `changed`, the same config below
@@ -115,7 +118,10 @@ What is checked:
 - each `invoke` step: the getter derived from the setter by name and types (`setX(v)` → `getX()` or `x()`,
   `addToX(m)` → `m` in `getX()`), or a hint for that setter; a value the contract changed and announced in the last
   argument of a recorded event counts as in sync
-- the deployed bytecode of `deploy`, `router` and `diamond` contracts against the recorded artifact
+- the deployed bytecode of `deploy`, `router` and `diamond` contracts against the recorded artifact (metadata stripped; a
+  difference is tolerated only inside a zero `PUSH32` immutable slot of the artifact, or the artifact's
+  `immutableReferences`; library links are compared with the record's `linkedLibraries`, a link the record lacks is
+  masked and counted in the detail of an in-sync row)
 - steps kept in the record but no longer in its definition (orphans), and the packages it cloned, up to `--depth`
 - a pulled package is someone else's deployment: its `pull` step is one `unchecked` row, and it is not walked
 

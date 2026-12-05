@@ -22,7 +22,7 @@ export interface PlanCommandOptions {
  * The `cannon plan` command: runs `plan()`, writes the `--out` files, prints the report and returns the exit code
  * for the caller to set.
  */
-export async function runPlanCommand(o: PlanCommandOptions): Promise<0 | 2> {
+export async function runPlanCommand(o: PlanCommandOptions): Promise<0 | 1 | 2> {
   // with --json, stdout carries the report alone: whatever prints on the way (the registry's offline warning, for one)
   // goes to stderr until the report is ready, also when the run fails
   const { out, json, rpcUrl, block, ...planOptions } = o;

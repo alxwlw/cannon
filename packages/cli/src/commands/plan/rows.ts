@@ -349,7 +349,8 @@ export function toRows(findings: readonly Finding[]): StepResult[] {
   );
 }
 
-export function exitCodeOf(report: PlanReport): 0 | 2 {
+export function exitCodeOf(report: PlanReport): 0 | 1 | 2 {
+  if ((report.summary['rpc:transport-error'] ?? 0) > 0) return 1;
   const drift = report.steps.some((s) => s.status === 'drift' || s.orphan?.conflicting === true);
   const pending = report.pending.some((p) => p.change === 'added' || p.change === 'changed' || p.change === 'removed');
   return drift || pending ? 2 : 0;

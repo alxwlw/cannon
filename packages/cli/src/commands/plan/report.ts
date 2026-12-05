@@ -9,6 +9,7 @@ export function buildReport(a: {
   block: bigint;
   steps: StepResult[];
   pending: PendingChange[];
+  transportFailures?: number;
   generatedAt?: Date;
 }): PlanReport {
   const counts: Record<string, number> = {};
@@ -20,6 +21,7 @@ export function buildReport(a: {
     const key = `pending:${p.change}`;
     counts[key] = (counts[key] ?? 0) + 1;
   }
+  if (a.transportFailures) counts['rpc:transport-error'] = a.transportFailures;
   const summary: Record<string, number> = {};
   for (const key of Object.keys(counts).sort()) summary[key] = counts[key];
 
@@ -100,6 +102,10 @@ export function toMarkdown(report: PlanReport): string {
     ),
     '',
   ];
+  const transport = report.summary['rpc:transport-error'];
+  if (transport) {
+    lines.push(`**${transport} read(s) failed on the RPC transport after retries: the report is incomplete, exit 1.**`, '');
+  }
 
   lines.push(
     ...section(

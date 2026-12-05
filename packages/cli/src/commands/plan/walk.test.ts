@@ -654,7 +654,7 @@ describe('walkRecord', () => {
       ]);
     });
 
-    it('masks exactly the immutable ranges the artifact declares; without them the size heuristic applies', async () => {
+    it('masks exactly the immutable ranges the artifact declares; without them a difference outside a zero PUSH32 slot of the artifact is drift', async () => {
       const deployedBytecode = flip(fixture.deployedBytecode, [100, 300]);
       const rowWith = async (extra: Record<string, unknown>) =>
         (await codeRows({ readBlob: withMisc({ PlanFixture: { ...fixture, deployedBytecode, ...extra } }).readBlob }))[0];
@@ -670,7 +670,38 @@ describe('walkRecord', () => {
         status: 'drift',
         detail: '2 differing range(s) outside immutables, first at byte 100',
       });
-      expect(await rowWith({})).toMatchObject({ status: 'in-sync', detail: 'equal modulo 2 immutable slot(s)' });
+      expect(await rowWith({})).toMatchObject({
+        status: 'drift',
+        detail: '2 differing range(s) outside PUSH32 immutable slots, first at byte 100',
+      });
+    });
+
+    it('compares a library link of the artifact with the linkedLibraries of the recorded contract', async () => {
+      // the artifact links L at byte 100; on chain these 20 bytes are whatever the fixture has there
+      const L_PLACEHOLDER = '__$4c16fbf014d6086bcf3dd554e2b0eab296$__'; // first 17 bytes of keccak256 of the library name "<file>:L" (file A.sol under src)
+      const onchainThere = `0x${fixture.deployedBytecode.slice(2 + 200, 2 + 240)}`;
+      const deployedBytecode = `0x${fixture.deployedBytecode.slice(
+        2,
+        2 + 200
+      )}${L_PLACEHOLDER}${fixture.deployedBytecode.slice(2 + 240)}`;
+      const withLibs = (address: string) =>
+        edited((r) => {
+          const step = Object.values(r.state).find((st) => st.artifacts.contracts?.fixture);
+          step!.artifacts.contracts!.fixture.linkedLibraries = { 'src/A.sol': { L: address } };
+        });
+      const rowFor = async (address: string) =>
+        (
+          await codeRows(
+            { readBlob: withMisc({ PlanFixture: { ...fixture, deployedBytecode } }).readBlob },
+            withLibs(address)
+          )
+        )[0];
+
+      expect((await rowFor(onchainThere)).status).toBe('in-sync');
+      expect(await rowFor('0x00000000000000000000000000000000000000ee')).toMatchObject({
+        status: 'drift',
+        detail: expect.stringMatching(/^1 library link\(s\) differ from the record, first src\/A\.sol:L at byte 100:/),
+      });
     });
 
     it('a misc blob that cannot be read errors the bytecode rows and nothing else', async () => {
