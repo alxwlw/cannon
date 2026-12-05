@@ -4,7 +4,7 @@ import { shortError } from './error';
 import { HintsModule, isSkipped } from './hints';
 import { kindOf } from './kind';
 import { ChainReader } from './read';
-import { Finding, OrphanVerdict, Subject } from './rows';
+import { Finding, OrphanVerdict } from './rows';
 import { RecordedEvents } from './types';
 import { checkSetter } from './setter';
 
@@ -40,13 +40,7 @@ export async function checkOrphan(a: {
   reader: ChainReader;
   hints: HintsModule;
 }): Promise<Finding[]> {
-  const found = (verdict: OrphanVerdict, subject: Subject = {}): Finding => ({
-    of: 'orphan',
-    pkg: a.pkg,
-    step: a.step,
-    verdict,
-    ...subject,
-  });
+  const found = (verdict: OrphanVerdict): Finding => ({ of: 'orphan', pkg: a.pkg, step: a.step, verdict });
   const unchecked = (detail?: string) => found({ status: 'unchecked', ...(detail ? { detail } : {}) });
 
   if (isSkipped(a.hints, a.step)) return [found({ status: 'skipped' })];
@@ -66,7 +60,7 @@ export async function checkOrphan(a: {
   return rows;
 
   async function checkTxn(txn: { hash: string; events?: RecordedEvents }): Promise<Finding> {
-    const fail = (detail: string, subject: Subject = {}) => found({ status: 'error', detail }, subject);
+    const fail = (detail: string) => found({ status: 'error', detail });
     try {
       const tx = await a.reader.getTransaction(txn.hash as viem.Hex);
       // a node may return `to` in lower case; the report carries checksummed addresses

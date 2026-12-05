@@ -228,7 +228,7 @@ async function walkPackage(
     ctx: ChainBuilderContext,
     events: RecordedEvents
   ): Promise<Finding> {
-    const step = (verdict: Verdict, subject: Subject = {}): Finding => ({ of: 'step', pkg, step: n, verdict, ...subject });
+    const step = (verdict: Verdict): Finding => ({ of: 'step', pkg, step: n, verdict });
     let contract: { address: viem.Address; abi: viem.Abi };
     if (viem.isAddress(t)) {
       if (!customAbi) return step({ status: 'error', detail: `target ${t}: an address target needs abi` });
