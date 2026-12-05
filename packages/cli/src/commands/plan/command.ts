@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { plan } from './index';
 import { exitCodeOf, toJson, toMarkdown } from './report';
+import { liveSources } from './sources';
 
 export interface PlanCommandOptions {
   packageRef: string;
@@ -23,11 +24,11 @@ export interface PlanCommandOptions {
 export async function runPlanCommand(o: PlanCommandOptions): Promise<0 | 2> {
   // with --json, stdout carries the report alone: whatever prints on the way (the registry's offline warning, for one)
   // goes to stderr until the report is ready, also when the run fails
-  const { out, json, ...planOptions } = o;
+  const { out, json, rpcUrl, block, ...planOptions } = o;
   const restore = json ? divertStdout() : () => undefined;
   let report;
   try {
-    report = await plan(planOptions);
+    report = await plan(planOptions, await liveSources({ rpcUrl, block }));
   } finally {
     restore();
   }

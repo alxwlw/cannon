@@ -184,6 +184,14 @@ describe('cannon plan command', () => {
     expect(printed()).toBe('');
   });
 
+  it('-c other than the chain of the RPC: refused with a thrown error, nothing on stdout', async () => {
+    await buildFixtureRecord(url, def('plan-cli-chain-flag'), local);
+    await expect(run('plan-cli-chain-flag:1.0.0', '-n', url, '-c', '1', '--json')).rejects.toThrow(
+      'the RPC at the given URL is chain 13370, but --chain-id is 1'
+    );
+    expect(printed()).toBe('');
+  });
+
   it('a markdown run leaves stdout alone: the note of the hints module, then the report', async () => {
     await buildFixtureRecord(url, def('plan-cli-md'), local);
     await run('plan-cli-md:1.0.0', '-n', url, '--hints', NOISY);

@@ -7,8 +7,8 @@ import { DeploymentInfo, RawChainDefinition } from '@usecannon/builder';
 import { CannonRpcNode, runRpc } from '../../rpc';
 import commandsConfig from '../config';
 import fixture from './__fixtures__/PlanFixture.json';
-import { buildFixtureRecord, fixtureClients, fixtureStorage } from './__fixtures__/record';
-import { LoadedRecord, plan, PlanOptions } from './index';
+import { buildFixtureRecord, fixtureClients, fixtureSources, fixtureStorage } from './__fixtures__/record';
+import { plan, PlanOptions } from './index';
 import { exitCodeOf } from './report';
 
 const CHAIN_ID = 13370;
@@ -30,21 +30,9 @@ describe('plan() orchestration', () => {
 
   const options = (over: Partial<PlanOptions> = {}): PlanOptions => ({
     packageRef: 'unused:1.0.0',
-    rpcUrl: url,
     bytecode: true,
     ...over,
   });
-  /** a loader that serves a record built into fixture storage, as the default loader would serve a published one */
-  const loaded = (b: Awaited<ReturnType<typeof buildFixtureRecord>>, over: Partial<LoadedRecord> = {}) => {
-    const l: LoadedRecord = {
-      fullPackageRef: 'plan-test:1.0.0@main',
-      chainId: CHAIN_ID,
-      record: b.record,
-      readBlob: b.readBlob,
-      ...over,
-    };
-    return async () => l;
-  };
 
   beforeAll(async () => {
     node = await runRpc({ port: 0, chainId: CHAIN_ID });
@@ -65,8 +53,9 @@ describe('plan() orchestration', () => {
   });
 
   it('an untouched record: exit 0, no pending without a cannonfile', async () => {
-    const b = await buildFixtureRecord(url, def('plan-untouched'));
-    const report = await plan(options(), { loadRecord: loaded(b) });
+    const storage = fixtureStorage();
+    await buildFixtureRecord(url, def('plan-untouched'), storage);
+    const report = await plan(options({ packageRef: 'plan-untouched:1.0.0' }), await fixtureSources(url, storage));
 
     expect(exitCodeOf(report)).toBe(0);
     expect(report.pending).toEqual([]);
@@ -85,9 +74,11 @@ describe('plan() orchestration', () => {
         setValue: { target: ['fixture'], func: 'setValue', args: ['42'] },
       },
     });
-    const b = await buildFixtureRecord(url, raw);
+    const storage = fixtureStorage();
+    const b = await buildFixtureRecord(url, raw, storage);
     const record: DeploymentInfo = JSON.parse(JSON.stringify(b.record));
     delete (record.def as any).invoke.setDelayTuned; // the state keeps the step: it is now an orphan
+    const recordUrl = await storage.loader.put(record);
 
     const { chain, pub, wallet } = fixtureClients(url, CHAIN_ID);
     const hash = await wallet.writeContract({
@@ -99,7 +90,7 @@ describe('plan() orchestration', () => {
     });
     await pub.waitForTransactionReceipt({ hash });
 
-    const report = await plan(options(), { loadRecord: loaded({ ...b, record }) });
+    const report = await plan(options({ packageRef: recordUrl! }), await fixtureSources(url, storage));
     const row = (step: string) => report.steps.find((s) => s.step === step);
 
     expect(row('invoke.setValue')?.status).toBe('drift');
@@ -109,7 +100,8 @@ describe('plan() orchestration', () => {
   });
 
   it('--block pins the checks: a change made after that block is not seen', async () => {
-    const b = await buildFixtureRecord(url, def('plan-block'));
+    const storage = fixtureStorage();
+    const b = await buildFixtureRecord(url, def('plan-block'), storage);
     const { chain, pub, wallet } = fixtureClients(url, CHAIN_ID);
     const before = await pub.getBlockNumber();
     const hash = await wallet.writeContract({
@@ -121,11 +113,14 @@ describe('plan() orchestration', () => {
     });
     await pub.waitForTransactionReceipt({ hash });
 
-    const pinned = await plan(options({ block: before }), { loadRecord: loaded(b) });
+    const pinned = await plan(
+      options({ packageRef: 'plan-block:1.0.0' }),
+      await fixtureSources(url, storage, { block: before })
+    );
     expect(exitCodeOf(pinned)).toBe(0);
     expect(pinned.block).toBe(before.toString());
 
-    const latest = await plan(options(), { loadRecord: loaded(b) });
+    const latest = await plan(options({ packageRef: 'plan-block:1.0.0' }), await fixtureSources(url, storage));
     expect(exitCodeOf(latest)).toBe(2);
     expect(BigInt(latest.block)).toBeGreaterThan(before);
   });
@@ -133,7 +128,7 @@ describe('plan() orchestration', () => {
   it('--cannonfile: a step the file adds is pending "added", exit 2', async () => {
     const storage = fixtureStorage();
     const raw = def('plan-pending');
-    const b = await buildFixtureRecord(url, raw, storage);
+    await buildFixtureRecord(url, raw, storage);
     const file = path.join(tmp, 'cannonfile.toml');
     await fs.writeFile(
       file,
@@ -155,24 +150,47 @@ describe('plan() orchestration', () => {
       ].join('\n')
     );
 
-    const report = await plan(options({ cannonfile: file }), {
-      loadRecord: loaded(b),
-      storage: { registry: storage.registry, loaders: { ipfs: storage.loader } },
-    });
+    const report = await plan(
+      options({ packageRef: 'plan-pending:1.0.0', cannonfile: file }),
+      await fixtureSources(url, storage)
+    );
 
     expect(report.pending).toEqual([{ step: 'invoke.setLimit', change: 'added' }]);
     expect(exitCodeOf(report)).toBe(2);
   });
 
-  it('refuses when the RPC is another chain than the record', async () => {
-    const b = await buildFixtureRecord(url, def('plan-chain'));
-    await expect(plan(options(), { loadRecord: loaded(b, { chainId: 1 }) })).rejects.toThrow(
-      `the RPC at the given URL is chain ${CHAIN_ID}, but the package is deployed on chain 1`
-    );
+  it('--chain-id other than the chain of the RPC: refused before the registry is asked', async () => {
+    const storage = fixtureStorage();
+    await buildFixtureRecord(url, def('plan-chain-flag'), storage);
+    const getUrl = jest.spyOn(storage.registry, 'getUrl');
+    await expect(
+      plan(options({ packageRef: 'plan-chain-flag:1.0.0', chainId: 1 }), await fixtureSources(url, storage))
+    ).rejects.toThrow(`the RPC at the given URL is chain ${CHAIN_ID}, but --chain-id is 1`);
+    expect(getUrl).not.toHaveBeenCalled();
+  });
+
+  it('an ipfs:// record of another chain than the RPC: refused', async () => {
+    const storage = fixtureStorage();
+    const b = await buildFixtureRecord(url, def('plan-chain-record'), storage);
+    const sources = await fixtureSources(url, storage);
+    // the seam lets the chain be another one: the reader is the same, its chain id says 1
+    await expect(
+      plan(options({ packageRef: b.url }), { ...sources, chain: { ...sources.chain, chainId: 1 } })
+    ).rejects.toThrow(`the RPC at the given URL is chain 1, but the package is deployed on chain ${CHAIN_ID}`);
+  });
+
+  it('reads the chain through its sources only: plan() creates no viem client of its own', async () => {
+    const storage = fixtureStorage();
+    await buildFixtureRecord(url, def('plan-one-client'), storage);
+    const sources = await fixtureSources(url, storage);
+    const created = jest.spyOn(viem, 'createPublicClient');
+    await plan(options({ packageRef: 'plan-one-client:1.0.0' }), sources);
+    expect(created).not.toHaveBeenCalled();
   });
 
   it('rows of a hints enumeration follow the walk rows and every order is its index', async () => {
-    const b = await buildFixtureRecord(url, def('plan-enum'));
+    const storage = fixtureStorage();
+    await buildFixtureRecord(url, def('plan-enum'), storage);
     const hints = path.join(tmp, 'hints.cjs');
     await fs.writeFile(
       hints,
@@ -185,14 +203,15 @@ describe('plan() orchestration', () => {
       ] };`
     );
 
-    const report = await plan(options({ hints }), { loadRecord: loaded(b) });
+    const report = await plan(options({ packageRef: 'plan-enum:1.0.0', hints }), await fixtureSources(url, storage));
 
     expect(report.steps.map((s) => s.step)).toEqual(['deploy.fixture', 'invoke.setValue', 'enum.seen:2:42', 'enum.second']);
     expect(report.steps.map((s) => s.order)).toEqual([0, 1, 2, 3]);
   });
 
   it('a failing enumeration is one error row; the other enumerations and the report stand', async () => {
-    const b = await buildFixtureRecord(url, def('plan-enum-fail'));
+    const storage = fixtureStorage();
+    await buildFixtureRecord(url, def('plan-enum-fail'), storage);
     const hints = path.join(tmp, 'hints-enum-fail.cjs');
     await fs.writeFile(
       hints,
@@ -204,11 +223,11 @@ describe('plan() orchestration', () => {
       ] };`
     );
 
-    const report = await plan(options({ hints }), { loadRecord: loaded(b) });
+    const report = await plan(options({ packageRef: 'plan-enum-fail:1.0.0', hints }), await fixtureSources(url, storage));
 
     expect(report.steps.slice(2)).toEqual([
       {
-        pkg: 'plan-test:1.0.0@main',
+        pkg: 'plan-enum-fail:1.0.0@main',
         step: '(enumeration 0)',
         kind: 'enumeration',
         status: 'error',
@@ -216,7 +235,7 @@ describe('plan() orchestration', () => {
         detail: 'rate limited',
       },
       {
-        pkg: 'plan-test:1.0.0@main',
+        pkg: 'plan-enum-fail:1.0.0@main',
         step: '(enumeration 1)',
         kind: 'enumeration',
         status: 'error',
@@ -224,7 +243,7 @@ describe('plan() orchestration', () => {
         detail: 'an enumeration must return an array of rows',
       },
       {
-        pkg: 'plan-test:1.0.0@main',
+        pkg: 'plan-enum-fail:1.0.0@main',
         step: '(enumeration 2)',
         kind: 'enumeration',
         status: 'error',
@@ -241,15 +260,19 @@ describe('plan() orchestration', () => {
   });
 
   it('--no-bytecode drops the bytecode row', async () => {
-    const b = await buildFixtureRecord(url, def('plan-flags'));
-    const report = await plan(options({ bytecode: false }), { loadRecord: loaded(b) });
+    const storage = fixtureStorage();
+    await buildFixtureRecord(url, def('plan-flags'), storage);
+    const report = await plan(
+      options({ packageRef: 'plan-flags:1.0.0', bytecode: false }),
+      await fixtureSources(url, storage)
+    );
     expect(report.steps.map((s) => s.step)).toEqual(['invoke.setValue']);
   });
 
   it('--depth limits how far into cloned packages the walk goes', async () => {
     const storage = fixtureStorage();
     await buildFixtureRecord(url, def('plan-depth-child'), storage);
-    const b = await buildFixtureRecord(
+    await buildFixtureRecord(
       url,
       {
         name: 'plan-depth',
@@ -260,14 +283,18 @@ describe('plan() orchestration', () => {
     );
 
     const rows = async (depth?: number) =>
-      (await plan(options({ depth }), { loadRecord: loaded(b) })).steps.map((s) => [s.pkg, s.step, s.status]);
+      (await plan(options({ packageRef: 'plan-depth:1.0.0', depth }), await fixtureSources(url, storage))).steps.map((s) => [
+        s.pkg,
+        s.step,
+        s.status,
+      ]);
 
     // the parent declares no step but the clone: every checked row comes from the cloned package
     expect(await rows()).toEqual([
-      ['plan-test:1.0.0@main.x', 'deploy.fixture', 'in-sync'],
-      ['plan-test:1.0.0@main.x', 'invoke.setValue', 'in-sync'],
+      ['plan-depth:1.0.0@main.x', 'deploy.fixture', 'in-sync'],
+      ['plan-depth:1.0.0@main.x', 'invoke.setValue', 'in-sync'],
     ]);
-    expect(await rows(0)).toEqual([['plan-test:1.0.0@main', 'clone.x', 'unchecked']]);
+    expect(await rows(0)).toEqual([['plan-depth:1.0.0@main', 'clone.x', 'unchecked']]);
   });
 
   it('a parent step that overwrites a slot its clone set: the clone row is superseded, exit 0', async () => {
@@ -286,11 +313,11 @@ describe('plan() orchestration', () => {
     );
     const statuses = (r: Awaited<ReturnType<typeof plan>>) => r.steps.map((s) => [s.pkg, s.step, s.status]);
 
-    const run = await plan(options(), { loadRecord: loaded(b) });
+    const run = await plan(options({ packageRef: 'plan-supersede:1.0.0' }), await fixtureSources(url, storage));
     expect(statuses(run)).toEqual([
-      ['plan-test:1.0.0@main.x', 'deploy.fixture', 'in-sync'],
-      ['plan-test:1.0.0@main.x', 'invoke.setValue', 'superseded'],
-      ['plan-test:1.0.0@main', 'invoke.setAgain', 'in-sync'],
+      ['plan-supersede:1.0.0@main.x', 'deploy.fixture', 'in-sync'],
+      ['plan-supersede:1.0.0@main.x', 'invoke.setValue', 'superseded'],
+      ['plan-supersede:1.0.0@main', 'invoke.setAgain', 'in-sync'],
     ]);
     expect(exitCodeOf(run)).toBe(0);
 
@@ -299,11 +326,11 @@ describe('plan() orchestration', () => {
     const { chain, pub, wallet } = fixtureClients(url, CHAIN_ID);
     const hash = await wallet.writeContract({ address: cloned, abi, functionName: 'setValue', args: [99n], chain });
     await pub.waitForTransactionReceipt({ hash });
-    const after = await plan(options(), { loadRecord: loaded(b) });
+    const after = await plan(options({ packageRef: 'plan-supersede:1.0.0' }), await fixtureSources(url, storage));
     expect(statuses(after)).toEqual([
-      ['plan-test:1.0.0@main.x', 'deploy.fixture', 'in-sync'],
-      ['plan-test:1.0.0@main.x', 'invoke.setValue', 'superseded'],
-      ['plan-test:1.0.0@main', 'invoke.setAgain', 'drift'],
+      ['plan-supersede:1.0.0@main.x', 'deploy.fixture', 'in-sync'],
+      ['plan-supersede:1.0.0@main.x', 'invoke.setValue', 'superseded'],
+      ['plan-supersede:1.0.0@main', 'invoke.setAgain', 'drift'],
     ]);
     expect(exitCodeOf(after)).toBe(2);
   });
@@ -311,17 +338,17 @@ describe('plan() orchestration', () => {
   it('is read-only: no wallet client, no account from a key, and the command has no key option', async () => {
     const wallet = jest.spyOn(viem, 'createWalletClient');
     const account = jest.spyOn(viemAccounts, 'privateKeyToAccount');
-    const b = await buildFixtureRecord(url, def('plan-readonly'));
+    const storage = fixtureStorage();
+    await buildFixtureRecord(url, def('plan-readonly'), storage);
     wallet.mockClear();
     account.mockClear();
 
-    await plan(options(), { loadRecord: loaded(b) });
+    await plan(options({ packageRef: 'plan-readonly:1.0.0' }), await fixtureSources(url, storage));
     expect(wallet).not.toHaveBeenCalled();
     expect(account).not.toHaveBeenCalled();
 
     // the cannonfile (pending runtime) and hints (their reads) paths create no signer either
-    const storage = fixtureStorage();
-    const withFile = await buildFixtureRecord(url, def('plan-readonly-file'), storage);
+    await buildFixtureRecord(url, def('plan-readonly-file'), storage);
     const file = path.join(tmp, 'readonly.toml');
     await fs.writeFile(
       file,
@@ -348,10 +375,10 @@ describe('plan() orchestration', () => {
     );
     wallet.mockClear();
     account.mockClear();
-    const run = await plan(options({ cannonfile: file, hints }), {
-      loadRecord: loaded(withFile),
-      storage: { registry: storage.registry, loaders: { ipfs: storage.loader } },
-    });
+    const run = await plan(
+      options({ packageRef: 'plan-readonly-file:1.0.0', cannonfile: file, hints }),
+      await fixtureSources(url, storage)
+    );
     expect(run.pending).toEqual([{ step: 'invoke.setValue', change: 'changed' }]);
     expect(wallet).not.toHaveBeenCalled();
     expect(account).not.toHaveBeenCalled();

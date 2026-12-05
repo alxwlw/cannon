@@ -11,6 +11,7 @@ import {
   ChainDefinition,
   ContractArtifact,
   createInitialContext,
+  CannonStorage,
   DeploymentInfo,
   getContentUrl,
   IPFSLoader,
@@ -19,6 +20,8 @@ import {
 } from '@usecannon/builder';
 import { CliLoader } from '../../../loader';
 import { LocalRegistry } from '../../../registry';
+import { createChainReader } from '../read';
+import { PlanSources } from '../sources';
 import fixture from './PlanFixture.json';
 
 // Test-only. anvil's public test mnemonic: its first account is funded on every local anvil. Production code of
@@ -80,6 +83,18 @@ export function localFixtureStorage(cannonDirectory: string): FixtureStorage {
   };
 }
 
+/** The sources `plan()` reads: the node at `rpcUrl`, on `opts.block` when given, and the fixture storage. */
+export async function fixtureSources(
+  rpcUrl: string,
+  storage: FixtureStorage = fixtureStorage(),
+  opts: { block?: bigint } = {}
+): Promise<PlanSources> {
+  return {
+    chain: await createChainReader(rpcUrl, opts),
+    storage: new CannonStorage(storage.registry, { [storage.scheme]: storage.loader }, storage.scheme),
+  };
+}
+
 /**
  * A public and a wallet client on the test account. Receipt waits poll every 50 ms: viem leaves the last poll's
  * timer running after a receipt resolves, and at the 4 s default that timer keeps a jest worker alive past teardown.
@@ -116,7 +131,12 @@ export async function buildFixtureRecord(
   rpcUrl: string,
   rawDef: RawChainDefinition,
   storage: FixtureStorage = fixtureStorage()
-): Promise<{ record: DeploymentInfo; readBlob: (url: string) => Promise<any>; addresses: Record<string, viem.Address> }> {
+): Promise<{
+  record: DeploymentInfo;
+  readBlob: (url: string) => Promise<any>;
+  addresses: Record<string, viem.Address>;
+  url: string;
+}> {
   const chainId = await viem.createPublicClient({ transport: viem.http(rpcUrl) }).getChainId();
   const { pub: provider, wallet } = fixtureClients(rpcUrl, chainId);
   const signer: CannonSigner = { wallet, address: FIXTURE_ACCOUNT.address };
@@ -169,5 +189,5 @@ export async function buildFixtureRecord(
   for (const step of Object.values(state)) {
     for (const [name, c] of Object.entries(step.artifacts.contracts ?? {})) addresses[name] = c.address;
   }
-  return { record, readBlob: (u: string) => runtime.readBlob(u), addresses };
+  return { record, readBlob: (u: string) => runtime.readBlob(u), addresses, url };
 }
