@@ -1,6 +1,6 @@
 import * as viem from 'viem';
 import { deriveCheck } from './derive';
-import { Check } from './types';
+import { Check } from '../types';
 
 const abi = (...sigs: string[]) => viem.parseAbi(sigs);
 const setterOf = (a: viem.Abi, name: string) => a.find((f) => f.type === 'function' && f.name === name) as viem.AbiFunction;

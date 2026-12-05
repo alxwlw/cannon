@@ -1,10 +1,8 @@
 import * as viem from 'viem';
-import { normalize, sameValue } from './normalize';
-import { ChainReader } from './read';
-import { Check, CheckOutcome, Slot } from './types';
-
-/** Events of the step as recorded in the package: args are stored as strings, so they are compared by shape. */
-export type RecordedEvents = Record<string, { args: unknown[] }[]>;
+import { shortError } from '../error';
+import { normalize, sameValue } from '../normalize';
+import { ChainReader } from '../read';
+import { Check, CheckOutcome, RecordedEvents, Slot } from '../types';
 
 type Param = viem.AbiParameter;
 const NORMALIZED_BY_CONTRACT = 'normalized by contract (matches recorded event)';
@@ -32,13 +30,6 @@ function setLike(x: unknown): unknown {
   return Array.isArray(x) && x.every((y) => Array.isArray(y))
     ? x.map((y: unknown[]) => [...y].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))))
     : x;
-}
-
-const firstLine = (s: string) => s.split('\n')[0];
-/** The first line of an error: viem's `shortMessage` when it has one. */
-export function shortError(e: unknown): string {
-  const err = e as { shortMessage?: unknown; message?: unknown };
-  return firstLine(String(err?.shortMessage || err?.message || e));
 }
 
 /** A shape in which a recorded string, a bigint and a normalized chain value for the same quantity are equal. */

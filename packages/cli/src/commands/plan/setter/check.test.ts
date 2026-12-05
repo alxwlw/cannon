@@ -1,7 +1,7 @@
 import * as viem from 'viem';
 import { runCheck } from './check';
 import { deriveCheck } from './derive';
-import { ChainReader } from './read';
+import { ChainReader } from '../read';
 
 const ADDR = '0x00000000000000000000000000000000000000aa' as viem.Address;
 const OWNER = '0x1111111111111111111111111111111111111111' as viem.Address;

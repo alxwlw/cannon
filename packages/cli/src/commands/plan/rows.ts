@@ -1,6 +1,6 @@
 import * as viem from 'viem';
 import { CodeComparison } from './bytecode';
-import { shortError } from './check';
+import { shortError } from './error';
 import { kindOf } from './kind';
 import { bigintReplacer, canonicalValue, sameValue } from './normalize';
 import { CheckOutcome, PlanReport, Slot, StepResult } from './types';

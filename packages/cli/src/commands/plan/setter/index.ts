@@ -1,9 +1,10 @@
 import * as viem from 'viem';
-import { RecordedEvents, runCheck, shortError } from './check';
+import { shortError } from '../error';
+import { runCheck } from './check';
 import { deriveCheck } from './derive';
-import { HintsModule, makeRead } from './hints';
-import { ChainReader } from './read';
-import { CheckOutcome } from './types';
+import { HintsModule, makeRead } from '../hints';
+import { ChainReader } from '../read';
+import { CheckOutcome, RecordedEvents } from '../types';
 
 export interface SetterCall {
   step: string;

@@ -1,10 +1,11 @@
 import * as viem from 'viem';
 import { ChainArtifacts, ChainBuilderContext } from '@usecannon/builder';
-import { RecordedEvents, shortError } from './check';
+import { shortError } from './error';
 import { HintsModule, isSkipped } from './hints';
 import { kindOf } from './kind';
 import { ChainReader } from './read';
 import { Finding, OrphanVerdict, Subject } from './rows';
+import { RecordedEvents } from './types';
 import { checkSetter } from './setter';
 
 type Found = { name: string; abi: viem.Abi };

@@ -1,5 +1,5 @@
 import * as viem from 'viem';
-import { Check } from './types';
+import { Check } from '../types';
 
 type Param = viem.AbiParameter;
 type Plain = Extract<Check, { compare: 'outputs' | 'tupleOut' | 'tupleIn' | 'contains' | 'notContains' }>;

@@ -12,12 +12,13 @@ import {
   getContractFromPath,
 } from '@usecannon/builder';
 import { ByteRange, compareCode } from './bytecode';
-import { RecordedEvents, shortError } from './check';
+import { shortError } from './error';
 import { HintsModule, isSkipped } from './hints';
 import { kindOf } from './kind';
 import { checkOrphan } from './orphan';
 import { ChainReader } from './read';
 import { Finding, Subject, Verdict } from './rows';
+import { RecordedEvents } from './types';
 import { checkSetter, decodeArgs } from './setter';
 
 export interface WalkOptions {

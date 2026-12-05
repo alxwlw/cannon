@@ -1,8 +1,7 @@
 import * as viem from 'viem';
-import { kindOf } from './kind';
-import { ChainReader } from './read';
-import { checkSetter, decodeArgs, SetterCall } from './setter';
-import { CheckOutcome } from './types';
+import { ChainReader } from '../read';
+import { checkSetter, decodeArgs, SetterCall } from './index';
+import { CheckOutcome } from '../types';
 
 const ADDR = viem.getAddress('0x00000000000000000000000000000000000ac0de');
 const MEMBER = viem.getAddress('0x00000000000000000000000000000000000a11ce');
@@ -136,18 +135,5 @@ describe('checkSetter: a hint outcome with a null slot', () => {
       rule: 'hint:toString',
       outcome: { status: 'in-sync', getter: 'g', expected: 1n, actual: 1n, slot: null },
     });
-  });
-});
-
-describe('kindOf', () => {
-  it('maps legacy action names and passes the rest through, prototype names included', () => {
-    expect(['contract.a', 'provision.b', 'import.c', 'invoke.d', 'toString.e', 'constructor.f'].map(kindOf)).toEqual([
-      'deploy',
-      'clone',
-      'pull',
-      'invoke',
-      'toString',
-      'constructor',
-    ]);
   });
 });

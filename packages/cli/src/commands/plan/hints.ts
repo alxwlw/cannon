@@ -2,8 +2,7 @@ import path from 'node:path';
 import { types } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import * as viem from 'viem';
-import { CheckOutcome, StepResult } from './types';
-import { RecordedEvents } from './check';
+import { CheckOutcome, RecordedEvents, StepResult } from './types';
 import { ChainReader } from './read';
 import { EnumerationRow } from './rows';
 
