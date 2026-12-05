@@ -1,7 +1,8 @@
 import * as viem from 'viem';
 import { shortError } from '../error';
 import { HintContext } from '../hints';
-import { normalize, sameValue } from '../normalize';
+import { sameValue } from '../value';
+import { normalize } from './normalize';
 import { ChainReader } from '../read';
 import { Check, CheckOutcome, RecordedEvents, Slot } from '../types';
 

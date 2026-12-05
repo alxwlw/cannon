@@ -1,4 +1,4 @@
-import { bigintReplacer } from './normalize';
+import { bigintReplacer } from './value';
 import { PendingChange, PlanReport, StepResult } from './types';
 
 const MAX_CELL = 200;

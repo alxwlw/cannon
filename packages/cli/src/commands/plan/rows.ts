@@ -2,7 +2,7 @@ import * as viem from 'viem';
 import { CodeComparison } from './bytecode';
 import { shortError } from './error';
 import { kindOf } from './kind';
-import { bigintReplacer, canonicalValue, sameValue } from './normalize';
+import { bigintReplacer, canonicalValue, sameValue } from './value';
 import { CheckOutcome, PlanReport, Slot, StepResult } from './types';
 
 /** What a producer found out about one step, orphan or package; `toRows` turns it into a report row. */
