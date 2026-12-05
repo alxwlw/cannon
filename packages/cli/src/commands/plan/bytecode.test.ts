@@ -220,6 +220,18 @@ describe('compareCode', () => {
       );
     });
 
+    it('counts the differing links and names the first one, whichever links differ', () => {
+      const exp = linkedAt(linkedAt(BODY, 10), 70);
+      const both = (a: string, b: string) => addressAt(addressAt(BODY, 10, a), 70, b);
+      const run = (onchain: string) =>
+        compareCode(hex(onchain, meta(0x11)), hex(exp, meta(0x11)), undefined, libs(RECORDED));
+      const differ = (n: number, at: number, on: string) =>
+        `${n} library link(s) differ from the record, first src/A.sol:L at byte ${at}: ${viem.getAddress(on)} on chain, ` +
+        `${viem.getAddress(RECORDED)} in the record`;
+      expect(run(both(OTHER, RECORDED))).toEqual({ status: 'drift', detail: differ(1, 10, OTHER) });
+      expect(run(both(OTHER, OTHER))).toEqual({ status: 'drift', detail: differ(2, 10, OTHER) });
+    });
+
     it('joins the immutable and the unrecorded-link parts', () => {
       const exp = withRange(withRange(expectedWithLink(''), 70, 1, 0x7f), 71, 32, 0x00);
       const onchain = withRange(withRange(linkedOnchain(''), 70, 1, 0x7f), 71, 32, 0xff);
