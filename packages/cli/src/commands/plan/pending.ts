@@ -1,15 +1,13 @@
 import _ from 'lodash';
 import * as viem from 'viem';
 import {
-  addOutputsToContext,
   CannonStorage,
-  ChainArtifacts,
   ChainBuilderContext,
   ChainBuilderRuntime,
   ChainDefinition,
-  createInitialContext,
   DeploymentInfo,
 } from '@usecannon/builder';
+import { recordedState, stepContexts } from './context';
 import { shortError } from './error';
 import { kindOf } from './kind';
 import { PendingChange } from './types';
@@ -63,7 +61,7 @@ const sameWithoutDepends = (a: unknown, b: unknown): boolean =>
  * A step that cannot be rendered is `changed` (`may-change` below an added or changed dependency). A step whose state
  * cannot be computed is judged by its config: configured otherwise than recorded is `changed`, the same config below
  * such a dependency is `may-change`; with the same config and nothing upstream the failure is its own (a registry
- * lookup that failed) and computePending rejects.
+ * lookup that failed) and computePending rejects. The context of a step comes from `stepContexts`.
  */
 export async function computePending(
   record: DeploymentInfo,
@@ -73,10 +71,9 @@ export async function computePending(
 ): Promise<PendingChange[]> {
   if (record.miscUrl) await runtime.restoreMisc(record.miscUrl);
   const recordDef = new ChainDefinition(record.def);
-  const initial = await createInitialContext(gitDef, record.meta ?? {}, chainId, record.options ?? {});
+  const state = recordedState(record);
 
   const listed = new Map<string, PendingChange['change']>();
-  const built = new Map<string, ChainArtifacts>();
 
   const transitiveDeps = (n: string, seen = new Set<string>()): Set<string> => {
     for (const dep of gitDef.getDependencies(n)) {
@@ -132,29 +129,18 @@ export async function computePending(
     return changedIf(hash !== 'SKIP' && !!cur && !cur.includes(hash || ''));
   };
 
-  for (const n of gitDef.topologicalActions) {
-    const recorded = record.state[n];
+  for await (const { step: n, recorded, ctx } of stepContexts(gitDef, record, chainId)) {
     if (!recorded) {
       listed.set(n, 'added');
       continue;
     }
-
-    // the context the builder gives this step: the initial one, the artifacts of its dependencies, its own
-    const ctx = _.cloneDeep(initial);
-    const artifacts: ChainArtifacts = {};
-    for (const dep of gitDef.getDependencies(n)) _.merge(artifacts, built.get(dep));
-    addOutputsToContext(ctx, artifacts);
-    addOutputsToContext(ctx, recorded.artifacts);
-
     const change = await judge(n, ctx, recorded.hash);
     if (change) listed.set(n, change);
-
-    built.set(n, _.merge(artifacts, recorded.artifacts));
   }
 
   // not changed itself, but built on an output that is
   for (const n of gitDef.topologicalActions) {
-    if (!listed.has(n) && record.state[n] && upstream(n, (dep) => OUTPUT_KINDS.has(kindOf(dep)))) {
+    if (!listed.has(n) && state[n] && upstream(n, (dep) => OUTPUT_KINDS.has(kindOf(dep)))) {
       listed.set(n, 'may-change');
     }
   }
@@ -165,7 +151,7 @@ export async function computePending(
 
   const kept = new Set(gitDef.allActionNames);
   for (const step of recordDef.topologicalActions) {
-    if (record.state[step] && !kept.has(step)) pending.push({ step, change: 'removed' });
+    if (state[step] && !kept.has(step)) pending.push({ step, change: 'removed' });
   }
   return pending;
 }
