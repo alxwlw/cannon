@@ -167,18 +167,22 @@ describe('compareCode', () => {
     const expectedWithLink = (after: string) => BODY.slice(0, 20) + PLACEHOLDER + after + BODY.slice(20 + 40 + after.length);
     const linkedOnchain = (after: string) => BODY.slice(0, 20) + byte(0xcd, 20) + after + BODY.slice(20 + 40 + after.length);
 
-    const L_PLACEHOLDER = '__$4c16fbf014d6086bcf3dd554e2b0eab296$__'; // keccak256("src/A.sol:L")[0..17]
+    const L_PLACEHOLDER = '__$4c16fbf014d6086bcf3dd554e2b0eab296$__'; // first 17 bytes of keccak256 of the library name "<file>:L" (file A.sol under src)
     const RECORDED = '0x00000000000000000000000000000000000000cd';
     const OTHER = '0x00000000000000000000000000000000000000ee';
     const libs = (address: string) => ({ 'src/A.sol': { L: address } });
     // the artifact links L at `start`; on chain `address` sits there
-    const linkedAt = (body: string, start: number) =>
-      body.slice(0, start * 2) + L_PLACEHOLDER + body.slice(start * 2 + 40);
+    const linkedAt = (body: string, start: number) => body.slice(0, start * 2) + L_PLACEHOLDER + body.slice(start * 2 + 40);
     const addressAt = (body: string, start: number, address: string) =>
       body.slice(0, start * 2) + address.slice(2) + body.slice(start * 2 + 40);
 
     it('is drift when the library linked on chain is not the one in the record', () => {
-      const r = compareCode(hex(addressAt(BODY, 30, OTHER), meta(0x11)), hex(linkedAt(BODY, 30), meta(0x11)), undefined, libs(RECORDED));
+      const r = compareCode(
+        hex(addressAt(BODY, 30, OTHER), meta(0x11)),
+        hex(linkedAt(BODY, 30), meta(0x11)),
+        undefined,
+        libs(RECORDED)
+      );
       expect(r).toEqual({
         status: 'drift',
         detail:
@@ -188,8 +192,12 @@ describe('compareCode', () => {
     });
 
     it('is in-sync when the linked address matches the record, in any case', () => {
-      const r = compareCode(hex(addressAt(BODY, 30, RECORDED), meta(0x11)), hex(linkedAt(BODY, 30), meta(0x11)), undefined,
-        libs(RECORDED.toUpperCase().replace('0X', '0x')));
+      const r = compareCode(
+        hex(addressAt(BODY, 30, RECORDED), meta(0x11)),
+        hex(linkedAt(BODY, 30), meta(0x11)),
+        undefined,
+        libs(RECORDED.toUpperCase().replace('0X', '0x'))
+      );
       expect(r).toEqual({ status: 'in-sync' });
     });
 

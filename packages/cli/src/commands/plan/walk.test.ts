@@ -678,16 +678,24 @@ describe('walkRecord', () => {
 
     it('compares a library link of the artifact with the linkedLibraries of the recorded contract', async () => {
       // the artifact links L at byte 100; on chain these 20 bytes are whatever the fixture has there
-      const L_PLACEHOLDER = '__$4c16fbf014d6086bcf3dd554e2b0eab296$__'; // keccak256("src/A.sol:L")[0..17]
+      const L_PLACEHOLDER = '__$4c16fbf014d6086bcf3dd554e2b0eab296$__'; // first 17 bytes of keccak256 of the library name "<file>:L" (file A.sol under src)
       const onchainThere = `0x${fixture.deployedBytecode.slice(2 + 200, 2 + 240)}`;
-      const deployedBytecode = `0x${fixture.deployedBytecode.slice(2, 2 + 200)}${L_PLACEHOLDER}${fixture.deployedBytecode.slice(2 + 240)}`;
+      const deployedBytecode = `0x${fixture.deployedBytecode.slice(
+        2,
+        2 + 200
+      )}${L_PLACEHOLDER}${fixture.deployedBytecode.slice(2 + 240)}`;
       const withLibs = (address: string) =>
         edited((r) => {
           const step = Object.values(r.state).find((st) => st.artifacts.contracts?.fixture);
           step!.artifacts.contracts!.fixture.linkedLibraries = { 'src/A.sol': { L: address } };
         });
       const rowFor = async (address: string) =>
-        (await codeRows({ readBlob: withMisc({ PlanFixture: { ...fixture, deployedBytecode } }).readBlob }, withLibs(address)))[0];
+        (
+          await codeRows(
+            { readBlob: withMisc({ PlanFixture: { ...fixture, deployedBytecode } }).readBlob },
+            withLibs(address)
+          )
+        )[0];
 
       expect((await rowFor(onchainThere)).status).toBe('in-sync');
       expect(await rowFor('0x00000000000000000000000000000000000000ee')).toMatchObject({
