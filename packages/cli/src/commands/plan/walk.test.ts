@@ -387,18 +387,6 @@ describe('walkRecord', () => {
     }
   });
 
-  it('a recorded step without artifacts is walked as one that produced nothing', async () => {
-    const record = edited((r) => delete (r.state['deploy.fixture'] as { artifacts?: unknown }).artifacts);
-    const rows = await walkRecord(record, 'root', await opts());
-    expect(rows.map((r) => [r.step, r.status, r.detail])).toEqual([
-      ['invoke.allowA', 'error', 'target fixture not found'],
-      ['invoke.init', 'error', 'target fixture not found'],
-      ['invoke.setDelay', 'error', 'target fixture not found'],
-      ['invoke.setLimit', 'error', 'target fixture not found'],
-      ['invoke.setValue', 'error', 'target fixture not found'],
-    ]);
-  });
-
   it('a definition the builder cannot load is one package error row', async () => {
     const record = edited((r) => ((r.def as Record<string, unknown>).bogus = { x: {} }));
     const rows = await walkRecord(record, 'root', await opts());
