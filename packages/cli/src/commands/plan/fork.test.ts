@@ -39,7 +39,11 @@ describe('forkAt', () => {
           return;
         }
         if ([parsed].flat().some((r: { method: string }) => r.method === 'eth_getAccountInfo')) {
-          const unknown = (r: { id: number }) => ({ jsonrpc: '2.0', id: r.id, error: { code: -32601, message: 'no method' } });
+          const unknown = (r: { id: number }) => ({
+            jsonrpc: '2.0',
+            id: r.id,
+            error: { code: -32601, message: 'no method' },
+          });
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end(JSON.stringify(Array.isArray(parsed) ? parsed.map(unknown) : unknown(parsed)));
           return;
