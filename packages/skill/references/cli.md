@@ -160,7 +160,8 @@ module.exports = {
   checksummed, any other hex string is lower case, arrays and plain objects element by element.
 - `slot.keys` is a string that must identify exactly one value (for example the JSON of the key arguments): rows of one
   slot are linked in build order (the rows of a cloned package stand at its `clone` step), so a drift that a later step
-  overwrote is superseded and an orphan that wrote the live value explains the drift.
+  overwrote is superseded; an orphan explains a drift when its own check finds its value live on the same slot
+  (`in-sync`; in a list slot, for the same member), and the values of the rows are not compared for it.
 - Rows an enumeration returns do not take part in this linking: they neither supersede a declared step's drift nor
   explain one, and a declared drift on their slot stays `drift`.
 - A check that throws, or returns anything but a falsy value (`null`, `undefined`: the automatic rule runs) or an

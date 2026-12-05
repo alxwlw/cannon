@@ -282,14 +282,10 @@ function link(out: StepResult[], declared: StepResult[], orphans: StepResult[]):
     if (r.status === 'drift' && r.order < (last.get(writeKey(r)) as number)) r.status = 'superseded';
   }
 
-  // 2. an orphan wrote the value that is live on the chain
+  // 2. an orphan whose own check finds its value live on the slot
   for (const d of declared) {
-    if (d.status !== 'drift' || !d.check) continue;
-    const o = orphans.find(
-      (x) =>
-        slotKey(x.slot as Slot) === slotKey(d.slot as Slot) &&
-        sameValue((x.check as Check).expected, (d.check as Check).actual)
-    );
+    if (d.status !== 'drift' || !d.check || !d.slot) continue;
+    const o = orphans.find((x) => x.slot && x.orphan?.effect === 'in-sync' && writeKey(x) === writeKey(d));
     if (o) {
       d.explainedBy = o.step;
       conflict(o);

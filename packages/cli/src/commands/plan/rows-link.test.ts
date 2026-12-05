@@ -1,6 +1,9 @@
 import * as viem from 'viem';
 import { declared, eq, member, orphan, slotOf, ADDR, NESTED, A, B, MEMBER, upperOf } from './__fixtures__/findings';
-import { Finding, toRows } from './rows';
+import { callKey, fakeReader } from './__fixtures__/reader';
+import { buildReport } from './report';
+import { Finding, exitCodeOf, toRows } from './rows';
+import { checkSetter } from './setter';
 import { StepResult } from './types';
 
 describe('toRows: superseded slots', () => {
@@ -152,6 +155,7 @@ describe('toRows: orphans', () => {
 
   it('does not explain a drift when the orphan wrote another value', () => {
     const o = orphan('invoke.old', {
+      status: 'drift',
       slot: slotOf('getDelay'),
       rule: 'auto:equal/1',
       getter: 'getDelay',
@@ -161,6 +165,104 @@ describe('toRows: orphans', () => {
     const out = toRows([eq('invoke.setDelay', '0', '5'), o]);
     expect(out[0].explainedBy).toBeUndefined();
     expect(out[1].orphan?.conflicting).toBe(false);
+  });
+
+  it('explains a declared nominateNewOwner(A) by an orphan nominateNewOwner(B) while B owns the contract', async () => {
+    const abi = viem.parseAbi([
+      'function nominateNewOwner(address n)',
+      'function owner() view returns (address)',
+      'function nominatedOwner() view returns (address)',
+    ]);
+    const reader = fakeReader({
+      values: {
+        [callKey(ADDR, 'owner', [])]: B,
+        [callKey(ADDR, 'nominatedOwner', [])]: viem.zeroAddress,
+      },
+    });
+    const target = { name: 'T', address: ADDR, abi };
+    const seams = { reader, hints: {} };
+    const d = await checkSetter(
+      { step: 'invoke.nominate', target, call: { func: 'nominateNewOwner', args: [A] }, events: {} },
+      seams
+    );
+    const o = await checkSetter(
+      {
+        step: 'invoke.old',
+        target,
+        call: { data: viem.encodeFunctionData({ abi, functionName: 'nominateNewOwner', args: [B] }) },
+        events: {},
+      },
+      seams
+    );
+    const rows = toRows([
+      { of: 'step', pkg: 'main', step: 'invoke.nominate', ...d },
+      { of: 'orphan', pkg: 'main', step: 'invoke.old', ...o },
+    ]);
+    expect(rows[0].status).toBe('drift');
+    expect(rows[0].explainedBy).toBe('invoke.old');
+    expect(rows[1].orphan).toEqual({ effect: 'in-sync', conflicting: true });
+    const report = buildReport({ pkg: 'main', chainId: 1, block: 1n, steps: rows, pending: [] });
+    expect(exitCodeOf(report)).toBe(2);
+  });
+
+  it('explains a drift by an orphan whose value the recorded event confirmed', () => {
+    const o = orphan('invoke.old', {
+      status: 'in-sync',
+      slot: slotOf('getDelay'),
+      rule: 'auto:equal/1',
+      getter: 'getDelay',
+      expected: ['4'],
+      actual: ['5'],
+      detail: 'normalized by contract (matches recorded event)',
+    });
+    const out = toRows([eq('invoke.setDelay', '0', '5'), o]);
+    expect(out[0].explainedBy).toBe('invoke.old');
+    expect(out[1].orphan).toEqual({ effect: 'in-sync', conflicting: true });
+  });
+
+  it('explains nothing by an orphan whose own check is not in-sync, whatever it wrote', () => {
+    const o = orphan('invoke.old', {
+      status: 'drift',
+      slot: slotOf('getDelay'),
+      rule: 'auto:equal/1',
+      getter: 'getDelay',
+      expected: ['5'],
+      actual: ['7'],
+    });
+    const out = toRows([eq('invoke.setDelay', '0', '5'), o]);
+    expect(out[0].explainedBy).toBeUndefined();
+    expect(out[1].orphan?.conflicting).toBe(false);
+  });
+
+  it('in a list slot explains only by the same member: an add of X explains a removal of X, an add of Y nothing', () => {
+    const removal = toRows([
+      member('invoke.removeX', 'auto:notContains', A, [A]),
+      orphan('invoke.old', {
+        status: 'in-sync',
+        slot: slotOf('getAllowlist'),
+        rule: 'auto:contains',
+        getter: 'getAllowlist',
+        expected: A,
+        actual: [A],
+      }),
+    ]);
+    expect(removal[0].status).toBe('drift');
+    expect(removal[0].explainedBy).toBe('invoke.old');
+    expect(removal[1].orphan).toEqual({ effect: 'in-sync', conflicting: true });
+
+    const other = toRows([
+      member('invoke.addX', 'auto:contains', A, [B]),
+      orphan('invoke.old', {
+        status: 'in-sync',
+        slot: slotOf('getAllowlist'),
+        rule: 'auto:contains',
+        getter: 'getAllowlist',
+        expected: B,
+        actual: [B],
+      }),
+    ]);
+    expect(other[0].status).toBe('drift');
+    expect(other[0].explainedBy).toBeUndefined();
   });
 
   it('does not link an orphan on another slot', () => {
