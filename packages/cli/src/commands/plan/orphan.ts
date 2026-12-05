@@ -81,32 +81,18 @@ export async function checkOrphan(a: {
       const hasSelector = (f: viem.Abi[number]): f is viem.AbiFunction =>
         f.type === 'function' && viem.toFunctionSelector(f) === selector;
       const target = candidates.find((c) => c.abi.some(hasSelector));
-      const setter = target?.abi.find(hasSelector);
-      if (!target || !setter) {
-        return fail(`cannot decode input ${selector} against ${candidates.map((c) => c.name).join(', ')}`);
-      }
-      const decoded = viem.decodeFunctionData({ abi: [setter], data: tx.input });
-      const args = [...(decoded.args || [])];
-      const withTarget = {
-        target: { name: target.name, address: to },
-        call: { func: setter.name, args },
-      };
+      if (!target) return fail(`cannot decode input ${selector} against ${candidates.map((c) => c.name).join(', ')}`);
 
-      const verdict = await checkSetter({
-        step: a.step,
-        setter,
-        abi: target.abi,
-        address: to,
-        args,
-        events: txn.events || {},
-        reader: a.reader,
-        hints: a.hints,
-      });
-      if (verdict.status === 'error') return fail(verdict.detail, withTarget);
-      if (verdict.status === 'unchecked') {
-        return found({ status: 'unchecked', detail: verdict.detail }, withTarget);
-      }
-      return found({ status: 'checked', rule: verdict.rule, outcome: verdict.outcome }, withTarget);
+      const found = await checkSetter(
+        {
+          step: a.step,
+          target: { name: target.name, address: to, abi: target.abi },
+          call: { data: tx.input },
+          events: txn.events || {},
+        },
+        a
+      );
+      return { of: 'orphan', pkg: a.pkg, step: a.step, ...found };
     } catch (e) {
       return fail(shortError(e));
     }

@@ -1,10 +1,12 @@
 import * as viem from 'viem';
-import { ChainReader } from '../read';
-import { checkSetter, decodeArgs, SetterCall } from './index';
+import { fakeReader } from '../__fixtures__/reader';
+import { HintsModule } from '../hints';
 import { CheckOutcome } from '../types';
+import { checkSetter, SetterCall } from './index';
 
 const ADDR = viem.getAddress('0x00000000000000000000000000000000000ac0de');
 const MEMBER = viem.getAddress('0x00000000000000000000000000000000000a11ce');
+const TARGET = { name: 'T', address: ADDR };
 
 const abi = viem.parseAbi([
   'function toString(uint256 x)',
@@ -12,50 +14,105 @@ const abi = viem.parseAbi([
   'function setMember(address m, bool on)',
 ]);
 const OUTCOME: CheckOutcome = { status: 'in-sync', getter: 'g', expected: 1, actual: 1 };
-const fn = (name: string) => abi.find((f) => f.type === 'function' && f.name === name) as viem.AbiFunction;
 
-const noReads: ChainReader = {
-  blockNumber: 1n,
-  call: () => Promise.reject(new Error('no reads in this test')),
-  getCode: () => Promise.reject(new Error('no reads in this test')),
-  getTransaction: () => Promise.reject(new Error('no reads in this test')),
-};
+const check = (over: Partial<SetterCall>, hints: HintsModule = {}, targetAbi: viem.Abi = abi) =>
+  checkSetter(
+    {
+      step: 'invoke.x',
+      target: { ...TARGET, abi: targetAbi },
+      call: { func: 'toString', args: [1n] },
+      events: {},
+      ...over,
+    },
+    { reader: fakeReader(), hints }
+  );
+const verdictOf = async (over: Partial<SetterCall>, hints: HintsModule = {}) => (await check(over, hints)).verdict;
 
-const call = (over: Partial<SetterCall>): SetterCall => ({
-  step: 'invoke.x',
-  setter: fn('toString'),
-  abi,
-  address: ADDR,
-  args: [1n],
-  events: {},
-  reader: noReads,
-  hints: {},
-  ...over,
-});
+describe('checkSetter: the call it is given', () => {
+  it('gives a hint the args the contract decoded, from rendered args and from call data alike', async () => {
+    const seen: unknown[][] = [];
+    const hints: HintsModule = {
+      checks: {
+        setMember: async (ctx) => {
+          seen.push([...ctx.args]);
+          return null;
+        },
+        setPair: async (ctx) => {
+          seen.push([...ctx.args]);
+          return null;
+        },
+      },
+    };
+    const rendered = await check({ call: { func: 'setMember', args: [MEMBER.toLowerCase(), true] } }, hints);
+    const data = viem.encodeFunctionData({ abi, functionName: 'setMember', args: [MEMBER, true] });
+    const decoded = await check({ call: { data } }, hints);
+    await check({ call: { func: 'setPair', args: [['3', false]] } }, hints);
 
-describe('decodeArgs', () => {
-  it('gives rendered args the shape the contract decoded: bigint, checksummed address, boolean, tuple object', () => {
-    expect(decodeArgs(fn('setMember'), [MEMBER.toLowerCase(), true])).toEqual([MEMBER, true]);
-    expect(decodeArgs(fn('setPair'), [['3', false]])).toEqual([{ a: 3n, b: false }]);
+    expect(seen[0]).toEqual([MEMBER, true]);
+    expect(seen[1]).toEqual([MEMBER, true]);
+    expect(seen[2]).toEqual([{ a: 3n, b: false }]);
+    expect(rendered.call).toEqual({ func: 'setMember', args: [MEMBER.toLowerCase(), true] });
+    expect(decoded.call).toEqual({ func: 'setMember', args: [MEMBER, true] });
+    expect(rendered.target).toEqual(TARGET);
+    expect(decoded.target).toEqual(TARGET);
   });
 
-  it('throws on args viem cannot encode', () => {
-    expect(() => decodeArgs(fn('toString'), ['three'])).toThrow('Cannot convert three to a BigInt');
+  it('makes args viem cannot encode an error row with the call as stated', async () => {
+    expect(await check({ call: { func: 'toString', args: ['three'] } })).toEqual({
+      verdict: { status: 'error', detail: 'args: Cannot convert three to a BigInt' },
+      target: TARGET,
+      call: { func: 'toString', args: ['three'] },
+    });
+  });
+
+  it('a func not in the ABI is an error row with the call as stated', async () => {
+    expect(await check({ call: { func: 'nope', args: [1] } })).toEqual({
+      verdict: { status: 'error', detail: 'setter nope not in ABI' },
+      target: TARGET,
+      call: { func: 'nope', args: [1] },
+    });
+  });
+
+  it('picks an overloaded setter like build(): by full signature, else the first of that name', async () => {
+    const overloaded = viem.parseAbi(['function setX(uint256 v)', 'function setX(uint256 v, address a)']);
+    const arity: number[] = [];
+    const hints: HintsModule = {
+      checks: {
+        setX: async (ctx) => {
+          arity.push(ctx.setter.inputs.length);
+          return null;
+        },
+      },
+    };
+    const run = (call: SetterCall['call']) => check({ call }, hints, overloaded);
+    const full = await run({ func: 'setX(uint256,address)', args: [1n, MEMBER] });
+    const bare = await run({ func: 'setX', args: [1n] });
+    expect(arity).toEqual([2, 1]);
+    expect(full.call).toEqual({ func: 'setX', args: [1n, MEMBER] });
+    expect(bare.call).toEqual({ func: 'setX', args: [1n] });
+  });
+
+  it('makes call data it cannot decode an error row with its target, never a throw', async () => {
+    expect(await check({ call: { data: '0xdeadbeef' } })).toEqual({
+      verdict: { status: 'error', detail: 'cannot decode input 0xdeadbeef' },
+      target: TARGET,
+    });
+    const selector = viem.toFunctionSelector(abi.find((f) => f.type === 'function' && f.name === 'toString')!);
+    const short = await check({ call: { data: `${selector}00` } });
+    expect(short.verdict).toMatchObject({ status: 'error' });
+    expect((short.verdict as { detail: string }).detail.startsWith('input: ')).toBe(true);
+    expect(short.target).toEqual(TARGET);
+    expect('call' in short).toBe(false);
   });
 });
 
 describe('checkSetter', () => {
   it('never takes a hint from Object.prototype: a setter named toString with checks {} has no hint', async () => {
-    expect(await checkSetter(call({ hints: { checks: {} } }))).toEqual({
-      status: 'unchecked',
-      detail: 'no derivable getter',
-    });
+    expect(await verdictOf({}, { checks: {} })).toEqual({ status: 'unchecked', detail: 'no derivable getter' });
   });
 
   it('an own hint of that name is used', async () => {
-    const verdict = await checkSetter(
-      call({ hints: { checks: { toString: async (): Promise<CheckOutcome> => ({ ...OUTCOME }) } } })
-    );
+    const verdict = await verdictOf({}, { checks: { toString: async (): Promise<CheckOutcome> => ({ ...OUTCOME }) } });
     expect(verdict).toEqual({
       status: 'checked',
       rule: 'hint:toString',
@@ -80,7 +137,7 @@ describe('checkSetter: a hint that returns no check outcome', () => {
     ],
   ])('%s is an error row naming the problem', async (_label, returned, problem) => {
     const hint = async () => returned as unknown as CheckOutcome;
-    expect(await checkSetter(call({ hints: { checks: { toString: hint } } }))).toEqual({
+    expect(await verdictOf({}, { checks: { toString: hint } })).toEqual({
       status: 'error',
       detail: `hint toString: not a check outcome: ${problem}`,
     });
@@ -88,8 +145,7 @@ describe('checkSetter: a hint that returns no check outcome', () => {
 });
 
 describe('checkSetter: a hint outcome that is valid or falls through', () => {
-  const run = (returned: unknown) =>
-    checkSetter(call({ hints: { checks: { toString: async () => returned as CheckOutcome } } }));
+  const run = (returned: unknown) => verdictOf({}, { checks: { toString: async () => returned as CheckOutcome } });
 
   it('status error is a valid outcome: the verdict is checked', async () => {
     expect(await run({ status: 'error', getter: 'g', expected: 1n, actual: 1n })).toEqual({
@@ -130,7 +186,7 @@ describe('checkSetter: a hint outcome with a null slot', () => {
   it('has no slot, as with undefined: the verdict is checked', async () => {
     const hint = async () =>
       ({ status: 'in-sync', getter: 'g', expected: 1n, actual: 1n, slot: null } as unknown as CheckOutcome);
-    expect(await checkSetter(call({ hints: { checks: { toString: hint } } }))).toEqual({
+    expect(await verdictOf({}, { checks: { toString: hint } })).toEqual({
       status: 'checked',
       rule: 'hint:toString',
       outcome: { status: 'in-sync', getter: 'g', expected: 1n, actual: 1n, slot: null },

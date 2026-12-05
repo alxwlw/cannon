@@ -505,8 +505,8 @@ describe('walkRecord', () => {
       const rows = await walkEdited((cfg) => (cfg.abi = JSON.stringify([{ type: 'function', name: 'setValue' }])));
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ status: 'error', order: 5 });
-      expect(rows[0].target).toBeUndefined();
-      expect(rows[0].detail).toMatch(/^target fixture: /);
+      expect(rows[0].target).toEqual({ name: 'fixture', address: main.addresses.fixture });
+      expect(rows[0].detail).toBe("Cannot read properties of undefined (reading 'length')");
     });
   });
 

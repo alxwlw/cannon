@@ -3,7 +3,7 @@ import { ChainArtifacts, ChainBuilderContext } from '@usecannon/builder';
 import fixture from './__fixtures__/PlanFixture.json';
 import { checkOrphan, findContractsByAddress } from './orphan';
 import { toRows } from './rows';
-import { ChainReader } from './read';
+import { fakeReader } from './__fixtures__/reader';
 import { HintsModule } from './hints';
 
 const abi = fixture.abi as viem.Abi;
@@ -27,30 +27,6 @@ const ctx = {
 } as unknown as ChainBuilderContext;
 
 const enc = (name: string, args: unknown[]) => viem.encodeFunctionData({ abi, functionName: name, args });
-const show = (x: unknown) => JSON.stringify(x, (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
-
-function reader(opts: {
-  txns?: Record<string, { to: viem.Address | null; input: viem.Hex }>;
-  values?: Record<string, unknown>;
-}) {
-  const r: ChainReader = {
-    blockNumber: 10n,
-    async call(address, f, args) {
-      const key = `${address}|${f.name}|${show(args)}`;
-      if (!opts.values || !(key in opts.values)) throw new Error('reverted: ' + key);
-      return opts.values[key];
-    },
-    async getCode() {
-      return undefined;
-    },
-    async getTransaction(hash) {
-      const t = opts.txns?.[hash];
-      if (!t) throw new Error('transaction not found');
-      return t;
-    },
-  };
-  return r;
-}
 
 const artifactsOf = (txns: Record<string, { hash: string; events?: Record<string, { args: string[] }[]> }>) =>
   ({
@@ -64,7 +40,7 @@ const base = (over: Partial<Parameters<typeof checkOrphan>[0]>) => ({
   step: 'invoke.old',
   artifacts: artifactsOf({ old: { hash: HASH1 } }),
   ctx,
-  reader: reader({}),
+  reader: fakeReader({}),
   hints: {} as HintsModule,
   ...over,
 });
@@ -97,7 +73,7 @@ describe('checkOrphan', () => {
 
   it('decodes an invoke orphan and finds it in sync', async () => {
     const rows = await orphanRows(
-      base({ reader: reader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) } }, values: delay5 }) })
+      base({ reader: fakeReader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) } }, values: delay5 }) })
     );
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
@@ -117,7 +93,7 @@ describe('checkOrphan', () => {
   it('reports the target and slot address checksummed when the node returns it in lower case', async () => {
     const rows = await orphanRows(
       base({
-        reader: reader({
+        reader: fakeReader({
           txns: { [HASH1]: { to: ADDR.toLowerCase() as viem.Address, input: enc('setDelay', [5n]) } },
           values: delay5,
         }),
@@ -140,7 +116,7 @@ describe('checkOrphan', () => {
     const rows = await orphanRows(
       base({
         ctx: proxied,
-        reader: reader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) } }, values: delay5 }),
+        reader: fakeReader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) } }, values: delay5 }),
       })
     );
     expect(rows[0]).toMatchObject({
@@ -149,7 +125,7 @@ describe('checkOrphan', () => {
       check: { rule: 'auto:equal/1', getter: 'getDelay', expected: ['5'], actual: ['5'] },
     });
     const none = await orphanRows(
-      base({ ctx: proxied, reader: reader({ txns: { [HASH1]: { to: ADDR, input: enc('setValue', [5n]) } } }) })
+      base({ ctx: proxied, reader: fakeReader({ txns: { [HASH1]: { to: ADDR, input: enc('setValue', [5n]) } } }) })
     );
     expect(none[0].detail).toBe(`cannot decode input ${enc('setValue', [5n]).slice(0, 10)} against InitialProxy, Proxy`);
   });
@@ -157,7 +133,7 @@ describe('checkOrphan', () => {
   it('marks an orphan whose value was overwritten as drift', async () => {
     const rows = await orphanRows(
       base({
-        reader: reader({
+        reader: fakeReader({
           txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [7n]) } },
           values: delay5,
         }),
@@ -191,7 +167,7 @@ describe('checkOrphan', () => {
       base({
         step: 'deploy.y',
         artifacts: artifactsOf({ y: { hash: HASH1 } }),
-        reader: reader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) } }, values: delay5 }),
+        reader: fakeReader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) } }, values: delay5 }),
       })
     );
     expect(rows).toHaveLength(1);
@@ -215,7 +191,7 @@ describe('checkOrphan', () => {
     const rows = await orphanRows(
       base({
         artifacts: artifactsOf({ a: { hash: HASH1 }, b: { hash: HASH2 } }),
-        reader: reader({
+        reader: fakeReader({
           txns: {
             [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) },
             [HASH2]: { to: ADDR, input: enc('addToAllowlist', [A]) },
@@ -229,7 +205,7 @@ describe('checkOrphan', () => {
   });
 
   it('turns a failing getTransaction into an error row', async () => {
-    const rows = await orphanRows(base({ reader: reader({ txns: {} }) }));
+    const rows = await orphanRows(base({ reader: fakeReader({ txns: {} }) }));
     expect(rows).toHaveLength(1);
     expect(rows[0].status).toBe('orphan');
     expect(rows[0].orphan).toEqual({ effect: 'error', conflicting: false });
@@ -237,7 +213,9 @@ describe('checkOrphan', () => {
   });
 
   it('turns a target outside the record into an error row', async () => {
-    const rows = await orphanRows(base({ reader: reader({ txns: { [HASH1]: { to: A, input: enc('setDelay', [5n]) } } }) }));
+    const rows = await orphanRows(
+      base({ reader: fakeReader({ txns: { [HASH1]: { to: A, input: enc('setDelay', [5n]) } } }) })
+    );
     expect(rows[0].orphan?.effect).toBe('error');
     expect(rows[0].detail).toContain(A);
   });
@@ -245,7 +223,7 @@ describe('checkOrphan', () => {
   it('names a target outside the record checksummed when the node returns it in lower case', async () => {
     const rows = await orphanRows(
       base({
-        reader: reader({
+        reader: fakeReader({
           txns: { [HASH1]: { to: '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed', input: enc('setDelay', [5n]) } },
         }),
       })
@@ -255,15 +233,46 @@ describe('checkOrphan', () => {
   });
 
   it('turns undecodable input into an error row', async () => {
-    const rows = await orphanRows(base({ reader: reader({ txns: { [HASH1]: { to: ADDR, input: '0xdeadbeef' } } }) }));
+    const rows = await orphanRows(base({ reader: fakeReader({ txns: { [HASH1]: { to: ADDR, input: '0xdeadbeef' } } }) }));
     expect(rows[0].orphan?.effect).toBe('error');
     expect(rows[0].detail).toContain('0xdeadbeef');
+  });
+
+  it('an orphan whose call data cannot be decoded is an error row with its target; the next orphan stands', async () => {
+    const selector = viem.toFunctionSelector(
+      abi.find((f) => f.type === 'function' && f.name === 'setDelay') as viem.AbiFunction
+    );
+    const rows = await orphanRows(
+      base({
+        artifacts: artifactsOf({ first: { hash: HASH1 }, second: { hash: HASH2 } }),
+        reader: fakeReader({
+          txns: {
+            [HASH1]: { to: ADDR, input: `${selector}00` },
+            [HASH2]: { to: ADDR, input: enc('setDelay', [5n]) },
+          },
+          values: delay5,
+        }),
+      })
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      status: 'orphan',
+      orphan: { effect: 'error' },
+      target: { name: 'Fixture', address: ADDR },
+    });
+    expect(rows[0].detail?.startsWith('input: ')).toBe(true);
+    expect(rows[0].call).toBeUndefined();
+    expect(rows[1]).toMatchObject({
+      status: 'orphan',
+      orphan: { effect: 'in-sync' },
+      call: { func: 'setDelay', args: ['5'] },
+    });
   });
 
   it('gives an unchecked row for a call without a derivable check', async () => {
     const rows = await orphanRows(
       base({
-        reader: reader({ txns: { [HASH1]: { to: ADDR, input: enc('initializeThing', [`0x${'ab'.repeat(32)}`]) } } }),
+        reader: fakeReader({ txns: { [HASH1]: { to: ADDR, input: enc('initializeThing', [`0x${'ab'.repeat(32)}`]) } } }),
       })
     );
     expect(rows[0].orphan).toEqual({ effect: 'unchecked', conflicting: false });
@@ -281,7 +290,7 @@ describe('checkOrphan', () => {
             setDelay: async () => ({ status: 'drift', getter: 'custom', expected: 'x', actual: 'y' }),
           },
         },
-        reader: reader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) } }, values: delay5 }),
+        reader: fakeReader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) } }, values: delay5 }),
       })
     );
     expect(rows[0].orphan?.effect).toBe('drift');
@@ -292,7 +301,7 @@ describe('checkOrphan', () => {
     const rows = await orphanRows(
       base({
         hints: { checks: { setDelay: async () => null } },
-        reader: reader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) } }, values: delay5 }),
+        reader: fakeReader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) } }, values: delay5 }),
       })
     );
     expect(rows[0].check?.rule).toBe('auto:equal/1');
@@ -309,7 +318,7 @@ describe('checkOrphan', () => {
             },
           },
         },
-        reader: reader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) } }, values: delay5 }),
+        reader: fakeReader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [5n]) } }, values: delay5 }),
       })
     );
     expect(rows[0].orphan?.effect).toBe('error');
@@ -323,7 +332,7 @@ describe('checkOrphan', () => {
     const rows = await orphanRows(
       base({
         artifacts: artifactsOf({ old: { hash: HASH1, events: { Normalized: [{ args: ['5'] }] } } }),
-        reader: reader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [7n]) } }, values: delay5 }),
+        reader: fakeReader({ txns: { [HASH1]: { to: ADDR, input: enc('setDelay', [7n]) } }, values: delay5 }),
       })
     );
     expect(rows[0].orphan?.effect).toBe('in-sync');
