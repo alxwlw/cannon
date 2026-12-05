@@ -129,6 +129,15 @@ describe('toMarkdown', () => {
     expect(md.endsWith('|\n')).toBe(true);
   });
 
+  it('says the report is incomplete when reads failed on the RPC transport', () => {
+    const md = toMarkdown(
+      buildReport({ pkg: 'demo:1.0.0', chainId: 31337, block: 123n, steps: [], pending: [], transportFailures: 3 })
+    );
+    expect(md).toContain('| rpc:transport-error | 3 |');
+    expect(md).toContain('**3 read(s) failed on the RPC transport after retries: the report is incomplete, exit 1.**');
+    expect(toMarkdown(report())).not.toContain('RPC transport');
+  });
+
   it('renders a drift row with every column', () => {
     const md = toMarkdown(report([driftStep({ explainedBy: 'other.step', detail: 'slot moved' })]));
     expect(md).toContain('## Drift');

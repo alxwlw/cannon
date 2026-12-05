@@ -2,7 +2,7 @@ import * as viem from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { CannonRpcNode, runRpc } from '../../rpc';
 import fixture from './__fixtures__/PlanFixture.json';
-import { createChainReader } from './read';
+import { countTransportFailures, createChainReader, isTransportError, PinnedChain } from './read';
 
 const CHAIN_ID = 13370;
 // anvil's well-known first dev key: test-only, used by this test and never by production code
@@ -101,5 +101,62 @@ describe('createChainReader', () => {
     expect(tx.input).toBe(viem.encodeFunctionData({ abi, functionName: 'setValue', args: [3n] }));
     const deploy = await reader.getTransaction(deployHash);
     expect(deploy.to).toBeNull();
+  });
+});
+
+describe('transport failures', () => {
+  const ADDR = '0x0000000000000000000000000000000000000001';
+  const http429 = () => new viem.HttpRequestError({ url: 'http://rpc.invalid', status: 429 });
+  const reverted = () => new viem.ContractFunctionRevertedError({ abi: [], functionName: 'value' });
+
+  it('classifies RPC transport failures, also wrapped by readContract, and nothing else', () => {
+    expect(isTransportError(http429())).toBe(true);
+    expect(isTransportError(new viem.TimeoutError({ body: {}, url: 'http://rpc.invalid' }))).toBe(true);
+    expect(isTransportError(new viem.LimitExceededRpcError(new Error('limit')))).toBe(true);
+    // the wrapping readContract does: ContractFunctionExecutionError -> CallExecutionError -> transport error
+    expect(
+      isTransportError(
+        new viem.ContractFunctionExecutionError(new viem.CallExecutionError(http429(), {}), {
+          abi: [],
+          functionName: 'value',
+        })
+      )
+    ).toBe(true);
+    expect(isTransportError(reverted())).toBe(false);
+    expect(isTransportError(new viem.ContractFunctionExecutionError(reverted(), { abi: [], functionName: 'value' }))).toBe(
+      false
+    );
+    expect(isTransportError(new Error('the hint said no'))).toBe(false);
+    expect(isTransportError('a string')).toBe(false);
+  });
+
+  it.each(['HttpRequestError', 'TimeoutError', 'WebSocketRequestError', 'SocketClosedError', 'LimitExceededRpcError'])(
+    'takes an error named %s for a transport failure, whichever copy of viem threw it',
+    (name) => {
+      expect(isTransportError(Object.assign(new Error('x'), { name }))).toBe(true);
+    }
+  );
+
+  it.each([429, -32005])('takes a numeric code %s for a transport failure and -32603 or 3 for none', (code) => {
+    expect(isTransportError(Object.assign(new Error('x'), { code }))).toBe(true);
+    expect(isTransportError(Object.assign(new Error('x'), { cause: { code } }))).toBe(true);
+    expect(isTransportError(Object.assign(new Error('x'), { code: -32603 }))).toBe(false);
+    expect(isTransportError(Object.assign(new Error('x'), { code: 3 }))).toBe(false);
+  });
+
+  it('counts reads that failed on the transport and rethrows the same error', async () => {
+    const boom = http429();
+    const fake: PinnedChain = {
+      chainId: 1,
+      blockNumber: 7n,
+      call: () => Promise.reject(boom),
+      getCode: () => Promise.reject(reverted()),
+      getTransaction: () => Promise.reject(boom),
+    };
+    const counted = countTransportFailures(fake);
+    await expect(counted.call(ADDR, {} as viem.AbiFunction, [])).rejects.toBe(boom);
+    await expect(counted.getCode(ADDR)).rejects.toBeInstanceOf(viem.ContractFunctionRevertedError);
+    await expect(counted.getTransaction('0x01')).rejects.toBe(boom);
+    expect([counted.chainId, counted.blockNumber, counted.transportFailures()]).toEqual([1, 7n, 2]);
   });
 });

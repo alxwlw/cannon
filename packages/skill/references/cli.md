@@ -104,7 +104,9 @@ Exit codes:
 - `0` — nothing drifted and nothing is pending; `unchecked`, `skipped`, `error` and `may-change` rows, and orphans
   that conflict with no declared step, keep 0
 - `2` — a drift, an orphan whose effect explains a declared step's drift, or a step the cannonfile adds, changes or removes
-- `1` — the run failed: bad options, an RPC on another chain, a record, registry or block that cannot be read
+- `1` — the run failed: bad options, an RPC on another chain, a record, registry or block that cannot be read; or a read
+  that failed on the RPC transport after retries (HTTP error, timeout, rate limit) — the report is still printed and its
+  summary counts the reads under `rpc:transport-error`
 
 With `--cannonfile`, a step whose state cannot be computed (an artifact the record lacks, a module not deployed yet)
 is judged by its config: configured otherwise than recorded (`depends` aside) it is `changed`, the same config below

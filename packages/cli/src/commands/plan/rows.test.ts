@@ -533,8 +533,8 @@ describe('exitCodeOf', () => {
     order: 0,
     ...over,
   });
-  const report = (steps: StepResult[] = [], pending: PendingChange[] = []): PlanReport =>
-    buildReport({ pkg: 'demo:1.0.0', chainId: 31337, block: 123n, steps, pending });
+  const report = (steps: StepResult[] = [], pending: PendingChange[] = [], transportFailures = 0): PlanReport =>
+    buildReport({ pkg: 'demo:1.0.0', chainId: 31337, block: 123n, steps, pending, transportFailures });
   const orphanStep = (name: string, conflicting: boolean) =>
     step({ step: name, status: 'orphan', orphan: { effect: 'drift', conflicting } });
 
@@ -565,5 +565,12 @@ describe('exitCodeOf', () => {
   it('is 0 for unchecked, skipped, superseded, in-sync and error only', () => {
     const steps = (['unchecked', 'skipped', 'superseded', 'in-sync', 'error'] as const).map((status) => step({ status }));
     expect(exitCodeOf(report(steps))).toBe(0);
+  });
+
+  it('is 1 when a read failed on the RPC transport, also with drift or pending changes', () => {
+    expect(exitCodeOf(report([step({ status: 'error' })], [], 1))).toBe(1);
+    expect(exitCodeOf(report([step({ status: 'drift' })], [{ step: 'deploy.x', change: 'added' }], 3))).toBe(1);
+    expect(report([], [], 2).summary).toEqual({ 'rpc:transport-error': 2 });
+    expect(report([], [], 0).summary).toEqual({});
   });
 });

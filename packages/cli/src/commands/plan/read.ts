@@ -41,3 +41,50 @@ export async function createChainReader(rpcUrl: string, opts: { block?: bigint }
     },
   };
 }
+
+const TRANSPORT_ERROR_NAMES = new Set([
+  'HttpRequestError',
+  'TimeoutError',
+  'WebSocketRequestError',
+  'SocketClosedError',
+  'LimitExceededRpcError',
+]);
+const TRANSPORT_ERROR_CODES = new Set([429, -32005]);
+const MAX_CAUSE_DEPTH = 10;
+
+/**
+ * Whether a read failed on the RPC transport (HTTP error, timeout, rate limit) rather than on what the contract
+ * answered. Looks through the `cause` chain that viem wraps around the failure; matches by `name` because the
+ * workspace may hold more than one copy of viem, so `instanceof` would miss.
+ */
+export function isTransportError(e: unknown): boolean {
+  let current: unknown = e;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && typeof current === 'object' && current !== null; depth++) {
+    const { name, code, cause } = current as { name?: unknown; code?: unknown; cause?: unknown };
+    if (typeof name === 'string' && TRANSPORT_ERROR_NAMES.has(name)) return true;
+    if (typeof code === 'number' && TRANSPORT_ERROR_CODES.has(code)) return true;
+    current = cause;
+  }
+  return false;
+}
+
+/** The same reader, counting the reads that failed on the transport; the error itself is rethrown untouched. */
+export function countTransportFailures(reader: PinnedChain): PinnedChain & { transportFailures(): number } {
+  let failures = 0;
+  const counted = async <T>(read: Promise<T>): Promise<T> => {
+    try {
+      return await read;
+    } catch (e) {
+      if (isTransportError(e)) failures++;
+      throw e;
+    }
+  };
+  return {
+    chainId: reader.chainId,
+    blockNumber: reader.blockNumber,
+    call: (address, fn, args) => counted(reader.call(address, fn, args)),
+    getCode: (address) => counted(reader.getCode(address)),
+    getTransaction: (hash) => counted(reader.getTransaction(hash)),
+    transportFailures: () => failures,
+  };
+}

@@ -1,6 +1,7 @@
 import { getPackageInfo, loadCannonfile } from '../../helpers';
 import { loadHints, makeRead } from './hints';
 import { computePending, createReadOnlyRuntime } from './pending';
+import { countTransportFailures } from './read';
 import { buildReport } from './report';
 import { Finding, toRows } from './rows';
 import { PlanSources } from './sources';
@@ -23,7 +24,7 @@ export interface PlanOptions {
  * prints nothing: the command prints the report.
  */
 export async function plan(o: PlanOptions, sources: PlanSources): Promise<PlanReport> {
-  const reader = sources.chain;
+  const reader = countTransportFailures(sources.chain);
   if (o.chainId !== undefined && o.chainId !== reader.chainId) {
     throw new Error(`the RPC at the given URL is chain ${reader.chainId}, but --chain-id is ${o.chainId}`);
   }
@@ -76,5 +77,6 @@ export async function plan(o: PlanOptions, sources: PlanSources): Promise<PlanRe
     block: reader.blockNumber,
     steps,
     pending,
+    transportFailures: reader.transportFailures(),
   });
 }
