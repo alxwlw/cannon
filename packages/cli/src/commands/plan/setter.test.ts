@@ -91,6 +91,80 @@ describe('checkSetter: a hint outcome where it enters', () => {
   });
 });
 
+describe('checkSetter: a hint that returns no check outcome', () => {
+  const slotProblem = 'slot must have string address, getter and keys';
+  it.each([
+    ['{}', {}, 'status must be in-sync, drift or error'],
+    ['true', true, 'not an object'],
+    ['an array', [], 'not an object'],
+    ['an unknown status', { status: 'ok', getter: 'g' }, 'status must be in-sync, drift or error'],
+    ['no getter', { status: 'drift' }, 'getter must be a string'],
+    ['an empty slot', { status: 'drift', getter: 'g', slot: {} }, slotProblem],
+    [
+      'a slot whose keys is not a string',
+      { status: 'drift', getter: 'g', slot: { address: ADDR, getter: 'g', keys: [] } },
+      slotProblem,
+    ],
+  ])('%s is an error row naming the problem', async (_label, returned, problem) => {
+    const hint = async () => returned as unknown as CheckOutcome;
+    expect(await checkSetter(call({ hints: { checks: { toString: hint } } }))).toEqual({
+      status: 'error',
+      detail: `hint toString: not a check outcome: ${problem}`,
+    });
+  });
+});
+
+describe('checkSetter: a hint outcome that is valid or falls through', () => {
+  const run = (returned: unknown) =>
+    checkSetter(call({ hints: { checks: { toString: async () => returned as CheckOutcome } } }));
+
+  it('status error is a valid outcome: the verdict is checked', async () => {
+    expect(await run({ status: 'error', getter: 'g', expected: 1n, actual: 1n })).toEqual({
+      status: 'checked',
+      rule: 'hint:toString',
+      outcome: { status: 'error', getter: 'g', expected: '1', actual: '1' },
+    });
+  });
+
+  it('a slot without address is an error row', async () => {
+    expect(await run({ status: 'drift', getter: 'g', slot: { getter: 'g', keys: '[]' } })).toEqual({
+      status: 'error',
+      detail: 'hint toString: not a check outcome: slot must have string address, getter and keys',
+    });
+  });
+
+  it('a slot without getter is an error row', async () => {
+    expect(await run({ status: 'drift', getter: 'g', slot: { address: ADDR, keys: '[]' } })).toEqual({
+      status: 'error',
+      detail: 'hint toString: not a check outcome: slot must have string address, getter and keys',
+    });
+  });
+
+  it('a falsy slot (false) is no slot: the verdict is checked', async () => {
+    expect(await run({ status: 'in-sync', getter: 'g', expected: 1n, actual: 1n, slot: false })).toEqual({
+      status: 'checked',
+      rule: 'hint:toString',
+      outcome: { status: 'in-sync', getter: 'g', expected: '1', actual: '1', slot: false },
+    });
+  });
+
+  it('undefined falls through to the automatic rule, like null', async () => {
+    expect(await run(undefined)).toEqual({ status: 'unchecked', detail: 'no derivable getter' });
+  });
+});
+
+describe('checkSetter: a hint outcome with a null slot', () => {
+  it('has no slot, as with undefined: the verdict is checked', async () => {
+    const hint = async () =>
+      ({ status: 'in-sync', getter: 'g', expected: 1n, actual: 1n, slot: null } as unknown as CheckOutcome);
+    expect(await checkSetter(call({ hints: { checks: { toString: hint } } }))).toEqual({
+      status: 'checked',
+      rule: 'hint:toString',
+      outcome: { status: 'in-sync', getter: 'g', expected: '1', actual: '1', slot: null },
+    });
+  });
+});
+
 describe('kindOf', () => {
   it('maps legacy action names and passes the rest through, prototype names included', () => {
     expect(['contract.a', 'provision.b', 'import.c', 'invoke.d', 'toString.e', 'constructor.f'].map(kindOf)).toEqual([

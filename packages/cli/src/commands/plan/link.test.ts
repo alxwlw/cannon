@@ -241,6 +241,18 @@ describe('checkOrphan', () => {
     expect(rows[0].detail).toContain(A);
   });
 
+  it('names a target outside the record checksummed when the node returns it in lower case', async () => {
+    const rows = await checkOrphan(
+      base({
+        reader: reader({
+          txns: { [HASH1]: { to: '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed', input: enc('setDelay', [5n]) } },
+        }),
+      })
+    );
+    expect(rows[0].orphan).toEqual({ effect: 'error', conflicting: false });
+    expect(rows[0].detail).toBe('target 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed is not a contract of this package');
+  });
+
   it('turns undecodable input into an error row', async () => {
     const rows = await checkOrphan(base({ reader: reader({ txns: { [HASH1]: { to: ADDR, input: '0xdeadbeef' } } }) }));
     expect(rows[0].orphan?.effect).toBe('error');

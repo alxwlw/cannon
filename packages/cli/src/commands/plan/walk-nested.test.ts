@@ -102,18 +102,18 @@ describe('walkRecord: nested packages', () => {
     await exited;
   });
 
-  it('walks into a cloned package after the parent rows, under <parent>.<import name>', async () => {
+  it('walks into a cloned package at its clone step, under <parent>.<import name>', async () => {
     const rows = await walkAt(parent);
     expect(shape(rows)).toEqual([
-      ['root', 'invoke.touchChild', 'invoke', 'in-sync', 0],
-      ['root.child', 'deploy.fixture', 'deploy', 'in-sync', 1],
-      ['root.child', 'invoke.setValue', 'invoke', 'in-sync', 2],
+      ['root.child', 'deploy.fixture', 'deploy', 'in-sync', 0],
+      ['root.child', 'invoke.setValue', 'invoke', 'in-sync', 1],
+      ['root', 'invoke.touchChild', 'invoke', 'in-sync', 2],
     ]);
     // a clone is a deployment of its own: every row is about the cloned contract, not the source package's
     const cloned = importOf(parent.record, 'clone.child', 'child').contracts.fixture.address;
     expect(cloned).not.toBe(child.addresses.fixture);
     expect(rows.map((r) => r.target?.address)).toEqual(Array(3).fill(cloned));
-    expect(rows[2].check?.actual).toEqual(['46']);
+    expect(rows[1].check?.actual).toEqual(['46']);
   });
 
   it('legacy provision.* is a clone: walked the same way, its own row reported as kind clone', async () => {
@@ -162,9 +162,9 @@ describe('walkRecord: nested packages', () => {
     ]);
     expect(one[0].detail).toBe(BEYOND_DEPTH);
     expect((await walkAt(grand, { depth: 2 })).map((r) => r.pkg)).toEqual([
+      'root.parent.child',
+      'root.parent.child',
       'root.parent',
-      'root.parent.child',
-      'root.parent.child',
     ]);
   });
 
@@ -178,9 +178,9 @@ describe('walkRecord: nested packages', () => {
     twice.state['clone.d'] = { ...first, artifacts: { imports: { d: imports.child } } };
     expect(importOf(twice, 'clone.d', 'd').url).toBe(childUrl);
     expect(shape(await walkAt(parent, {}, twice))).toEqual([
-      ['root', 'invoke.touchChild', 'invoke', 'in-sync', 0],
-      ['root.child', 'deploy.fixture', 'deploy', 'in-sync', 1],
-      ['root.child', 'invoke.setValue', 'invoke', 'in-sync', 2],
+      ['root.child', 'deploy.fixture', 'deploy', 'in-sync', 0],
+      ['root.child', 'invoke.setValue', 'invoke', 'in-sync', 1],
+      ['root', 'invoke.touchChild', 'invoke', 'in-sync', 2],
     ]);
   });
 
@@ -190,33 +190,37 @@ describe('walkRecord: nested packages', () => {
       step: '(package)',
       kind: 'package',
       status: 'error',
-      order: 1,
+      order: 0,
       detail,
     });
     const failed = await walkAt(parent, { readBlob: childAs(() => Promise.reject(new Error('store down'))) });
-    expect(failed.slice(1)).toEqual([row(`read ${childUrl}: store down`)]);
+    expect(failed.map((r) => r.order)).toEqual([0, 1]);
+    expect(failed[0]).toEqual(row(`read ${childUrl}: store down`));
+    expect(shape(failed.slice(1))).toEqual([['root', 'invoke.touchChild', 'invoke', 'in-sync', 1]]);
     const missing = await walkAt(parent, { readBlob: childAs(async () => null) });
-    expect(missing.slice(1)).toEqual([row(`read ${childUrl}: not found`)]);
+    expect(missing.map((r) => r.order)).toEqual([0, 1]);
+    expect(missing[0]).toEqual(row(`read ${childUrl}: not found`));
+    expect(shape(missing.slice(1))).toEqual([['root', 'invoke.touchChild', 'invoke', 'in-sync', 1]]);
   });
 
   it('a nested record of another chain is not checked against this one', async () => {
     const cloned = await parent.readBlob(childUrl);
     const rows = await walkAt(parent, { readBlob: childAs(async () => ({ ...cloned, chainId: 1 })) });
-    expect(rows.slice(1)).toEqual([
-      {
-        pkg: 'root.child',
-        step: '(package)',
-        kind: 'package',
-        status: 'unchecked',
-        order: 1,
-        detail: `deployed on chain 1, not on ${CHAIN_ID}`,
-      },
-    ]);
+    expect(rows.map((r) => r.order)).toEqual([0, 1]);
+    expect(rows[0]).toEqual({
+      pkg: 'root.child',
+      step: '(package)',
+      kind: 'package',
+      status: 'unchecked',
+      order: 0,
+      detail: `deployed on chain 1, not on ${CHAIN_ID}`,
+    });
+    expect(shape(rows.slice(1))).toEqual([['root', 'invoke.touchChild', 'invoke', 'in-sync', 1]]);
     const unknownChain = await walkAt(parent, { readBlob: childAs(async () => ({ ...cloned, chainId: null })) });
     expect(unknownChain.map((r) => [r.pkg, r.status])).toEqual([
+      ['root.child', 'in-sync'],
+      ['root.child', 'in-sync'],
       ['root', 'in-sync'],
-      ['root.child', 'in-sync'],
-      ['root.child', 'in-sync'],
     ]);
   });
 });

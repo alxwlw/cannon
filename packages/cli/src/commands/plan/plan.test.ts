@@ -344,6 +344,44 @@ describe('plan() orchestration', () => {
     expect(await rows(0)).toEqual([['plan-test:1.0.0@main', 'clone.x', 'unchecked']]);
   });
 
+  it('a parent step that overwrites a slot its clone set: the clone row is superseded, exit 0', async () => {
+    const storage = fixtureStorage();
+    await buildFixtureRecord(url, def('plan-supersede-child'), storage);
+    const b = await buildFixtureRecord(
+      url,
+      {
+        name: 'plan-supersede',
+        version: '1.0.0',
+        clone: { x: { source: 'plan-supersede-child:1.0.0', target: 'plan-supersede-cloned:1.0.0' } },
+        // targets the cloned contract, so it sorts after the clone, as build() runs it
+        invoke: { setAgain: { target: ['x.fixture'], func: 'setValue', args: ['43'] } },
+      },
+      storage
+    );
+    const statuses = (r: Awaited<ReturnType<typeof plan>>) => r.report.steps.map((s) => [s.pkg, s.step, s.status]);
+
+    const run = await plan(options(), { loadRecord: loaded(b) });
+    expect(statuses(run)).toEqual([
+      ['plan-test:1.0.0@main.x', 'deploy.fixture', 'in-sync'],
+      ['plan-test:1.0.0@main.x', 'invoke.setValue', 'superseded'],
+      ['plan-test:1.0.0@main', 'invoke.setAgain', 'in-sync'],
+    ]);
+    expect(run.exitCode).toBe(0);
+
+    // a third value on the chain: the parent's row judges and is drift, the clone's stays superseded
+    const cloned = (b.record.state['clone.x'].artifacts as any).imports.x.contracts.fixture.address;
+    const { chain, pub, wallet } = fixtureClients(url, CHAIN_ID);
+    const hash = await wallet.writeContract({ address: cloned, abi, functionName: 'setValue', args: [99n], chain });
+    await pub.waitForTransactionReceipt({ hash });
+    const after = await plan(options(), { loadRecord: loaded(b) });
+    expect(statuses(after)).toEqual([
+      ['plan-test:1.0.0@main.x', 'deploy.fixture', 'in-sync'],
+      ['plan-test:1.0.0@main.x', 'invoke.setValue', 'superseded'],
+      ['plan-test:1.0.0@main', 'invoke.setAgain', 'drift'],
+    ]);
+    expect(after.exitCode).toBe(2);
+  });
+
   it('is read-only: no wallet client, no account from a key, and the command has no key option', async () => {
     const wallet = jest.spyOn(viem, 'createWalletClient');
     const account = jest.spyOn(viemAccounts, 'privateKeyToAccount');

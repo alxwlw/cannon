@@ -86,7 +86,7 @@ export async function checkOrphan(a: {
       const to = tx.to ? viem.getAddress(tx.to) : null;
       const candidates = to ? findContractsByAddress(a.ctx, to) : [];
       if (!to || !candidates.length) {
-        return fail(`target ${tx.to ?? '(contract creation)'} is not a contract of this package`);
+        return fail(`target ${to ?? '(contract creation)'} is not a contract of this package`);
       }
 
       // the first contract at that address whose ABI has the called function
