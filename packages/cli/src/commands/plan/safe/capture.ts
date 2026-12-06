@@ -30,6 +30,44 @@ export interface Capture {
 }
 
 /**
+ * A client over `a.client` whose requests are forwarded unchanged and whose sends are recorded: every
+ * eth_sendTransaction into `txs`, every eth_sendRawTransaction (which has no readable sender) into `unattributed`.
+ */
+export function recordingClient(a: {
+  client: Fork['client'];
+  step: () => string;
+  txs: CapturedTx[];
+  unattributed: string[];
+}): Fork['client'] {
+  return viem
+    .createTestClient({
+      mode: 'anvil',
+      chain: a.client.chain,
+      transport: viem.custom({
+        async request({ method, params }: { method: string; params?: unknown }) {
+          const step = a.step();
+          if (method === 'eth_sendTransaction') {
+            const p = (params as any[])[0];
+            a.txs.push({
+              step,
+              from: viem.getAddress(p.from),
+              to: p.to ? viem.getAddress(p.to) : null,
+              value: p.value ? BigInt(p.value) : 0n,
+              data: p.data ?? p.input ?? '0x',
+            });
+          } else if (method === 'eth_sendRawTransaction') {
+            a.unattributed.push(`${method} in ${step}`);
+          }
+          return a.client.request({ method, params } as any);
+        },
+      }),
+      pollingInterval: 50,
+    })
+    .extend(viem.publicActions)
+    .extend(viem.walletActions) as Fork['client'];
+}
+
+/**
  * Runs the cannonfile over the record on the fork, with the builder's own `build()`, and captures every transaction it
  * sends, in send order, with the root step that sent it. Nothing is written outside memory and nothing is sent to the
  * live chain: the blob store and the registry are memory over the given ones, and every signer is an impersonated
@@ -50,32 +88,12 @@ export async function captureBuild(a: {
   const unattributed: string[] = [];
   const live: { runtime?: ChainBuilderRuntime } = {};
 
-  const client = viem
-    .createTestClient({
-      mode: 'anvil',
-      chain: a.fork.client.chain,
-      transport: viem.custom({
-        async request({ method, params }: { method: string; params?: unknown }) {
-          const step = live.runtime?.currentStep ?? '<none>';
-          if (method === 'eth_sendTransaction') {
-            const p = (params as any[])[0];
-            txs.push({
-              step,
-              from: viem.getAddress(p.from),
-              to: p.to ? viem.getAddress(p.to) : null,
-              value: p.value ? BigInt(p.value) : 0n,
-              data: p.data ?? p.input ?? '0x',
-            });
-          } else if (method === 'eth_sendRawTransaction') {
-            unattributed.push(`${method} in ${step}`);
-          }
-          return a.fork.client.request({ method, params } as any);
-        },
-      }),
-      pollingInterval: 50,
-    })
-    .extend(viem.publicActions)
-    .extend(viem.walletActions) as Fork['client'];
+  const client = recordingClient({
+    client: a.fork.client,
+    step: () => live.runtime?.currentStep ?? '<none>',
+    txs,
+    unattributed,
+  });
 
   const dry = configureDryRunSigners(client, undefined);
   const getDefaultSigner = async (): Promise<CannonSigner> => {

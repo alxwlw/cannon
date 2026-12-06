@@ -5,7 +5,8 @@ import { spawnAnvil } from '../__fixtures__/anvil';
 import fixture from '../__fixtures__/PlanFixture.json';
 import { buildFixtureRecord, fixtureClients, fixtureSources, fixtureStorage } from '../__fixtures__/record';
 import { forkAt, Fork } from '../fork';
-import { captureBuild } from './capture';
+import { captureBuild, recordingClient } from './capture';
+import type { CapturedTx } from './types';
 
 const CHAIN_ID = 13370;
 const SAFE = viem.getAddress('0x0000000000000000000000000000000000005afe');
@@ -117,6 +118,28 @@ describe('captureBuild', () => {
     expect(capture.txs).toEqual([{ step: 'invoke.pay', from: SAFE, to: OTHER, data: setValue('1'), value: 7n }]);
   }, 120_000);
 
+  it('captures a contract creation with no `to`, and a CREATE2 deploy through its factory', async () => {
+    const next = base('capture-deploy');
+    next.deploy!.fixture.args = [OTHER];
+    next.deploy!.plain = { artifact: 'PlanFixture', args: [OTHER] };
+
+    const { capture, built } = await run('capture-deploy', next);
+
+    expect(Object.fromEntries(capture.failed)).toEqual({});
+    const create = capture.txs.find((t) => t.step === 'deploy.plain')!;
+    expect(create.to).toBeNull();
+    expect(create.from).toBe(SAFE);
+    expect(create.value).toBe(0n);
+    expect(create.data.startsWith(fixture.bytecode.slice(0, 66))).toBe(true);
+    const viaFactory = capture.txs.filter((t) => t.step === 'deploy.fixture');
+    expect(viaFactory.length).toBeGreaterThan(0);
+    for (const t of viaFactory) {
+      expect(t.to).not.toBeNull();
+      expect(t.data).not.toBe('0x');
+    }
+    expect(built.addresses.fixture).toBeDefined();
+  }, 120_000);
+
   it('sends nothing to the live chain and writes nothing outside memory', async () => {
     const next = base('capture-quiet');
     next.invoke!.setValue.args = ['43'];
@@ -152,4 +175,29 @@ describe('captureBuild', () => {
     expect(await clients.pub.getBlockNumber()).toBe(head);
     expect(await clients.pub.getTransactionCount({ address: clients.wallet.account.address })).toBe(nonce);
   }, 120_000);
+
+  it('recordingClient notes a raw send as unattributed and still forwards it', async () => {
+    const request = jest.fn(async () => '0xabc');
+    const inner = {
+      chain:
+        fork?.client.chain ??
+        viem.defineChain({
+          id: CHAIN_ID,
+          name: 'x',
+          nativeCurrency: { name: 'E', symbol: 'E', decimals: 18 },
+          rpcUrls: { default: { http: [] } },
+        }),
+      request,
+    } as any;
+    const txs: CapturedTx[] = [];
+    const unattributed: string[] = [];
+    const client = recordingClient({ client: inner, step: () => 'invoke.raw', txs, unattributed });
+
+    const res = await client.request({ method: 'eth_sendRawTransaction', params: ['0x01'] } as any);
+
+    expect(res).toBe('0xabc');
+    expect(unattributed).toEqual(['eth_sendRawTransaction in invoke.raw']);
+    expect(txs).toEqual([]);
+    expect(request).toHaveBeenCalledWith({ method: 'eth_sendRawTransaction', params: ['0x01'] });
+  });
 });
