@@ -1,8 +1,3 @@
-import * as viem from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
-import { createNonceManager, jsonRpc } from 'viem/nonce';
-import type { CannonSigner } from './types';
-
 /**
  * The only place where the signers of Cannon are put together. A caller names a key or an address and the
  * connection; the wallet client and the nonce manager are built here.
@@ -14,6 +9,12 @@ import type { CannonSigner } from './types';
  *
  * A json-rpc signer has no manager: the node or the wallet that holds the key assigns the nonce.
  */
+import * as viem from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { createNonceManager, jsonRpc } from 'viem/nonce';
+import type { CannonSigner } from './types';
+
+/** Where a signer sends: the chain and the transport of its wallet client. */
 export type SignerConnection = { chain?: viem.Chain; transport: viem.Transport };
 
 export function createPrivateKeySigner(privateKey: viem.Hex, via: SignerConnection): CannonSigner {
