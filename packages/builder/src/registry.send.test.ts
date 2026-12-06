@@ -39,9 +39,9 @@ describe('OnChainRegistry writes through the send entry', () => {
     const h = makeHarness();
     const onRetry = jest.fn();
     h.sendErrors.push(new Error('rpc glitch'));
-    await write(make(h, { onRetry }));
+    await write(make(h, { onRetry, broadcastPolicy: { retries: 1, minTimeout: 1, factor: 1 } }));
     expect(onRetry).toHaveBeenCalledTimes(1);
-    expect(onRetry).toHaveBeenCalledWith(1, 4, expect.any(Error));
+    expect(onRetry).toHaveBeenCalledWith(1, 2, expect.any(Error));
   });
 
   it('retries a registry write without onRetry', async () => {

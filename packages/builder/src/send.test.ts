@@ -55,9 +55,10 @@ describe('send.ts sendTransaction()', () => {
     const h = makeHarness();
     h.sendErrors.push(new Error('rpc glitch'));
     const onRetry = jest.fn();
-    const receipt = await sendTransaction({ signer: h.signer, provider: h.provider, policy, onRetry }, request);
+    const oneRetry = { retries: 1, minTimeout: 1, factor: 1 };
+    const receipt = await sendTransaction({ signer: h.signer, provider: h.provider, policy: oneRetry, onRetry }, request);
     expect(onRetry).toHaveBeenCalledTimes(1);
-    expect(onRetry).toHaveBeenCalledWith(1, 4, expect.any(Error));
+    expect(onRetry).toHaveBeenCalledWith(1, 2, expect.any(Error));
     expect(receipt.status).toBe('success');
   });
 });
@@ -72,14 +73,23 @@ describe('ChainBuilderRuntime.sendTransaction', () => {
     expect(tx.maxPriorityFeePerGas).toBe(3n);
   });
 
+  it('hands the runtime gasPrice to the entry', async () => {
+    const h = makeHarness();
+    const runtime = runtimeFor(h, false, { gasPrice: 9n });
+    await runtime.sendTransaction(h.signer, { to: TARGET });
+    const tx = h.signedTxns()[0] as any;
+    expect(tx.gasPrice).toBe(9n);
+    expect(tx.maxFeePerGas).toBeUndefined();
+  });
+
   it('emits BroadcastRetry with depth 0 on a retry', async () => {
     const h = makeHarness();
-    const runtime = runtimeFor(h);
+    const runtime = runtimeFor(h, false, { broadcastPolicy: { retries: 1, minTimeout: 1, factor: 1 } });
     h.sendErrors.push(new Error('rpc glitch'));
     const listener = jest.fn();
     runtime.on(Events.BroadcastRetry, listener);
     await runtime.sendTransaction(h.signer, { to: TARGET });
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith(1, 4, expect.any(Error), 0);
+    expect(listener).toHaveBeenCalledWith(1, 2, expect.any(Error), 0);
   });
 });
