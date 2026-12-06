@@ -84,6 +84,29 @@ describe('safe probe', () => {
     expect(await probeSafe(odd, FAKE_SAFE)).toBeNull();
   });
 
+  it('probeSafe returns what the Safe answers', async () => {
+    const domainSeparator = viem.keccak256('0x1234');
+    const fake = fakeReader({
+      code: { [FAKE_SAFE]: '0x00' },
+      values: {
+        [callKey(FAKE_SAFE, 'VERSION', [])]: '1.3.0',
+        [callKey(FAKE_SAFE, 'getThreshold', [])]: 3n,
+        [callKey(FAKE_SAFE, 'getOwners', [])]: [A, B],
+        [callKey(FAKE_SAFE, 'nonce', [])]: 5n,
+        [callKey(FAKE_SAFE, 'domainSeparator', [])]: domainSeparator,
+      },
+    });
+
+    expect(await probeSafe(fake, FAKE_SAFE)).toEqual({
+      address: FAKE_SAFE,
+      version: '1.3.0',
+      threshold: 3,
+      owners: [A, B],
+      nonce: 5n,
+      domainSeparator,
+    });
+  });
+
   it('a transport error is not "not a Safe"', async () => {
     const down = Object.assign(new Error('HTTP request failed'), { name: 'HttpRequestError' });
     const fake = fakeReader({ code: { [FAKE_SAFE]: '0x00' }, values: { [callKey(FAKE_SAFE, 'VERSION', [])]: down } });
