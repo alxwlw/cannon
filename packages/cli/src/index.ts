@@ -13,6 +13,7 @@ import {
   OnChainRegistry,
   PackageReference,
   traceActions,
+  createJsonRpcSigner,
 } from '@usecannon/builder';
 import { bold, gray, green, red, yellow, yellowBright } from 'chalk';
 import { Command } from 'commander';
@@ -908,7 +909,7 @@ applyCommandsConfig(program.command('interact'), commandsConfig.interact).action
           // on test network any user can be conjured
           //await p.provider.impersonateAccount({ address: addr });
           //await p.provider.setBalance({ address: addr, value: viem.parseEther('10000') });
-          return { address: address, wallet: provider };
+          return createJsonRpcSigner(address, { chain: provider.chain, transport: viem.custom(provider.transport) });
         },
         snapshots: false,
         allowPartialDeploy: false,
