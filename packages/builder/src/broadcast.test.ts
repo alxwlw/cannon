@@ -3,6 +3,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { mainnet } from 'viem/chains';
 import { createNonceManager, jsonRpc } from 'viem/nonce';
 import { broadcastTransaction, DEFAULT_BROADCAST_POLICY, parseGasLimit } from './broadcast';
+import { createJsonRpcSigner, createPrivateKeySigner } from './signers';
 import type { CannonSigner } from './types';
 
 const CHAIN: viem.Chain = { ...mainnet, id: 6343 };
@@ -51,6 +52,8 @@ function makeHarness(
     // maxPriorityFeePerGas; the viem this package tests against (2.30.1) has no such path, so the shape
     // is injected here.
     preparedExtra?: Record<string, unknown>;
+    // replaces the signer of the harness; its own account (`consume`, `signedNonces`) then takes no part
+    signer?: (transport: viem.Transport) => CannonSigner;
   } = {}
 ): Harness {
   const calls: Record<string, number> = {};
@@ -188,7 +191,7 @@ function makeHarness(
   }));
 
   return {
-    signer: { address: wallet.account.address, wallet },
+    signer: opts.signer ? opts.signer(transport) : { address: wallet.account.address, wallet },
     provider,
     calls,
     sendErrors,
@@ -209,6 +212,15 @@ function makeHarness(
       pendingNonce = hex;
     },
   };
+}
+
+// the nonce of every raw transaction the node received, failed attempts included
+function rawNonces(h: Harness): number[] {
+  return h.rawSends.map((raw) => Number(viem.parseTransaction(raw).nonce));
+}
+
+function ctx(h: Harness) {
+  return { signer: h.signer, provider: h.provider, policy: { retries: 3, minTimeout: 1, factor: 1 } };
 }
 
 describe('broadcast.ts', () => {
@@ -654,6 +666,45 @@ describe('broadcast.ts', () => {
         expect(receipt.blockHash).toBeUndefined();
         expect(h.calls.eth_getTransactionReceipt).toBeUndefined();
       });
+    });
+  });
+
+  describe('signers built by signers.ts', () => {
+    const request = { to: TARGET, data: '0x' as viem.Hex, value: BigInt(0) };
+    const fromKey = (transport: viem.Transport) => createPrivateKeySigner(PRIVATE_KEY, { chain: CHAIN, transport });
+
+    it('sends consecutive nonces from a private-key signer although the RPC answers the stale count', async () => {
+      const h = makeHarness({ signer: fromKey });
+      await broadcastTransaction(ctx(h), request);
+      await broadcastTransaction(ctx(h), request);
+      expect(rawNonces(h)).toEqual([5, 6]);
+      expect(h.calls.eth_sendTransaction).toBeUndefined();
+    });
+
+    it('shares the nonce manager between a direct wallet send and the pipeline', async () => {
+      const h = makeHarness({ signer: fromKey });
+      await h.signer.wallet.sendTransaction({ ...request, account: h.signer.wallet.account!, chain: CHAIN });
+      await broadcastTransaction(ctx(h), request);
+      expect(rawNonces(h)).toEqual([5, 6]);
+    });
+
+    it("starts a second signer of the same key from the node's own count", async () => {
+      const first = makeHarness({ signer: fromKey });
+      await broadcastTransaction(ctx(first), request);
+      await broadcastTransaction(ctx(first), request);
+      const second = makeHarness({ signer: fromKey });
+      await broadcastTransaction(ctx(second), request);
+      expect(rawNonces(first)).toEqual([5, 6]);
+      expect(rawNonces(second)).toEqual([5]);
+    });
+
+    it('sends a json-rpc signer through the node, which assigns the nonce', async () => {
+      const h = makeHarness({ signer: (transport) => createJsonRpcSigner(TARGET, { chain: CHAIN, transport }) });
+      const receipt = await broadcastTransaction(ctx(h), request);
+      expect(receipt.transactionHash).toBe(TX_HASH);
+      expect(h.walletSends).toHaveLength(1);
+      expect(viem.isAddressEqual(h.walletSends[0].from as viem.Address, TARGET)).toBe(true);
+      expect(h.rawSends).toEqual([]);
     });
   });
 });
