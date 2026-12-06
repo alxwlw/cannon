@@ -6,7 +6,7 @@ import { mainnet } from 'viem/chains';
 import { createNonceManager, jsonRpc } from 'viem/nonce';
 import { InMemoryRegistry } from './registry';
 import { ChainBuilderRuntime } from './runtime';
-import type { CannonSigner } from './types';
+import type { CannonSigner, ChainBuilderRuntimeInfo } from './types';
 
 export const CHAIN: viem.Chain = { ...mainnet, id: 6343 };
 export const PRIVATE_KEY = '0x1111111111111111111111111111111111111111111111111111111111111111';
@@ -231,7 +231,7 @@ export function ctx(h: Harness) {
   return { signer: h.signer, provider: h.provider, policy: { retries: 3, minTimeout: 1, factor: 1 } };
 }
 
-export const runtimeFor = (h: Harness, snapshots = false) =>
+export const runtimeFor = (h: Harness, snapshots = false, info: Partial<ChainBuilderRuntimeInfo> = {}) =>
   new ChainBuilderRuntime(
     {
       provider: h.provider,
@@ -241,6 +241,7 @@ export const runtimeFor = (h: Harness, snapshots = false) =>
       snapshots,
       allowPartialDeploy: false,
       broadcastPolicy: { retries: 3, minTimeout: 1, factor: 1 },
+      ...info,
     },
     new InMemoryRegistry()
   );
