@@ -49,8 +49,8 @@ function callRow(tx: CapturedTx, abis: Map<string, viem.Abi>): SafeCallRow {
 
 /**
  * The `safe` section of the plan: stages of the captured sends, a batch per Safe stage with its nonce and hashes
- * checked against the Safe itself, signatures, signatures under hashes that no batch has, and errors. With any error
- * there are no stages: batches that cannot be proposed as they are must not look proposable.
+ * checked against the Safe itself, signatures, signatures under hashes that no batch has, and errors. An error of the
+ * sends or of the senders (steps 1-3) leaves no stages; a batch that fails its own check is left out and the others stay.
  */
 export async function planSafe(a: {
   reader: ChainReader;

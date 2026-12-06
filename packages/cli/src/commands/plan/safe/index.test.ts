@@ -2,7 +2,7 @@ import * as viem from 'viem';
 import type { DeploymentState } from '@usecannon/builder';
 import { spawnAnvil } from '../__fixtures__/anvil';
 import fixture from '../__fixtures__/PlanFixture.json';
-import { SAFE_OWNERS, deploySafe, installSafe141, signSafeTx } from '../__fixtures__/safe';
+import { SAFE_OWNERS, deploySafe, ethSignSafeTx, installSafe141, signSafeTx } from '../__fixtures__/safe';
 import { PinnedChain, createChainReader } from '../read';
 import { multiSendCandidates } from './abi';
 import { toSafeTx } from './batch';
@@ -19,8 +19,9 @@ const E2: viem.Address = viem.getAddress('0x000000000000000000000000000000000000
 const T1: viem.Address = viem.getAddress('0x0000000000000000000000000000000000000c01');
 const T2: viem.Address = viem.getAddress('0x0000000000000000000000000000000000000c02');
 const T3: viem.Address = viem.getAddress('0x0000000000000000000000000000000000000c03');
-const KNOWN: viem.Address = viem.getAddress('0x0000000000000000000000000000000000000d01');
+const KNOWN: viem.Address = viem.getAddress('0x00000000000000000000000000000000000000ab');
 const NO_CODE: viem.Address = viem.getAddress('0x000000000000000000000000000000000000dead');
+const APPROVE = viem.parseAbi(['function approveHash(bytes32 hashToApprove)']);
 const SET_VALUE = viem.parseAbi(['function setValue(uint256 v)']);
 
 describe('planSafe', () => {
@@ -285,5 +286,111 @@ describe('planSafe', () => {
       [A, null],
       [b, CANONICAL_141],
     ]);
+  }, 60_000);
+
+  it('reports every field of the Safe, the batch and the signatures, and hands Safe the same transaction', async () => {
+    const c = await deploySafe(chain.url, { owners: owners.map((o) => o.address), threshold: 2, saltNonce: 91n });
+    const call: CapturedTx = { ...tx(c, T1, '0x1234'), value: 5n };
+    const real = toSafeTx([call], CANONICAL_141, 3n);
+    const hashes = safeTxHashes({ chainId: CHAIN_ID, safe: c, tx: real });
+    const otherHash = safeTxHashes({ chainId: CHAIN_ID, safe: c, tx: toSafeTx([call], CANONICAL_141, 9n) }).safeTxHash;
+    const wallet = viem.createWalletClient({ account: owners[2], transport: viem.http(chain.url) });
+    const approveTx = await wallet.writeContract({
+      chain: null,
+      address: c,
+      abi: APPROVE,
+      functionName: 'approveHash',
+      args: [hashes.safeTxHash],
+    });
+    await viem.createPublicClient({ transport: viem.http(chain.url) }).waitForTransactionReceipt({ hash: approveTx });
+    const head = await createChainReader(chain.url);
+    const chainNonce3: typeof head = {
+      ...head,
+      call: async (a, fn, args) => (fn.name === 'nonce' ? 3n : head.call(a, fn, args)),
+    };
+    const safeC = (await probeSafe(chainNonce3, c)) as SafeInfo;
+    const seen: unknown[][] = [];
+    const spy: typeof head = {
+      ...head,
+      call: async (a, fn, args) => {
+        if (fn.name === 'encodeTransactionData') seen.push(args);
+        return head.call(a, fn, args);
+      },
+    };
+    const sig = await signSafeTx(owners[0], { chainId: CHAIN_ID, safe: c, tx: real });
+    const stray = await ethSignSafeTx(owners[1], otherHash);
+
+    const report = await planSafe({
+      reader: spy,
+      chainId: CHAIN_ID,
+      capture: capture([call]),
+      safe: safeC,
+      signatures: new Map([
+        [hashes.safeTxHash.toLowerCase(), sig],
+        [otherHash.toLowerCase(), stray],
+      ]),
+    });
+
+    expect(report.errors).toEqual([]);
+    expect(report.safes).toEqual([
+      { address: c, version: '1.4.1', threshold: 2, owners: owners.map((o) => o.address), nonce: '3', multiSend: null },
+    ]);
+    const [b] = batches(report);
+    expect(b.domainHash).toBe(hashes.domainHash);
+    expect(b.messageHash).toBe(hashes.messageHash);
+    expect(b.domainHash).not.toBe(b.messageHash);
+    expect(b.tx).toEqual({
+      to: T1,
+      value: '5',
+      data: '0x1234',
+      operation: 0,
+      safeTxGas: '0',
+      baseGas: '0',
+      gasPrice: '0',
+      gasToken: viem.zeroAddress,
+      refundReceiver: viem.zeroAddress,
+      nonce: '3',
+    });
+    expect(b.calls[0].value).toBe('5');
+    expect(b.approvedOnChain).toEqual([owners[2].address]);
+    expect(b.confirmations).toBe(2);
+    expect(report.unknownSignatures).toEqual([
+      expect.objectContaining({ kind: 'eth_sign', signer: owners[1].address, safeTxHash: otherHash.toLowerCase() }),
+    ]);
+    expect(seen).toEqual([[T1, 5n, '0x1234', 0, 0n, 0n, 0n, viem.zeroAddress, viem.zeroAddress, 3n]]);
+  }, 60_000);
+
+  it('decodes a call whose state address is lower case, and canonicalizes address, array and bytes arguments', async () => {
+    const abi = viem.parseAbi(['function many(address a, address[] list, bytes32 id, bytes raw, uint256 n)']);
+    const X = viem.getAddress('0x000000000000000000000000000000000000dead');
+    const addr = '0x00000000000000000000000000000000000000ab';
+    const data = viem.encodeFunctionData({
+      abi,
+      functionName: 'many',
+      args: [addr, [addr], `0x${'AB'.repeat(32)}`, '0xABCD', 12n],
+    });
+    const cap = capture([{ ...tx(A, X, data), value: 5n }], {
+      state: {
+        'deploy.x': {
+          version: 1,
+          hash: null,
+          artifacts: { contracts: { x: { address: X.toLowerCase(), abi } } },
+        },
+      } as unknown as DeploymentState,
+    });
+
+    const report = await plan(cap);
+
+    const [b] = batches(report);
+    expect(b.calls[0].func).toBe('many');
+    expect(b.calls[0].args).toEqual([
+      viem.getAddress(addr),
+      [viem.getAddress(addr)],
+      `0x${'ab'.repeat(32)}`,
+      '0xabcd',
+      '12',
+    ]);
+    expect(b.calls[0].value).toBe('5');
+    expect(b.tx.value).toBe('5');
   }, 60_000);
 });
