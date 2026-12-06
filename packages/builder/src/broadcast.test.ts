@@ -723,6 +723,7 @@ describe('broadcast.ts', () => {
           provider: h.provider,
           chainId: CHAIN.id,
           getSigner: async () => h.signer,
+          getDefaultSigner: async () => h.signer,
           snapshots,
           allowPartialDeploy: false,
           broadcastPolicy: { retries: 3, minTimeout: 1, factor: 1 },
@@ -736,6 +737,14 @@ describe('broadcast.ts', () => {
       const r = runtimeFor(h);
       await send(r);
       await send(r);
+      expect(rawNonces(h)).toEqual([5, 6]);
+    });
+
+    it('manages the default signer of a live runtime too', async () => {
+      const h = makeHarness({ signer: unmanaged });
+      const r = runtimeFor(h);
+      await r.sendTransaction(await r.getDefaultSigner({}), request);
+      await r.sendTransaction(await r.getDefaultSigner({}), request);
       expect(rawNonces(h)).toEqual([5, 6]);
     });
 
