@@ -104,6 +104,10 @@ export function makeHarness(
           case 'eth_call':
             callRequests.push((params as [Record<string, unknown>])[0]);
             return callResults.shift() ?? '0x';
+          case 'eth_getBalance':
+            return '0xde0b6b3a7640000';
+          case 'eth_gasPrice':
+            return '0x1';
           case 'eth_estimateGas':
             return '0x5208';
           case 'eth_getBlockByNumber':
