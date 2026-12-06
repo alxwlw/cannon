@@ -1,4 +1,5 @@
 import { bigintReplacer } from './value';
+import type { SafeBatchStage, SafeCallRow, SafeReport, SignatureRow, SignerStage } from './safe/types';
 import { PendingChange, PlanReport, StepResult } from './types';
 
 const MAX_CELL = 200;
@@ -9,6 +10,7 @@ export function buildReport(a: {
   block: bigint;
   steps: StepResult[];
   pending: PendingChange[];
+  safe?: SafeReport;
   transportFailures?: number;
   generatedAt?: Date;
   mode?: PlanReport['mode'];
@@ -21,6 +23,16 @@ export function buildReport(a: {
   for (const p of a.pending) {
     const key = `pending:${p.change}`;
     counts[key] = (counts[key] ?? 0) + 1;
+  }
+  if (a.safe) {
+    const batches = a.safe.stages.filter((x): x is SafeBatchStage => x.kind === 'batch');
+    const tally: [string, number][] = [
+      ['safe:batch', batches.length],
+      ['safe:error', a.safe.errors.length],
+      ['safe:refused-signature', batches.reduce((n, b) => n + b.signatures.filter((x) => !x.accepted).length, 0)],
+      ['safe:unknown-signature', a.safe.unknownSignatures.length],
+    ];
+    for (const [key, n] of tally) if (n > 0) counts[key] = n;
   }
   if (a.transportFailures) counts['rpc:transport-error'] = a.transportFailures;
   const summary: Record<string, number> = {};
@@ -36,6 +48,7 @@ export function buildReport(a: {
     summary,
     steps: a.steps,
     pending: a.pending,
+    ...(a.safe ? { safe: a.safe } : {}),
   };
 }
 
@@ -87,6 +100,96 @@ function table(header: string[], rows: string[]): string[] {
 function section(title: string, steps: StepResult[]): string[] {
   if (steps.length === 0) return [];
   return [`## ${title}`, '', ...table(ROW_HEADER, steps.map(row)), ''];
+}
+
+function callCell(c: SafeCallRow): string {
+  if (!c.func) return c.data;
+  return `${c.func}(${(c.args ?? []).map((x) => json(x)).join(', ')})`;
+}
+
+function callsTable(calls: SafeCallRow[]): string[] {
+  return table(
+    ['step', 'target', 'call', 'value'],
+    calls.map(
+      (c) =>
+        `| ${[c.step, c.to === null ? '(creation)' : c.contract ? `${c.contract} (${c.to})` : c.to, callCell(c), c.value]
+          .map(cell)
+          .join(' | ')} |`
+    )
+  );
+}
+
+function signaturesTable(rows: SignatureRow[], withHash: boolean): string[] {
+  const header = [...(withHash ? ['safeTxHash'] : []), 'signer', 'kind', 'owner', 'accepted', 'error'];
+  return table(
+    header,
+    rows.map((r) => {
+      const cells = [
+        ...(withHash ? [r.safeTxHash] : []),
+        r.signer ?? '',
+        r.kind,
+        r.owner ? 'yes' : 'no',
+        r.accepted ? 'yes' : 'no',
+        r.error ?? '',
+      ];
+      return `| ${cells.map(cell).join(' | ')} |`;
+    })
+  );
+}
+
+function batchLines(n: number, b: SafeBatchStage): string[] {
+  const lines = [
+    `### Stage ${n}: batch of Safe ${b.safe}, nonce ${b.nonce}`,
+    '',
+    ...callsTable(b.calls),
+    '',
+    `- domain hash: ${b.domainHash}`,
+    `- message hash: ${b.messageHash}`,
+    `- safeTxHash: ${b.safeTxHash}`,
+    '',
+    'Propose it to the Safe (the RPC URL is yours to fill in):',
+    '',
+    '```',
+    b.propose,
+    '```',
+    '',
+    'A transaction already proposed can be checked with `cast safe simulate` before it is signed.',
+    '',
+  ];
+  if (b.signatures.length > 0) lines.push(...signaturesTable(b.signatures, false), '');
+  if (b.approvedOnChain.length > 0) lines.push(`Approved on chain: ${b.approvedOnChain.join(', ')}`, '');
+  lines.push(`Signatures: ${b.confirmations} of ${b.threshold}`, '');
+  return lines;
+}
+
+function signerLines(n: number, s: SignerStage): string[] {
+  return [`### Stage ${n}: transactions of ${s.signer} (not a Safe)`, '', ...callsTable(s.calls), ''];
+}
+
+function safeLines(safe: SafeReport): string[] {
+  const lines = ['## Safe', ''];
+  if (safe.errors.length > 0) {
+    lines.push('**The Safe section is incomplete, exit 1:**', '');
+    for (const e of safe.errors) lines.push(`- ${e.step ? `${e.step}: ` : ''}${e.detail.replace(/\r?\n|\r/g, ' ')}`);
+    lines.push('');
+  }
+  for (const s of safe.safes) {
+    lines.push(
+      `### Safe ${s.address}`,
+      '',
+      `- version: ${s.version}`,
+      `- threshold: ${s.threshold} of ${s.owners.length} owners`,
+      `- owners: ${s.owners.join(', ')}`,
+      `- nonce: ${s.nonce}`,
+      `- MultiSendCallOnly: ${s.multiSend ?? (s.multiSendUnresolved ? 'not resolved, see the errors above' : 'not needed')}`,
+      ''
+    );
+  }
+  safe.stages.forEach((st, i) => lines.push(...(st.kind === 'batch' ? batchLines(i + 1, st) : signerLines(i + 1, st))));
+  if (safe.unknownSignatures.length > 0) {
+    lines.push('### Signatures under hashes no batch has', '', ...signaturesTable(safe.unknownSignatures, true), '');
+  }
+  return lines;
 }
 
 export function toMarkdown(report: PlanReport): string {
@@ -142,6 +245,8 @@ export function toMarkdown(report: PlanReport): string {
     }
     lines.push('');
   }
+
+  if (report.safe) lines.push(...safeLines(report.safe));
 
   lines.push(
     ...section(

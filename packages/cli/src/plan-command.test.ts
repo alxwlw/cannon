@@ -307,6 +307,26 @@ describe('cannon plan command', () => {
     expect(process.exitCode).toBe(2);
   });
 
+  it('--safe is checksummed before plan() sees it: a lower-case address is named in its checksum form', async () => {
+    await buildFixtureRecord(url, def('plan-cli-safe-sum'), local);
+    const file = path.join(tmp, 'plan-cli-safe-sum.toml');
+    await fs.writeFile(
+      file,
+      toml.stringify({
+        name: 'plan-cli-safe-sum',
+        version: '1.0.0',
+        deploy: { fixture: { artifact: 'PlanFixture', args: [OWNER] } },
+        invoke: { setValue: { target: ['fixture'], func: 'setValue', args: ['42'] } },
+      } as unknown as toml.JsonMap)
+    );
+    const sum = viem.getAddress('0x41675C099F32341bf84BFc5382aF534df5C7461a');
+    expect(sum).not.toBe(sum.toLowerCase());
+    // no code on this node at that address: the refusal names the address as plan() got it
+    await expect(
+      run('plan-cli-safe-sum:1.0.0', '-n', url, '--cannonfile', file, '--safe', sum.toLowerCase())
+    ).rejects.toThrow(`--safe ${sum} is not a Safe at block`);
+  });
+
   it('refuses without --rpc-url', async () => {
     await expect(run('pkg:1.0.0')).rejects.toThrow('--rpc-url is required');
     expect(printed()).toBe('');
@@ -329,6 +349,55 @@ describe('cannon plan command', () => {
     // plan() would go to this URL: another error would mean the flag check did not stop the command first
     await expect(run('pkg:1.0.0', '-n', 'http://rpc.invalid', flag, value)).rejects.toThrow(
       new Error(`${flag} must be a non-negative integer, got "${value}"`)
+    );
+    expect(printed()).toBe('');
+  });
+
+  it.each([
+    ['--safe', 'not-an-address', '--safe must be an address, got "not-an-address"'],
+    ['--safe', '0x1234', '--safe must be an address, got "0x1234"'],
+    ['--safe-multisend', '0xzz', '--safe-multisend must be an address, got "0xzz"'],
+    ['--safe-nonce', '-1', '--safe-nonce must be a non-negative integer, got "-1"'],
+    ['--safe-nonce', '1.5', '--safe-nonce must be a non-negative integer, got "1.5"'],
+  ])('refuses %s %s with a named one-line error, before the run', async (flag, value, message) => {
+    // plan() would go to this URL: another error would mean the flag check did not stop the command first
+    await expect(run('pkg:1.0.0', '-n', 'http://rpc.invalid', '--safe-nonce', '0', flag, value)).rejects.toThrow(
+      new Error(message)
+    );
+    expect(printed()).toBe('');
+  });
+
+  it('the --safe usage errors show before the RPC is asked anything', async () => {
+    // the RPC does not exist: a read of it would fail with a transport error instead of the usage error
+    const rpc = ['-n', 'http://rpc.invalid'];
+    const file = path.join(tmp, 'usage.toml');
+    await expect(run('pkg:1.0.0', ...rpc, '--safe-nonce', '5')).rejects.toThrow(new Error('--safe-nonce needs --safe'));
+    await expect(run('pkg:1.0.0', ...rpc, '--safe-signatures', 'x.json')).rejects.toThrow(
+      new Error('--safe-signatures needs --safe')
+    );
+    await expect(run('pkg:1.0.0', ...rpc, '--safe-multisend', '0x9641d764fc13c8B624c04430C7356C1C7C8102e2')).rejects.toThrow(
+      new Error('--safe-multisend needs --safe')
+    );
+    await expect(run('pkg:1.0.0', ...rpc, '--safe', '0x41675C099F32341bf84BFc5382aF534df5C7461a')).rejects.toThrow(
+      new Error('--safe needs --cannonfile: the batches are the steps the cannonfile adds to the record')
+    );
+    await expect(run(file, ...rpc, '--safe', '0x41675C099F32341bf84BFc5382aF534df5C7461a')).rejects.toThrow(
+      /^--safe needs a package record and --cannonfile: .*usage\.toml is a cannonfile run without a record/
+    );
+    expect(printed()).toBe('');
+  });
+
+  it('the --safe flags reach plan(): each one is named by the refusal that needs --safe', async () => {
+    const sigs = path.join(tmp, 'sigs.json');
+    const safe = '0x41675C099F32341bf84BFc5382aF534df5C7461a';
+    await buildFixtureRecord(url, def('plan-cli-safe-flags'), local);
+    const ref = ['plan-cli-safe-flags:1.0.0', '-n', url];
+    await expect(run(...ref, '--safe-nonce', '5')).rejects.toThrow(new Error('--safe-nonce needs --safe'));
+    await expect(run(...ref, '--safe-signatures', sigs)).rejects.toThrow(new Error('--safe-signatures needs --safe'));
+    await expect(run(...ref, '--safe-multisend', safe)).rejects.toThrow(new Error('--safe-multisend needs --safe'));
+    // a lower-case address is an address, and reaches plan(): which then wants a cannonfile
+    await expect(run(...ref, '--safe', safe.toLowerCase())).rejects.toThrow(
+      new Error('--safe needs --cannonfile: the batches are the steps the cannonfile adds to the record')
     );
     expect(printed()).toBe('');
   });
@@ -425,5 +494,11 @@ describe('cannon plan command', () => {
     expect(packageRef.description).toContain('without a record');
     const anchors = (config.options ?? []).find((o) => o.flags === '--anchors <file>');
     expect(anchors?.description).toContain('contracts.');
+    for (const flag of ['--safe <address>', '--safe-nonce <n>', '--safe-signatures <file>', '--safe-multisend <address>']) {
+      expect((config.options ?? []).find((o) => o.flags === flag)?.description).toBeTruthy();
+    }
+    const sigs = (config.options ?? []).find((o) => o.flags === '--safe-signatures <file>');
+    expect(sigs?.description).toContain('makes the exit code 2');
+    expect(sigs?.description).toContain('under a hash no batch has');
   });
 });

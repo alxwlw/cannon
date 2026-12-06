@@ -44,6 +44,7 @@
     "node": ">=22"
   },
   "devDependencies": {
+    "@safe-global/safe-contracts": "1.4.1",
     "@types/adm-zip": "^0.5.7",
     "@types/big.js": "^6.2.2",
     "@types/debug": "^4.1.12",

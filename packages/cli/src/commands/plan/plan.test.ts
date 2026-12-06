@@ -7,7 +7,7 @@ import { DeploymentInfo, RawChainDefinition } from '@usecannon/builder';
 import { CannonRpcNode, runRpc } from '../../rpc';
 import commandsConfig from '../config';
 import fixture from './__fixtures__/PlanFixture.json';
-import { buildFixtureRecord, fixtureClients, fixtureSources, fixtureStorage } from './__fixtures__/record';
+import { buildFixtureRecord, FIXTURE_ACCOUNT, fixtureClients, fixtureSources, fixtureStorage } from './__fixtures__/record';
 import { plan, PlanOptions } from './index';
 import { exitCodeOf } from './rows';
 
@@ -50,7 +50,7 @@ describe('plan() orchestration', () => {
     const exited = new Promise((resolve) => node.once('exit', resolve));
     node.kill('SIGTERM');
     await exited;
-  });
+  }, 60_000);
 
   it('an untouched record: exit 0, no pending without a cannonfile', async () => {
     const storage = fixtureStorage();
@@ -440,6 +440,79 @@ describe('plan() orchestration', () => {
     expect(exitCodeOf(after)).toBe(2);
   });
 
+  describe('--safe flags', () => {
+    const safeAddr = viem.getAddress('0x41675C099F32341bf84BFc5382aF534df5C7461a');
+    const cannonfileOf = async (name: string) => {
+      const file = path.join(tmp, `${name}.toml`);
+      await fs.writeFile(
+        file,
+        [
+          `name = "${name}"`,
+          'version = "1.0.0"',
+          '[deploy.fixture]',
+          'artifact = "PlanFixture"',
+          `args = ["${OWNER}"]`,
+          '[invoke.setValue]',
+          'target = ["fixture"]',
+          'func = "setValue"',
+          'args = ["42"]',
+          '',
+        ].join('\n')
+      );
+      return file;
+    };
+
+    it('--safe needs a record and a cannonfile', async () => {
+      const storage = fixtureStorage();
+      await buildFixtureRecord(url, def('plan-safe-needs'), storage);
+      const sources = await fixtureSources(url, storage);
+      const file = await cannonfileOf('plan-safe-needs');
+      const fork = jest.spyOn(sources, 'fork');
+
+      // a cannonfile run without a record
+      await expect(plan(options({ packageRef: file, safe: safeAddr }), sources)).rejects.toThrow(
+        /^--safe needs a package record and --cannonfile: .*plan-safe-needs\.toml is a cannonfile run without a record/
+      );
+      // a record without --cannonfile
+      await expect(plan(options({ packageRef: 'plan-safe-needs:1.0.0', safe: safeAddr }), sources)).rejects.toThrow(
+        '--safe needs --cannonfile: the batches are the steps the cannonfile adds to the record'
+      );
+      expect(fork).not.toHaveBeenCalled();
+    });
+
+    it('--safe-nonce, --safe-signatures and --safe-multisend need --safe', async () => {
+      const storage = fixtureStorage();
+      await buildFixtureRecord(url, def('plan-safe-stray'), storage);
+      const sources = await fixtureSources(url, storage);
+      const ref = 'plan-safe-stray:1.0.0';
+      await expect(plan(options({ packageRef: ref, safeNonce: 0n }), sources)).rejects.toThrow(
+        new Error('--safe-nonce needs --safe')
+      );
+      await expect(plan(options({ packageRef: ref, safeSignatures: 'sigs.json' }), sources)).rejects.toThrow(
+        new Error('--safe-signatures needs --safe')
+      );
+      await expect(plan(options({ packageRef: ref, safeMultisend: safeAddr }), sources)).rejects.toThrow(
+        new Error('--safe-multisend needs --safe')
+      );
+      await expect(plan(options({ packageRef: ref, safeNonce: 1n, safeMultisend: safeAddr }), sources)).rejects.toThrow(
+        new Error('--safe-nonce, --safe-multisend need --safe')
+      );
+    });
+
+    it('--safe on an address that is not a Safe is refused before the fork', async () => {
+      const storage = fixtureStorage();
+      await buildFixtureRecord(url, def('plan-safe-eoa'), storage);
+      const sources = await fixtureSources(url, storage);
+      const file = await cannonfileOf('plan-safe-eoa');
+      const fork = jest.spyOn(sources, 'fork');
+      const eoa = FIXTURE_ACCOUNT.address;
+      await expect(
+        plan(options({ packageRef: 'plan-safe-eoa:1.0.0', cannonfile: file, safe: eoa }), sources)
+      ).rejects.toThrow(`--safe ${eoa} is not a Safe at block ${sources.chain.blockNumber}`);
+      expect(fork).not.toHaveBeenCalled();
+    });
+  });
+
   it('is read-only: no wallet client, no account from a key, and the command has no key option', async () => {
     const wallet = jest.spyOn(viem, 'createWalletClient');
     const account = jest.spyOn(viemAccounts, 'privateKeyToAccount');
@@ -489,6 +562,14 @@ describe('plan() orchestration', () => {
     expect(account).not.toHaveBeenCalled();
     const flags = (commandsConfig.plan.options ?? []).map((o) => o.flags);
     expect(flags.length).toBeGreaterThan(5);
+    expect(flags).toEqual(
+      expect.arrayContaining([
+        '--safe <address>',
+        '--safe-nonce <n>',
+        '--safe-signatures <file>',
+        '--safe-multisend <address>',
+      ])
+    );
     expect(flags.filter((f) => /key|signer|sender/i.test(f))).toEqual([]);
   });
 });

@@ -102,15 +102,23 @@ Options:
 - `--no-bytecode` — Skip the deployed bytecode checks
 - `--out <dir>` — Also write `plan.json` and `plan.md` into this directory
 - `--json` — Print the report as JSON instead of Markdown
+- `--safe <address>` — Safe 1.3.0 or 1.4.1 that signs the steps without a `from`: adds the `safe` section, see "Safe
+  batches" below (needs a package record and `--cannonfile`)
+- `--safe-nonce <n>` — With `--safe`: the nonce of the first batch of that Safe (default: its `nonce()` at the checked
+  block; not below it)
+- `--safe-signatures <file>` — With `--safe`: collected signatures to check, see "Safe batches"
+- `--safe-multisend <address>` — With `--safe`: `MultiSendCallOnly` to batch through instead of the canonical one
 
 Exit codes:
 - `0` — nothing drifted and nothing is pending; `unchecked`, `skipped`, `error`, `unresolved` and `may-change` rows,
   and orphans that conflict with no declared step, keep 0
-- `2` — a drift, an orphan whose effect explains a declared step's drift, or a step the cannonfile adds, changes or removes
+- `2` — a drift, an orphan whose effect explains a declared step's drift, or a step the cannonfile adds, changes or removes;
+  with `--safe`, also a signature a batch refuses (`accepted: false`) or a signature under a hash no batch has
 - `1` — the run failed: bad options, an RPC on another chain, a record, registry or block that cannot be read; or a read
   that failed on the RPC transport after retries (HTTP error, timeout, rate limit), a read of the live chain or one the
   fork of a cannonfile run made of it — the report is still printed and its summary counts the reads under
-  `rpc:transport-error`; this takes precedence over `2`: exit 1 even when a drift or a pending change was found
+  `rpc:transport-error`; this takes precedence over `2`: exit 1 even when a drift or a pending change was found.
+  With `--safe`, also a non-empty `safe.errors` (see "Safe batches"), with the same precedence
 
 With `--cannonfile`, a step whose state cannot be computed (an artifact the record lacks, a module not deployed yet)
 is judged by its config: configured otherwise than recorded (`depends` aside) it is `changed`, the same config below
@@ -176,6 +184,51 @@ Without a record (a cannonfile in place of the package):
   ```json
   { "contracts.Proxy": "0x…", "imports.oracle.contracts.Oracle": "0x…" }
   ```
+
+Safe batches (`--safe`):
+- For a team that deploys through a Safe: with a package record and `--cannonfile`, the steps the cannonfile adds or
+  changes are run over the record on a local anvil fork of the chain at block B (the fork is needed only with
+  `--safe`), with `--safe` as the signer of every step without a `from`, and every transaction the run sends is
+  recorded with its step. Consecutive transactions of one Safe are one batch; a transaction of another signer closes
+  it, so the report is a sequence of stages: a batch of a Safe, the transactions of an EOA, the next batch.
+- It is refused (exit 1) before anything is read: `--safe` without `--cannonfile`, `--safe` with a cannonfile in place
+  of the package (every step would run, and the batch would be the whole deployment), `--safe-nonce`,
+  `--safe-signatures` or `--safe-multisend` without `--safe`, a `--safe` or `--safe-multisend` that is not an address,
+  and `--safe-nonce` that is not a non-negative integer. Once the chain is read: an address that is not a Safe (no code
+  or no `VERSION()`) or a Safe of another version than 1.3.0 or 1.4.1 (L2 variants included), and a `--safe-nonce`
+  below the `nonce()` of the Safe at block B.
+- A batch of one transaction is that call. A batch of several is a call of `MultiSendCallOnly` (canonical address of
+  the Safe version; a 1.3.0 Safe has two, the one with code at block B is taken; `--safe-multisend` overrides it) with
+  the calls packed back to back, each an operation 0 (CALL); the outer call is a DELEGATECALL, as in every Safe batch.
+  The gas fields of the Safe transaction are 0, `gasToken` and `refundReceiver` are the zero address. The first batch
+  of the `--safe` Safe has `--safe-nonce` or `nonce()` at B, the next ones +1; a Safe found by the `from` of a step
+  always starts at its `nonce()` at B.
+- Per batch the report has the nonce, the calls (`to`, `value`, `data`, the step, and the decoded `func` and `args` when
+  the ABI of the target is in the record or the build), the whole Safe transaction, the domain hash, the message hash,
+  the `safeTxHash` (checked against the Safe's own `getTransactionHash`: a difference is an error), the signatures,
+  the owners that approved the hash on chain, and `confirmations` of `threshold`. The Markdown has one line to propose
+  it, with a placeholder for the RPC URL (yours is never printed), and a pointer to `cast safe simulate` for a
+  transaction already proposed:
+
+  ```bash
+  cast safe propose <safe> <to> --data <data> --value <value> --operation call|delegate-call --nonce <n> --rpc-url "$RPC_URL"
+  ```
+
+- `--safe-signatures <file>` is JSON: keys are `safeTxHash` values (any case), values an array of 65-byte signatures or
+  one hex string with them concatenated. Each is checked against the Safe itself (`checkNSignatures`): ECDSA, `eth_sign`,
+  `approveHash` approvals and contract (EIP-1271) signatures are told apart, whether the signer is an owner is shown,
+  and one owner counts once toward `confirmations` however many signatures they gave. A file that is not valid fails
+  the run, naming it. A signature under a hash no batch has (for example a signature for another nonce) is listed under
+  `unknownSignatures`.
+- Errors: a step that does not run on the fork (a revert, a Safe that is not an owner of its target, a step of an EOA
+  on which a step of the Safe depends), a send the plan cannot attribute to a signer, a creation by a Safe (use
+  `create2`), a `MultiSendCallOnly` without code, a hash that differs from the Safe's own. They are `safe.errors` (`step`
+  and `detail`), listed first in the `## Safe` section, and the run exits 1. A batch left out for such an error still takes its nonce, so a later batch of that Safe keeps its own nonce and executes only after the missing one.
+- Fewer signatures than the threshold change nothing (only the `confirmations of threshold` line); a refused signature
+  or an unknown one is exit 2. The summary counts `safe:batch`, `safe:error`, `safe:refused-signature` and
+  `safe:unknown-signature` when they are not 0. The JSON report stays `version: 1`; without `--safe` it has no `safe` key.
+- Cannon only reports: nothing is signed or sent, there is no key, the live RPC receives reads only, and the signer
+  accounts are impersonated on the local fork alone.
 
 Hints module:
 

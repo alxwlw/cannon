@@ -40,7 +40,7 @@ export interface Synthesized {
  * URL it computes against the one `put` returns), and reads memory first, then the wrapped loader. It never calls the
  * wrapped loader's `put`.
  */
-function memoryLayer(inner: CannonLoader, blobs: Map<string, string>): CannonLoader {
+export function memoryLayer(inner: CannonLoader, blobs: Map<string, string>): CannonLoader {
   return {
     getLabel: () => `memory over ${inner.getLabel()}`,
     async put(misc: unknown) {
@@ -53,6 +53,22 @@ function memoryLayer(inner: CannonLoader, blobs: Map<string, string>): CannonLoa
       return blob === undefined ? inner.read(url) : JSON.parse(blob);
     },
   };
+}
+
+/**
+ * Collects the root steps `build()` skipped (`Events.SkipDeploy`) with their errors, as `Synthesized.failed` describes
+ * them. The map fills as the build goes on.
+ */
+export function trackSkipped(runtime: ChainBuilderRuntime): Map<string, string> {
+  const failed = new Map<string, string>();
+  runtime.on(Events.SkipDeploy, (n: string, err: unknown, depth: number) => {
+    if (depth === 0) return void failed.set(n, shortError(err));
+    // `derive()` forwards the events of a cloned package one level deeper: they belong to the root step being run
+    const root = runtime.currentStep;
+    if (!root) throw new Error(`step ${n} was skipped outside of a root step`);
+    if (!failed.has(root)) failed.set(root, `${n}: ${shortError(err)}`);
+  });
+  return failed;
 }
 
 /** A deep copy of the definition whose `deploy.*` and `router.*` steps continue over a contract already at the CREATE2 address. */
@@ -98,7 +114,6 @@ export async function synthesizeRecord(a: {
   const registry = new FallbackRegistry([new InMemoryRegistry(), a.storage.registry]);
   const storage = new CannonStorage(registry, loaders, a.storage.defaultLoaderScheme);
 
-  const failed = new Map<string, string>();
   const runtime = new ChainBuilderRuntime(
     {
       provider: a.fork.client,
@@ -112,13 +127,7 @@ export async function synthesizeRecord(a: {
     loaders,
     a.storage.defaultLoaderScheme
   );
-  runtime.on(Events.SkipDeploy, (n: string, err: unknown, depth: number) => {
-    if (depth === 0) return void failed.set(n, shortError(err));
-    // `derive()` forwards the events of a cloned package one level deeper: they belong to the root step being run
-    const root = runtime.currentStep;
-    if (!root) throw new Error(`step ${n} was skipped outside of a root step`);
-    if (!failed.has(root)) failed.set(root, `${n}: ${shortError(err)}`);
-  });
+  const failed = trackSkipped(runtime);
 
   const state = await build(runtime, patched, {}, await createInitialContext(patched, {}, a.chainId, {}));
   const miscUrl = await runtime.recordMisc();

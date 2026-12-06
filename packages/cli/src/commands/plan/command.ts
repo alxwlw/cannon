@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { plan } from './index';
+import type * as viem from 'viem';
+import { checkSafeFlags, plan } from './index';
 import { exitCodeOf } from './rows';
 import { toJson, toMarkdown } from './report';
 import { liveSources } from './sources';
@@ -18,6 +19,10 @@ export interface PlanCommandOptions {
   out?: string;
   json: boolean;
   anchors?: string;
+  safe?: viem.Address;
+  safeNonce?: bigint;
+  safeSignatures?: string;
+  safeMultisend?: viem.Address;
 }
 
 /**
@@ -28,6 +33,8 @@ export async function runPlanCommand(o: PlanCommandOptions): Promise<0 | 1 | 2> 
   // with --json, stdout carries the report alone: whatever prints on the way (the registry's offline warning, for one)
   // goes to stderr until the report is ready, also when the run fails
   const { out, json, rpcUrl, block, ...planOptions } = o;
+  // no chain needed: a usage error shows before the RPC is asked anything
+  checkSafeFlags(planOptions);
   const restore = json ? divertStdout() : () => undefined;
   let report;
   try {

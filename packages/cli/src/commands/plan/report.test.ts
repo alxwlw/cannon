@@ -1,3 +1,17 @@
+import {
+  batch,
+  EOA,
+  HASH,
+  OTHER_HASH,
+  OWNER_A,
+  OWNER_B,
+  SAFE,
+  safeReport,
+  signature,
+  signerStage,
+  TARGET,
+  OTHER_TARGET,
+} from './__fixtures__/safe-report';
 import { buildReport, toJson, toMarkdown } from './report';
 import { PendingChange, PlanReport, StepResult } from './types';
 
@@ -364,5 +378,187 @@ describe('toMarkdown', () => {
   it('escapes a pipe in a pending step name', () => {
     const md = toMarkdown(report([], [{ step: 'a|b', change: 'added' }]));
     expect(md).toContain('| a\\|b | added |');
+  });
+});
+
+describe('the Safe section', () => {
+  const withSafe = (safe: PlanReport['safe']): PlanReport =>
+    buildReport({
+      pkg: 'demo:1.0.0',
+      chainId: 31337,
+      block: 123n,
+      steps: [],
+      pending: [],
+      safe,
+      generatedAt: new Date('2026-01-02T03:04:05.000Z'),
+    });
+
+  it('a report without Safe has no safe key and no Safe section', () => {
+    const r = report([driftStep()], [{ step: 'invoke.x', change: 'added' }]);
+    expect('safe' in r).toBe(false);
+    expect(Object.keys(r)).toEqual([
+      'version',
+      'package',
+      'chainId',
+      'block',
+      'mode',
+      'generatedAt',
+      'summary',
+      'steps',
+      'pending',
+    ]);
+    expect(Object.keys(JSON.parse(toJson(r)))).not.toContain('safe');
+    expect(toMarkdown(r)).not.toContain('## Safe');
+    expect(Object.keys(r.summary).filter((k) => k.startsWith('safe:'))).toEqual([]);
+  });
+
+  it('toJson carries the safe section as it is', () => {
+    const safe = safeReport({ stages: [batch(), signerStage()] });
+    expect(JSON.parse(toJson(withSafe(safe))).safe).toEqual(safe);
+  });
+
+  it('the Safe section lists errors first, then each stage', () => {
+    const safe = safeReport({
+      errors: [{ step: 'invoke.broken', detail: 'the first error text' }],
+      stages: [
+        batch({
+          approvedOnChain: [OWNER_A, OWNER_B],
+          calls: [
+            ...batch().calls,
+            { step: 'invoke.setLimit', to: OTHER_TARGET, value: '0', data: '0x01', func: 'setLimit', args: ['7', '5'] },
+          ],
+        }),
+        signerStage(),
+      ],
+      unknownSignatures: [signature({ safeTxHash: OTHER_HASH, signer: OWNER_B, accepted: false, error: 'under no batch' })],
+    });
+    const md = toMarkdown(withSafe(safe));
+    const at = (needle: string) => {
+      const i = md.indexOf(needle);
+      expect(i).toBeGreaterThanOrEqual(0);
+      return i;
+    };
+    expect(md).toContain('## Safe');
+    expect(at('the first error text')).toBeLessThan(at('### Stage 1'));
+    expect(at('invoke.broken: the first error text')).toBeGreaterThan(at('## Safe'));
+    // the header of the Safe
+    expect(md).toContain(`### Safe ${SAFE}`);
+    expect(md).toContain('- version: 1.4.1');
+    expect(md).toContain('- threshold: 2 of 3 owners');
+    expect(md).toContain(`- owners: ${OWNER_A}, ${OWNER_B}, ${EOA}`);
+    expect(md).toContain('- nonce: 7');
+    expect(md).toContain('- MultiSendCallOnly: not needed');
+    // the batch
+    expect(md).toContain(`### Stage 1: batch of Safe ${SAFE}, nonce 7`);
+    expect(md).toContain(`| invoke.setValue | fixture (${TARGET}) | setValue("42") | 5 |`);
+    expect(md).toContain(`| invoke.setLimit | ${OTHER_TARGET} | setLimit("7", "5") | 0 |`);
+    expect(md).toContain(`- domain hash: 0x${'aa'.repeat(32)}`);
+    expect(md).toContain(`- message hash: 0x${'bb'.repeat(32)}`);
+    expect(md).toContain(`- safeTxHash: ${HASH}`);
+    expect(md).toContain(`\n${batch().propose}\n`);
+    expect(md).toContain('`cast safe simulate`');
+    expect(md).toContain('| signer | kind | owner | accepted | error |');
+    expect(md).toContain(`| ${OWNER_B} | ecdsa | yes | yes |  |`);
+    expect(md).toContain(`Approved on chain: ${OWNER_A}, ${OWNER_B}`);
+    expect(md).toContain('Signatures: 2 of 2');
+    // the signer stage
+    expect(at('### Stage 1')).toBeLessThan(at('### Stage 2'));
+    expect(md).toContain(`### Stage 2: transactions of ${EOA} (not a Safe)`);
+    expect(md).toContain(`| invoke.fromEoa | ${TARGET} | 0xcafe | 0 |`);
+    // unknown signatures last
+    expect(md).toContain('### Signatures under hashes no batch has');
+    expect(md).toContain('| safeTxHash | signer | kind | owner | accepted | error |');
+    expect(md).toContain(`| ${OTHER_HASH} | ${OWNER_B} | ecdsa | yes | no | under no batch |`);
+    expect(at('### Stage 2')).toBeLessThan(at('### Signatures under hashes no batch has'));
+  });
+
+  it('a batch of a Safe that needs MultiSend names it; a refused signature shows its reason', () => {
+    const multi = '0x9641d764fc13c8B624c04430C7356C1C7C8102e2';
+    const safe = safeReport({
+      safes: [{ ...safeReport().safes[0], multiSend: multi }],
+      stages: [batch({ signatures: [signature({ accepted: false, owner: false, error: 'GS026' })], confirmations: 0 })],
+    });
+    const md = toMarkdown(withSafe(safe));
+    expect(md).toContain(`- MultiSendCallOnly: ${multi}`);
+    expect(md).toContain(`| ${OWNER_A} | ecdsa | no | no | GS026 |`);
+    expect(md).toContain('Signatures: 0 of 2');
+    expect(md).not.toContain('Approved on chain');
+    expect(md).not.toContain('### Signatures under hashes no batch has');
+    expect(md).not.toContain('The Safe section is incomplete');
+  });
+
+  it('a MultiSend that could not be resolved is not called "not needed"', () => {
+    const safe = safeReport({
+      safes: [{ ...safeReport().safes[0], multiSend: null, multiSendUnresolved: true }],
+      stages: [],
+      errors: [{ step: 'invoke.setLimit', detail: 'no MultiSendCallOnly code at 0xdead' }],
+    });
+    const md = toMarkdown(withSafe(safe));
+    expect(md).toContain('- MultiSendCallOnly: not resolved, see the errors above');
+    expect(md).not.toContain('not needed');
+    expect(md).toContain('invoke.setLimit: no MultiSendCallOnly code at 0xdead');
+  });
+
+  it('a batch without signatures has no signature table; an undecoded call shows its data', () => {
+    const safe = safeReport({
+      stages: [
+        batch({
+          signatures: [],
+          confirmations: 0,
+          calls: [{ step: 'invoke.raw', to: null, value: '0', data: '0x6080' }],
+        }),
+      ],
+    });
+    const md = toMarkdown(withSafe(safe));
+    expect(md).not.toContain('| signer | kind |');
+    expect(md).toContain('| invoke.raw | (creation) | 0x6080 | 0 |');
+    expect(md).toContain('Signatures: 0 of 2');
+  });
+
+  it('an error line with a newline stays one line; an error without a step has no prefix', () => {
+    const md = toMarkdown(withSafe(safeReport({ stages: [], errors: [{ detail: 'line one\nline two' }] })));
+    expect(md).toContain('- line one line two');
+    expect(md).toContain('exit 1');
+  });
+
+  it('the Safe section comes after Will change and before Not checked', () => {
+    const r = buildReport({
+      pkg: 'p',
+      chainId: 1,
+      block: 1n,
+      steps: [step({ status: 'unchecked' })],
+      pending: [{ step: 's', change: 'added' }],
+      safe: safeReport(),
+    });
+    const md = toMarkdown(r);
+    const at = ['## Will change', '## Safe', '## Not checked'].map((h) => md.indexOf(h));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it('summary counts Safe batches, errors and bad signatures', () => {
+    const safe = safeReport({
+      errors: [{ detail: 'a' }, { detail: 'b' }],
+      stages: [
+        batch({ signatures: [signature({ accepted: false }), signature({ accepted: false }), signature()] }),
+        signerStage(),
+        batch({ signatures: [signature({ accepted: false })] }),
+      ],
+      unknownSignatures: [signature({ safeTxHash: OTHER_HASH, accepted: false })],
+    });
+    expect(withSafe(safe).summary).toEqual({
+      'safe:batch': 2,
+      'safe:error': 2,
+      'safe:refused-signature': 3,
+      'safe:unknown-signature': 1,
+    });
+    const md = toMarkdown(withSafe(safe));
+    expect(md).toContain('| safe:batch | 2 |');
+    expect(md).toContain('| safe:refused-signature | 3 |');
+  });
+
+  it('summary leaves out a Safe count that is 0', () => {
+    expect(withSafe(safeReport({ stages: [signerStage()] })).summary).toEqual({});
+    expect(withSafe(safeReport()).summary).toEqual({ 'safe:batch': 1 });
   });
 });

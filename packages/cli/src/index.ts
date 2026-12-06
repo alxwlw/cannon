@@ -643,6 +643,13 @@ function nonNegativeInteger(flag: string, value: string): number {
   return n;
 }
 
+/** A `cannon plan` option value that is an address, checksummed, else a one-line error naming the flag. */
+function planAddress(flag: string, value: string | undefined): viem.Address | undefined {
+  if (value === undefined) return undefined;
+  if (!viem.isAddress(value)) throw new Error(`${flag} must be an address, got "${value}"`);
+  return viem.getAddress(value);
+}
+
 applyCommandsConfig(program.command('plan'), commandsConfig.plan).action(async function (packageRef, options) {
   try {
     spinner?.update({ text: 'Planning...' });
@@ -652,6 +659,10 @@ applyCommandsConfig(program.command('plan'), commandsConfig.plan).action(async f
     const block = options.block !== undefined ? BigInt(nonNegativeInteger('--block', options.block)) : undefined;
     const depth = options.depth !== undefined ? nonNegativeInteger('--depth', options.depth) : undefined;
     const chainId = options.chainId !== undefined ? nonNegativeInteger('--chain-id', options.chainId) : undefined;
+    const safe = planAddress('--safe', options.safe);
+    const safeMultisend = planAddress('--safe-multisend', options.safeMultisend);
+    const safeNonce =
+      options.safeNonce !== undefined ? BigInt(nonNegativeInteger('--safe-nonce', options.safeNonce)) : undefined;
 
     // the report goes to stdout: nothing of the spinner may share the stream
     logSpinnerEnd();
@@ -667,6 +678,10 @@ applyCommandsConfig(program.command('plan'), commandsConfig.plan).action(async f
       out: options.out,
       json: Boolean(options.json),
       anchors: options.anchors,
+      safe,
+      safeNonce,
+      safeSignatures: options.safeSignatures,
+      safeMultisend,
     });
   } catch (err) {
     logSpinnerEnd();

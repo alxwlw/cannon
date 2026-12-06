@@ -1,4 +1,5 @@
 import * as viem from 'viem';
+import type { SafeReport } from './safe/types';
 
 export type StepStatus = 'in-sync' | 'drift' | 'unchecked' | 'skipped' | 'superseded' | 'orphan' | 'error' | 'unresolved';
 
@@ -51,6 +52,8 @@ export interface PlanReport {
   summary: Record<string, number>;
   steps: StepResult[];
   pending: PendingChange[];
+  /** Only with --safe: the Safe batches of the cannonfile over the record, and the checks of the signatures. */
+  safe?: SafeReport;
 }
 
 export type Check =
