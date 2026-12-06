@@ -1,65 +1,28 @@
 import _ from 'lodash';
 import * as viem from 'viem';
 import { DeploymentInfo, RawChainDefinition } from '@usecannon/builder';
-import { CannonRpcNode, runRpc } from '../../rpc';
 import fixture from './__fixtures__/PlanFixture.json';
 import { buildFixtureRecord, fixtureClients } from './__fixtures__/record';
+import {
+  ADDRESS_A,
+  brief,
+  byStep,
+  CHAIN_ID,
+  OWNER,
+  startWalkChain,
+  VALUE_ABI,
+  VARIANTS,
+  WalkChain,
+  walkRows as walkRecord,
+} from './__fixtures__/walk';
 import { HintContext, HintsModule } from './hints';
 import { ChainReader, createChainReader } from './read';
 import { StepResult } from './types';
-import { toRows } from './rows';
-import { walkRecord as walkFindings, WalkOptions } from './walk';
+import { WalkOptions } from './walk';
 
-// the rows of the walk alone: the (enumeration) rows that linking adds after them are not what these tests are about
-const walkRecord = async (...a: Parameters<typeof walkFindings>) =>
-  toRows(await walkFindings(...a)).filter((r) => r.step !== '(enumeration)');
-
-const CHAIN_ID = 13370;
-const OWNER = viem.getAddress('0x0000000000000000000000000000000000000b0b');
-const ADDRESS_A = viem.getAddress('0x00000000000000000000000000000000000a11ce');
-const THING = viem.padHex('0x2a', { size: 32 });
 const NORMALIZED = 'normalized by contract (matches recorded event)';
 const NOT_EXECUTED = 'declared, not in record (never executed)';
 const abi = fixture.abi as viem.Abi;
-const VALUE_ABI = abi.filter((f) => f.type === 'function' && (f.name === 'setValue' || f.name === 'getValue'));
-
-const DEF: RawChainDefinition = {
-  name: 'plan-walk',
-  version: '1.0.0',
-  deploy: { fixture: { artifact: 'PlanFixture', args: [OWNER] } },
-  invoke: {
-    setValue: { target: ['fixture'], func: 'setValue', args: ['42'] },
-    setLimit: { target: ['fixture'], func: 'setLimit', args: ['7', '5'] },
-    allowA: { target: ['fixture'], func: 'addToAllowlist', args: [ADDRESS_A] },
-    setDelay: { target: ['fixture'], func: 'setDelay', args: ['0'] },
-    init: { target: ['fixture'], func: 'initializeThing', args: [THING] },
-  },
-};
-
-const VARIANTS: RawChainDefinition = {
-  name: 'plan-walk-variants',
-  version: '1.0.0',
-  deploy: {
-    fixture: { artifact: 'PlanFixture', args: [OWNER] },
-    fixture2: { artifact: 'PlanFixture', args: [ADDRESS_A] },
-  },
-  invoke: {
-    setDelay: { target: ['fixture', 'fixture2'], func: 'setDelay', args: ['0'] },
-    byJsonAbi: {
-      target: ['<%= contracts.fixture2.address %>'],
-      abi: JSON.stringify(VALUE_ABI),
-      func: 'setValue',
-      args: ['43'],
-    },
-    byPathAbi: {
-      target: ['<%= contracts.fixture2.address %>'],
-      abi: 'fixture2',
-      func: 'setLimit(uint128,uint256)',
-      args: ['8', '6'],
-    },
-    otherChain: { target: ['fixture'], func: 'setValue', args: ['44'], chains: [1] },
-  },
-};
 
 const LEGACY: RawChainDefinition = {
   name: 'plan-walk-legacy',
@@ -67,15 +30,6 @@ const LEGACY: RawChainDefinition = {
   contract: { fixture: { artifact: 'PlanFixture', args: [OWNER] } },
   invoke: { setValue: { target: ['fixture'], func: 'setValue', args: ['45'] } },
 };
-
-const brief = (r: StepResult) => ({
-  step: r.step,
-  kind: r.kind,
-  status: r.status,
-  rule: r.check?.rule,
-  detail: r.detail,
-});
-const byStep = (rows: StepResult[], step: string) => rows.filter((r) => r.step === step);
 
 function failingCall(reader: ChainReader, getter: string): ChainReader {
   return {
@@ -88,39 +42,19 @@ function failingCall(reader: ChainReader, getter: string): ChainReader {
 }
 
 describe('walkRecord', () => {
-  let node: CannonRpcNode;
+  let chain: WalkChain;
   let url: string;
-  let main: Awaited<ReturnType<typeof buildFixtureRecord>>;
-  let baseBlock: bigint;
+  let main: WalkChain['main'];
 
-  const opts = async (over: Partial<WalkOptions> = {}): Promise<WalkOptions> => ({
-    chainId: CHAIN_ID,
-    reader: await createChainReader(url, { block: baseBlock }),
-    readBlob: main.readBlob,
-    hints: {},
-    depth: Infinity,
-    bytecode: true,
-    ...over,
-  });
-  const edited = (edit: (r: DeploymentInfo) => void) => {
-    const r = _.cloneDeep(main.record);
-    edit(r);
-    return r;
-  };
+  const opts = (over: Partial<WalkOptions> = {}) => chain.opts(over);
+  const edited = (edit: (r: DeploymentInfo) => void) => chain.edited(edit);
 
   beforeAll(async () => {
-    node = await runRpc({ port: 0, chainId: CHAIN_ID });
-    url = node.host;
-    main = await buildFixtureRecord(url, DEF);
-    baseBlock = await viem.createPublicClient({ transport: viem.http(url) }).getBlockNumber();
+    chain = await startWalkChain();
+    ({ url, main } = chain);
   }, 60000);
 
-  afterAll(async () => {
-    if (!node) return;
-    const exited = new Promise((resolve) => node.once('exit', resolve));
-    node.kill('SIGTERM');
-    await exited;
-  });
+  afterAll(() => chain?.stop());
 
   it('untouched chain: every declared check in sync, init unchecked, bytecode in sync', async () => {
     const rows = await walkRecord(main.record, 'root', await opts());

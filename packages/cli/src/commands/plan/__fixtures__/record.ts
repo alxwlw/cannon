@@ -20,6 +20,7 @@ import {
 } from '@usecannon/builder';
 import { CliLoader } from '../../../loader';
 import { LocalRegistry } from '../../../registry';
+import { forkAt } from '../fork';
 import { createChainReader } from '../read';
 import { PlanSources } from '../sources';
 import fixture from './PlanFixture.json';
@@ -83,15 +84,24 @@ export function localFixtureStorage(cannonDirectory: string): FixtureStorage {
   };
 }
 
-/** The sources `plan()` reads: the node at `rpcUrl`, on `opts.block` when given, and the fixture storage. */
+/**
+ * The sources `plan()` reads: the node at `rpcUrl`, on `opts.block` when given, the fixture storage, a fork of the node
+ * at that block B, and the `PlanFixture` artifact as the only artifact.
+ */
 export async function fixtureSources(
   rpcUrl: string,
   storage: FixtureStorage = fixtureStorage(),
   opts: { block?: bigint } = {}
 ): Promise<PlanSources> {
+  const chain = await createChainReader(rpcUrl, opts);
   return {
-    chain: await createChainReader(rpcUrl, opts),
+    chain,
     storage: new CannonStorage(storage.registry, { [storage.scheme]: storage.loader }, storage.scheme),
+    fork: () => forkAt(rpcUrl, { chainId: chain.chainId, block: chain.blockNumber }),
+    async artifact(name) {
+      if (name !== 'PlanFixture') throw new Error(`no fixture artifact ${name}`);
+      return artifact;
+    },
   };
 }
 

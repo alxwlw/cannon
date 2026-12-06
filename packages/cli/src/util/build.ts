@@ -233,7 +233,7 @@ const configureLocalBuildSigners = (provider: viem.PublicClient & viem.TestClien
  * @param signers - Optional array of existing signers.
  * @returns {Promise<SignerConfiguration>} - A promise that resolves to the signer configuration.
  */
-function configureDryRunSigners(
+export function configureDryRunSigners(
   provider: viem.PublicClient & viem.TestClient & viem.WalletClient,
   signers: CannonSigner[] | undefined
 ): SignerConfiguration {

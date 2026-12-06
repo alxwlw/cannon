@@ -524,6 +524,22 @@ describe('toRows: a value the report form cannot hold', () => {
   });
 });
 
+describe('toRows: an unresolved verdict', () => {
+  it('an unresolved verdict is an unresolved row with its detail', () => {
+    const [r] = toRows([
+      { of: 'step', pkg: 'p:1@main', step: 'invoke.x', verdict: { status: 'unresolved', detail: 'why' } },
+    ]);
+    expect(r).toMatchObject({ step: 'invoke.x', kind: 'invoke', status: 'unresolved', detail: 'why' });
+  });
+
+  it('unresolved rows leave the exit code alone', () => {
+    const rows = toRows([
+      { of: 'step', pkg: 'p:1@main', step: 'invoke.x', verdict: { status: 'unresolved', detail: 'why' } },
+    ]);
+    expect(exitCodeOf(buildReport({ pkg: 'p:1@main', chainId: 1, block: 1n, steps: rows, pending: [] }))).toBe(0);
+  });
+});
+
 describe('exitCodeOf', () => {
   const step = (over: Partial<StepResult> = {}): StepResult => ({
     pkg: 'demo:1.0.0',

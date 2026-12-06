@@ -49,6 +49,16 @@ describe('buildReport', () => {
     expect(r.generatedAt).toBe('2026-01-02T03:04:05.000Z');
   });
 
+  it('mode is record unless the caller says recordless', () => {
+    const base = { pkg: 'demo', chainId: 1, block: 1n, steps: [], pending: [] };
+    expect(buildReport(base).mode).toBe('record');
+    expect(buildReport({ ...base, mode: 'recordless' }).mode).toBe('recordless');
+  });
+
+  it('counts an unresolved row under kind:unresolved', () => {
+    expect(report([step({ status: 'unresolved', detail: 'why' })]).summary).toEqual({ 'invoke:unresolved': 1 });
+  });
+
   it('defaults generatedAt to now', () => {
     const before = Date.now();
     const r = buildReport({ pkg: 'demo', chainId: 1, block: 1n, steps: [], pending: [] });
@@ -127,6 +137,37 @@ describe('toMarkdown', () => {
     expect(md).not.toContain('## Will change');
     expect(md).not.toContain('## Not checked');
     expect(md.endsWith('|\n')).toBe(true);
+  });
+
+  it('puts an unresolved row in its own section after Will change and before Not checked', () => {
+    const md = toMarkdown(
+      report(
+        [
+          step({ step: 'invoke.u', status: 'unresolved', detail: 'why' }),
+          step({ step: 'invoke.n', status: 'unchecked', detail: 'skipped for a reason' }),
+        ],
+        [{ step: 'deploy.x', change: 'added' }]
+      )
+    );
+    const at = (h: string) => md.indexOf(h);
+    expect(at('## Will change')).toBeGreaterThan(-1);
+    expect(at('## Unresolved')).toBeGreaterThan(at('## Will change'));
+    expect(at('## Not checked')).toBeGreaterThan(at('## Unresolved'));
+    const unresolved = md.slice(at('## Unresolved'), at('## Not checked'));
+    expect(unresolved).toContain('invoke.u');
+    expect(unresolved).not.toContain('invoke.n');
+    expect(md.slice(at('## Not checked'))).not.toContain('invoke.u');
+    expect(toMarkdown(report([step()]))).not.toContain('## Unresolved');
+  });
+
+  it('a recordless report says under the header that every check reads the fork block; a record report does not', () => {
+    const base = { pkg: 'demo:1.0.0', chainId: 31337, block: 123n, steps: [], pending: [] };
+    const line = 'No record: the cannonfile was built on a local fork of block 123, every check reads block 123.';
+    const md = toMarkdown(buildReport({ ...base, mode: 'recordless' }));
+    const lines = md.split('\n');
+    expect(lines[2]).toMatch(/^chain id 31337, block 123, generated /);
+    expect(lines.slice(3, 7)).toEqual(['', line, '', '## Summary']);
+    expect(toMarkdown(buildReport(base))).not.toContain('No record');
   });
 
   it('says the report is incomplete when reads failed on the RPC transport', () => {

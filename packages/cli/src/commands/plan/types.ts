@@ -1,6 +1,6 @@
 import * as viem from 'viem';
 
-export type StepStatus = 'in-sync' | 'drift' | 'unchecked' | 'skipped' | 'superseded' | 'orphan' | 'error';
+export type StepStatus = 'in-sync' | 'drift' | 'unchecked' | 'skipped' | 'superseded' | 'orphan' | 'error' | 'unresolved';
 
 /** Events of the step as recorded in the package: args are stored as strings, so they are compared by shape. */
 export type RecordedEvents = Record<string, { args: unknown[] }[]>;
@@ -46,7 +46,7 @@ export interface PlanReport {
   package: string;
   chainId: number;
   block: string;
-  mode: 'record';
+  mode: 'record' | 'recordless';
   generatedAt: string;
   summary: Record<string, number>;
   steps: StepResult[];
