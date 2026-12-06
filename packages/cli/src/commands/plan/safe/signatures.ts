@@ -148,7 +148,14 @@ export async function splitSignatures(safeTxHash: viem.Hex, blob: viem.Hex): Pro
     // the dynamic parts must cover the rest of the blob: what is left over belongs to no signature
     let cursor = limit;
     for (const [from, to] of parts.sort((x, y) => x[0] - y[0])) {
-      if (from <= cursor) cursor = Math.max(cursor, to);
+      if (from > cursor) {
+        throw new Error(
+          `signatures of ${safeTxHash}: ${
+            from - cursor
+          } bytes at offset ${cursor} lie between dynamic parts and belong to no signature`
+        );
+      }
+      cursor = Math.max(cursor, to);
     }
     if (cursor !== total) {
       throw new Error(`signatures of ${safeTxHash}: ${total - cursor} bytes at the end belong to no signature`);

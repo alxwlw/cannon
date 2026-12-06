@@ -275,6 +275,11 @@ describe('safe signatures', () => {
   it('a blob that cannot be cut into signatures is refused, naming the hash', async () => {
     const sig65 = viem.concat([viem.pad('0x01', { size: 32 }), viem.pad('0x02', { size: 32 }), '0x1b']);
     const contractAtZero = viem.concat([viem.pad(OWNER0.address, { size: 32 }), viem.pad('0x00', { size: 32 }), '0x00']);
+    // two contract slots (static area 130 bytes); dynamic parts of 32 + 2 bytes each, 3 stray bytes between them
+    const slot = (owner: viem.Address, s: number) =>
+      viem.concat([viem.pad(owner, { size: 32 }), viem.numberToHex(s, { size: 32 }), '0x00']);
+    const part = viem.concat([viem.numberToHex(2, { size: 32 }), '0xaabb']);
+    const gapBlob = viem.concat([slot(OWNER0.address, 130), slot(OWNER1.address, 167), part, '0x000000', part]);
     const cases: [string, viem.Hex, string][] = [
       ['leftover after a signature', viem.concat([sig65, '0xdeadbeef']), '4 bytes'],
       ['a short blob', viem.pad('0x01', { size: 64 }), '64 bytes'],
@@ -284,6 +289,7 @@ describe('safe signatures', () => {
         viem.concat([contractSignature(OWNER0.address, '0xaabb'), '0x00']),
         '1 bytes at the end',
       ],
+      ['a gap between dynamic parts', gapBlob, '3 bytes at offset 164 lie between dynamic parts'],
     ];
 
     for (const [, blob, fragment] of cases) {
