@@ -773,6 +773,32 @@ describe('plan() on a Safe of the chain', () => {
     expect(exitCodeOf(report)).toBe(1);
   }, 120_000);
 
+  it('the fork is closed when the run throws after it started', async () => {
+    const { name, storage, file } = await setup();
+    const sources = await fixtureSources(lurl, storage);
+    const real = sources.fork;
+    const closes: jest.SpyInstance[] = [];
+    let forked = false;
+    sources.fork = async () => {
+      const fork = await real();
+      closes.push(jest.spyOn(fork, 'close'));
+      forked = true;
+      return fork;
+    };
+    // once the fork runs, every read of the live chain fails on the transport: planSafe throws it
+    const chain = sources.chain;
+    sources.chain = {
+      ...chain,
+      call: (...args) => {
+        if (!forked) return chain.call(...args);
+        return Promise.reject(Object.assign(new Error('down'), { name: 'HttpRequestError' }));
+      },
+    };
+    await expect(plan(options({ packageRef: `${name}:1.0.0`, cannonfile: file, safe }), sources)).rejects.toThrow('down');
+    expect(closes).toHaveLength(1);
+    expect(closes[0]).toHaveBeenCalledTimes(1);
+  }, 120_000);
+
   it('the fork of the run is closed once', async () => {
     const { name, storage, file } = await setup();
     const sources = await fixtureSources(lurl, storage);

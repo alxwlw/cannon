@@ -307,6 +307,26 @@ describe('cannon plan command', () => {
     expect(process.exitCode).toBe(2);
   });
 
+  it('--safe is checksummed before plan() sees it: a lower-case address is named in its checksum form', async () => {
+    await buildFixtureRecord(url, def('plan-cli-safe-sum'), local);
+    const file = path.join(tmp, 'plan-cli-safe-sum.toml');
+    await fs.writeFile(
+      file,
+      toml.stringify({
+        name: 'plan-cli-safe-sum',
+        version: '1.0.0',
+        deploy: { fixture: { artifact: 'PlanFixture', args: [OWNER] } },
+        invoke: { setValue: { target: ['fixture'], func: 'setValue', args: ['42'] } },
+      } as unknown as toml.JsonMap)
+    );
+    const sum = viem.getAddress('0x41675C099F32341bf84BFc5382aF534df5C7461a');
+    expect(sum).not.toBe(sum.toLowerCase());
+    // no code on this node at that address: the refusal names the address as plan() got it
+    await expect(
+      run('plan-cli-safe-sum:1.0.0', '-n', url, '--cannonfile', file, '--safe', sum.toLowerCase())
+    ).rejects.toThrow(`--safe ${sum} is not a Safe at block`);
+  });
+
   it('refuses without --rpc-url', async () => {
     await expect(run('pkg:1.0.0')).rejects.toThrow('--rpc-url is required');
     expect(printed()).toBe('');
