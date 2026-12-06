@@ -808,8 +808,8 @@ export class OnChainRegistry extends CannonRegistry {
   }
 
   // Every registry write goes through the send entry of `send.ts` (gas settings from `overrides`, retries reported
-  // through `onRetry`). `params` is the same object
-  // that was just simulated, so a revert has already surfaced with a decoded reason by the time we get here.
+  // through `onRetry`). `params` is the same object that was just simulated, so a revert has already surfaced with
+  // a decoded reason by the time we get here.
   private async _broadcast(params: {
     address: viem.Address;
     abi: viem.Abi;

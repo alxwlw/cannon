@@ -1,7 +1,8 @@
 /**
  * The single entry into the send pipeline of the builder. Steps, the create2 bootstrap and the on-chain store reach
  * `sendTransaction` here through `ChainBuilderRuntime.sendTransaction`, the registry writes call it
- * directly: it translates gas settings into fees and hands the request to `broadcastTransaction` (nonce, retry, idempotency, sealed receipt).
+ * directly: it translates gas settings into fees and hands the request to `broadcastTransaction` (nonce, retry,
+ * idempotency, sealed receipt).
  */
 import * as viem from 'viem';
 import { BroadcastContext, BroadcastFees, BroadcastPolicy, broadcastTransaction, BroadcastRequestBase } from './broadcast';
