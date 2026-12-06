@@ -26,6 +26,15 @@ describe('OnChainRegistry writes through the send entry', () => {
     expect(hash).toBe(viem.keccak256(h.rawSends[0]));
   });
 
+  it('sends a registry write with maxPriorityFeePerGas from the overrides', async () => {
+    const h = makeHarness();
+    h.setPriorityFee('0x2');
+    await write(make(h, { overrides: { maxFeePerGas: 7n, maxPriorityFeePerGas: 3n } }));
+    const tx = h.signedTxns()[0] as any;
+    expect(tx.maxFeePerGas).toBe(7n);
+    expect(tx.maxPriorityFeePerGas).toBe(3n);
+  });
+
   it('reports a retry of a registry write through onRetry', async () => {
     const h = makeHarness();
     const onRetry = jest.fn();
