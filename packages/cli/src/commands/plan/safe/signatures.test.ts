@@ -159,14 +159,12 @@ describe('safe signatures', () => {
       txC.refundReceiver,
       txC.nonce,
     ])) as viem.Hex;
-    const messageHash = await viem
-      .createPublicClient({ transport: viem.http(chain.url) })
-      .readContract({
-        address: SAFE_141_FALLBACK_HANDLER,
-        abi: HANDLER_ABI,
-        functionName: 'getMessageHashForSafe',
-        args: [safeB, data],
-      });
+    const messageHash = await viem.createPublicClient({ transport: viem.http(chain.url) }).readContract({
+      address: SAFE_141_FALLBACK_HANDLER,
+      abi: HANDLER_ABI,
+      functionName: 'getMessageHashForSafe',
+      args: [safeB, data],
+    });
     const inner = await STRANGER.sign({ hash: messageHash });
 
     const res = await verifyBatch({
@@ -177,9 +175,7 @@ describe('safe signatures', () => {
       blob: contractSignature(safeB, inner),
     });
 
-    expect(res.signatures).toEqual([
-      { safeTxHash: hashC, signer: safeB, kind: 'contract', owner: true, accepted: true },
-    ]);
+    expect(res.signatures).toEqual([{ safeTxHash: hashC, signer: safeB, kind: 'contract', owner: true, accepted: true }]);
     expect(res.confirmations).toBe(1);
   }, 60_000);
 
@@ -205,6 +201,11 @@ describe('safe signatures', () => {
       },
     ]);
     expect(res.confirmations).toBe(0);
+
+    const beyond = viem.concat([viem.pad(OWNER0.address, { size: 32 }), viem.numberToHex(1000, { size: 32 }), '0x00']);
+    const far = await verify(beyond);
+    expect(far.signatures[0]).toMatchObject({ kind: 'contract', accepted: false });
+    expect(far.signatures[0].error).toBe('contract signature data out of range');
   }, 60_000);
 
   it('splitSignatures reads signatures that sit before the dynamic part of a contract signature', async () => {
