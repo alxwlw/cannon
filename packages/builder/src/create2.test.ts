@@ -1,18 +1,12 @@
-import * as viem from 'viem';
+import { runtimeFor, makeHarness } from './broadcast.test.harness';
 import { ARACHNID_DEFAULT_DEPLOY_ADDR, ensureArachnidCreate2Exists, makeArachnidCreate2Txn } from './create2';
-import { fakeRuntime, makeFakeSigner } from './steps/utils.test.helper';
+import { Events } from './runtime';
+import { fakeRuntime } from './steps/utils.test.helper';
 
 const DEFAULT_ARACHNID_ADDRESS = '0x4e59b44847b379578588920cA78FbF26c0B4956C';
 
 describe('util.ts', () => {
   describe('ensureArachnidCreate2Exists()', () => {
-    it('does nothing if create2 exists', async () => {
-      jest.mocked(fakeRuntime.provider.getCode).mockResolvedValue('0x1234');
-
-      // if it tries to do get a signer that function isnt defined so it will fail
-      expect(await ensureArachnidCreate2Exists(fakeRuntime, ARACHNID_DEFAULT_DEPLOY_ADDR)).toEqual(DEFAULT_ARACHNID_ADDRESS);
-    });
-
     it('fails if deploy signer is not defined', async () => {
       jest.mocked(fakeRuntime.provider.getCode).mockResolvedValue('0x');
       (fakeRuntime.getSigner as any) = async () => {
@@ -24,19 +18,52 @@ describe('util.ts', () => {
       );
     });
 
-    it('calls sendTransaction to create aracnid contract if not deployed', async () => {
-      jest.mocked(fakeRuntime.provider.getCode).mockResolvedValue('0x');
-      jest.mocked(fakeRuntime.provider.prepareTransactionRequest).mockImplementation(async (args) => args as any);
+    it('deploys the proxy through the runtime entry with the runtime gas settings', async () => {
+      const h = makeHarness();
+      const runtime = runtimeFor(h, false, { gasFee: 7n, priorityGasFee: 3n });
 
-      const fakeSigner = makeFakeSigner(ARACHNID_DEFAULT_DEPLOY_ADDR);
+      const addr = await ensureArachnidCreate2Exists(runtime, ARACHNID_DEFAULT_DEPLOY_ADDR);
 
-      (fakeRuntime.getSigner as any) = async () => fakeSigner;
+      expect(addr.toLowerCase()).toEqual(DEFAULT_ARACHNID_ADDRESS.toLowerCase());
+      const txns = h.signedTxns();
+      expect(txns).toHaveLength(1);
+      expect(txns[0].to).toBeUndefined();
+      expect(txns[0].maxFeePerGas).toEqual(7n);
+      expect(txns[0].maxPriorityFeePerGas).toEqual(3n);
+    });
 
-      //jest.mocked((fakeRuntime.provider as unknown as viem.WalletClient).sendRawTransaction).mockResolvedValue({ wait: jest.fn() } as any);
+    it('reports a retry of the proxy deployment as BroadcastRetry', async () => {
+      const h = makeHarness();
+      const runtime = runtimeFor(h, false, { gasFee: 7n, priorityGasFee: 3n });
+      const listener = jest.fn();
+      runtime.on(Events.BroadcastRetry, listener);
+      h.sendErrors.push(new Error('rpc glitch'));
 
-      await ensureArachnidCreate2Exists(fakeRuntime, ARACHNID_DEFAULT_DEPLOY_ADDR);
+      await ensureArachnidCreate2Exists(runtime, ARACHNID_DEFAULT_DEPLOY_ADDR);
 
-      expect((fakeSigner.wallet as unknown as viem.WalletClient).sendTransaction).toHaveBeenCalled();
+      expect(listener).toHaveBeenCalledWith(1, 4, expect.any(Error), 0);
+    });
+
+    it('sends nothing when the proxy exists', async () => {
+      const h = makeHarness();
+      h.code.set(DEFAULT_ARACHNID_ADDRESS, '0x1234');
+
+      const addr = await ensureArachnidCreate2Exists(runtimeFor(h), ARACHNID_DEFAULT_DEPLOY_ADDR);
+
+      expect(addr.toLowerCase()).toEqual(DEFAULT_ARACHNID_ADDRESS.toLowerCase());
+      expect(h.rawSends).toEqual([]);
+    });
+
+    it('forwards a retry from a clone runtime with depth 1', async () => {
+      const h = makeHarness();
+      const runtime = runtimeFor(h);
+      const listener = jest.fn();
+      runtime.on(Events.BroadcastRetry, listener);
+      h.sendErrors.push(new Error('rpc glitch'));
+
+      await ensureArachnidCreate2Exists(runtime.derive({}), ARACHNID_DEFAULT_DEPLOY_ADDR);
+
+      expect(listener).toHaveBeenCalledWith(1, 4, expect.any(Error), 1);
     });
   });
 

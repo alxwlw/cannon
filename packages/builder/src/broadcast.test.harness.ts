@@ -41,6 +41,8 @@ export type Harness = {
   // the request objects json-rpc signers hand to eth_sendTransaction, as the node receives them
   walletSends: Record<string, unknown>[];
   known: Set<viem.Hash>;
+  // bytecode eth_getCode answers per address (compared without case); '0x' for an address not listed
+  code: Map<viem.Address, viem.Hex>;
   setPriorityFee: (hex: viem.Hex) => void;
   // the pending transaction count the fake node answers eth_getTransactionCount with (STALE_NONCE by default)
   setPendingNonce: (hex: viem.Hex) => void;
@@ -67,6 +69,7 @@ export function makeHarness(
   const rawSends: viem.Hex[] = [];
   const walletSends: Record<string, unknown>[] = [];
   const known = new Set<viem.Hash>();
+  const code = new Map<viem.Address, viem.Hex>();
   let priorityFee: viem.Hex = '0x1';
   let pendingNonce: viem.Hex = STALE_NONCE;
 
@@ -87,6 +90,11 @@ export function makeHarness(
             return viem.numberToHex(CHAIN.id);
           case 'eth_getTransactionCount':
             return pendingNonce;
+          case 'eth_getCode': {
+            const [address] = params as [viem.Address];
+            for (const [at, bytecode] of code) if (at.toLowerCase() === address.toLowerCase()) return bytecode;
+            return '0x';
+          }
           case 'eth_estimateGas':
             return '0x5208';
           case 'eth_getBlockByNumber':
@@ -207,6 +215,7 @@ export function makeHarness(
     rawSends,
     walletSends,
     known,
+    code,
     setPriorityFee: (hex) => {
       priorityFee = hex;
     },
