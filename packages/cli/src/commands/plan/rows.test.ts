@@ -2,6 +2,7 @@ import * as viem from 'viem';
 import { buildReport } from './report';
 import { exitCodeOf, Finding, toRows } from './rows';
 import { PendingChange, PlanReport, Slot, StepResult } from './types';
+import { batch, safeReport, signature } from './__fixtures__/safe-report';
 import { declared, eq, member, orphan, outcomeOf, slotOf, ADDR, LOWER, A, B, MEMBER, SLOT } from './__fixtures__/findings';
 
 describe('toRows: one row per finding', () => {
@@ -588,5 +589,52 @@ describe('exitCodeOf', () => {
     expect(exitCodeOf(report([step({ status: 'drift' })], [{ step: 'deploy.x', change: 'added' }], 3))).toBe(1);
     expect(report([], [], 2).summary).toEqual({ 'rpc:transport-error': 2 });
     expect(report([], [], 0).summary).toEqual({});
+  });
+  describe('with a Safe section', () => {
+    const withSafe = (safe: PlanReport['safe'], steps: StepResult[] = [], pending: PendingChange[] = []): PlanReport =>
+      buildReport({ pkg: 'demo:1.0.0', chainId: 31337, block: 123n, steps, pending, safe });
+
+    it('is 0 for a Safe section with batches and nothing wrong', () => {
+      expect(exitCodeOf(withSafe(safeReport()))).toBe(0);
+    });
+
+    it('Safe errors are 1, even with drift', () => {
+      const safe = safeReport({ errors: [{ step: 'invoke.x', detail: 'reverted' }] });
+      expect(exitCodeOf(withSafe(safe))).toBe(1);
+      expect(exitCodeOf(withSafe(safe, [step({ status: 'drift' })], [{ step: 's', change: 'added' }]))).toBe(1);
+    });
+
+    it('a refused signature in a batch is 2', () => {
+      const refused = batch({ signatures: [signature(), signature({ accepted: false, error: 'GS026' })] });
+      expect(exitCodeOf(withSafe(safeReport({ stages: [refused] })))).toBe(2);
+    });
+
+    it('a refused signature in a later batch is 2 too', () => {
+      const refused = batch({ signatures: [signature({ accepted: false })] });
+      expect(exitCodeOf(withSafe(safeReport({ stages: [batch(), refused] })))).toBe(2);
+    });
+
+    it('an unknown signature is 2', () => {
+      expect(exitCodeOf(withSafe(safeReport({ unknownSignatures: [signature({ accepted: false })] })))).toBe(2);
+    });
+
+    it('fewer signatures than the threshold do not change the code', () => {
+      const short = batch({ signatures: [signature(), signature()], confirmations: 1, threshold: 2 });
+      expect(exitCodeOf(withSafe(safeReport({ stages: [short] })))).toBe(0);
+    });
+
+    it('a transport failure is 1 over a refused signature', () => {
+      const refused = batch({ signatures: [signature({ accepted: false })] });
+      const r = buildReport({
+        pkg: 'p',
+        chainId: 1,
+        block: 1n,
+        steps: [],
+        pending: [],
+        safe: safeReport({ stages: [refused] }),
+        transportFailures: 1,
+      });
+      expect(exitCodeOf(r)).toBe(1);
+    });
   });
 });

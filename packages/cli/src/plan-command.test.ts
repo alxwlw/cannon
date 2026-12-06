@@ -333,6 +333,35 @@ describe('cannon plan command', () => {
     expect(printed()).toBe('');
   });
 
+  it.each([
+    ['--safe', 'not-an-address', '--safe must be an address, got "not-an-address"'],
+    ['--safe', '0x1234', '--safe must be an address, got "0x1234"'],
+    ['--safe-multisend', '0xzz', '--safe-multisend must be an address, got "0xzz"'],
+    ['--safe-nonce', '-1', '--safe-nonce must be a non-negative integer, got "-1"'],
+    ['--safe-nonce', '1.5', '--safe-nonce must be a non-negative integer, got "1.5"'],
+  ])('refuses %s %s with a named one-line error, before the run', async (flag, value, message) => {
+    // plan() would go to this URL: another error would mean the flag check did not stop the command first
+    await expect(run('pkg:1.0.0', '-n', 'http://rpc.invalid', '--safe-nonce', '0', flag, value)).rejects.toThrow(
+      new Error(message)
+    );
+    expect(printed()).toBe('');
+  });
+
+  it('the --safe flags reach plan(): each one is named by the refusal that needs --safe', async () => {
+    const sigs = path.join(tmp, 'sigs.json');
+    const safe = '0x41675C099F32341bf84BFc5382aF534df5C7461a';
+    await buildFixtureRecord(url, def('plan-cli-safe-flags'), local);
+    const ref = ['plan-cli-safe-flags:1.0.0', '-n', url];
+    await expect(run(...ref, '--safe-nonce', '5')).rejects.toThrow(new Error('--safe-nonce needs --safe'));
+    await expect(run(...ref, '--safe-signatures', sigs)).rejects.toThrow(new Error('--safe-signatures needs --safe'));
+    await expect(run(...ref, '--safe-multisend', safe)).rejects.toThrow(new Error('--safe-multisend needs --safe'));
+    // a lower-case address is an address, and reaches plan(): which then wants a cannonfile
+    await expect(run(...ref, '--safe', safe.toLowerCase())).rejects.toThrow(
+      new Error('--safe needs --cannonfile: the batches are the steps the cannonfile adds to the record')
+    );
+    expect(printed()).toBe('');
+  });
+
   it('accepts 0 for --depth and --block', async () => {
     await buildFixtureRecord(url, def('plan-cli-zero'), local);
     await run('plan-cli-zero:1.0.0', '-n', url, '--json', '--depth', '0', '--block', '0');
@@ -425,5 +454,8 @@ describe('cannon plan command', () => {
     expect(packageRef.description).toContain('without a record');
     const anchors = (config.options ?? []).find((o) => o.flags === '--anchors <file>');
     expect(anchors?.description).toContain('contracts.');
+    for (const flag of ['--safe <address>', '--safe-nonce <n>', '--safe-signatures <file>', '--safe-multisend <address>']) {
+      expect((config.options ?? []).find((o) => o.flags === flag)?.description).toBeTruthy();
+    }
   });
 });

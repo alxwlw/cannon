@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type * as viem from 'viem';
 import { plan } from './index';
 import { exitCodeOf } from './rows';
 import { toJson, toMarkdown } from './report';
@@ -18,6 +19,10 @@ export interface PlanCommandOptions {
   out?: string;
   json: boolean;
   anchors?: string;
+  safe?: viem.Address;
+  safeNonce?: bigint;
+  safeSignatures?: string;
+  safeMultisend?: viem.Address;
 }
 
 /**

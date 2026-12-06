@@ -1,10 +1,15 @@
 import path from 'node:path';
 import { DeploymentInfo } from '@usecannon/builder';
 import { getPackageInfo, loadCannonfile } from '../../helpers';
+import type * as viem from 'viem';
 import { HintsModule, loadHints, makeRead } from './hints';
 import { computePending, createReadOnlyRuntime } from './pending';
 import { ChainReader, countTransportFailures, PinnedChain } from './read';
 import { buildReport } from './report';
+import { captureBuild } from './safe/capture';
+import { planSafe } from './safe/index';
+import { probeSafe } from './safe/probe';
+import { loadSignatures } from './safe/signatures';
 import { Finding, toRows, Verdict } from './rows';
 import { PlanSources } from './sources';
 import { synthesizeRecord } from './synth';
@@ -27,6 +32,14 @@ export interface PlanOptions {
   bytecode: boolean;
   /** A cannonfile run only: the `--anchors` file, live addresses by context path. */
   anchors?: string;
+  /** The Safe that signs the steps without a `from`: switches the `safe` section on (a record and `cannonfile` needed). */
+  safe?: viem.Address;
+  /** The nonce of the first batch of `safe` (default: its `nonce()` at the block). */
+  safeNonce?: bigint;
+  /** The JSON file of collected signatures. */
+  safeSignatures?: string;
+  /** MultiSendCallOnly to batch through instead of the canonical one. */
+  safeMultisend?: viem.Address;
 }
 
 /** A package reference that names a cannonfile: the run synthesizes the record instead of reading one. */
@@ -49,6 +62,26 @@ export async function plan(o: PlanOptions, sources: PlanSources): Promise<PlanRe
     throw new Error(`--cannonfile compares a record with a cannonfile; ${o.packageRef} is a cannonfile, there is no record`);
   }
   if (!recordless && o.anchors) throw new Error('--anchors applies to a cannonfile run only');
+  if (o.safe && recordless) {
+    throw new Error(
+      `--safe needs a package record and --cannonfile: ${o.packageRef} is a cannonfile run without a record, where every step runs and the batch would be the whole deployment`
+    );
+  }
+  if (o.safe && !o.cannonfile) {
+    throw new Error('--safe needs --cannonfile: the batches are the steps the cannonfile adds to the record');
+  }
+  if (!o.safe) {
+    const stray = (
+      [
+        ['--safe-nonce', o.safeNonce],
+        ['--safe-signatures', o.safeSignatures],
+        ['--safe-multisend', o.safeMultisend],
+      ] as const
+    )
+      .filter(([, v]) => v !== undefined)
+      .map(([flag]) => flag);
+    if (stray.length > 0) throw new Error(`${stray.join(', ')} need${stray.length > 1 ? '' : 's'} --safe`);
+  }
 
   const reader = countTransportFailures(sources.chain);
   if (o.chainId !== undefined && o.chainId !== reader.chainId) {
@@ -84,13 +117,53 @@ async function planRecord(o: PlanOptions, sources: PlanSources, reader: CountedC
     pending = await computePending(deployInfo, def, runtime, chainId);
   }
 
+  let safe: PlanReport['safe'];
+  let forkFailures = 0;
+  if (o.safe && o.cannonfile) {
+    const info = await probeSafe(reader, o.safe);
+    if (!info) throw new Error(`--safe ${o.safe} is not a Safe at block ${reader.blockNumber}: no code, or VERSION() fails`);
+    if (o.safeNonce !== undefined && o.safeNonce < info.nonce) {
+      throw new Error(
+        `--safe-nonce ${o.safeNonce} is below the nonce ${info.nonce} of Safe ${o.safe} at block ${reader.blockNumber}`
+      );
+    }
+    const signatures = o.safeSignatures ? await loadSignatures(o.safeSignatures) : undefined;
+    const { def } = await loadCannonfile(o.cannonfile);
+    const cannonfile = o.cannonfile;
+    const fork = await sources.fork();
+    try {
+      const capture = await captureBuild({
+        record: deployInfo,
+        def,
+        chainId,
+        fork,
+        storage: sources.storage,
+        getArtifact: (n) => sources.artifact(n, cannonfile),
+        defaultSigner: o.safe,
+      });
+      safe = await planSafe({
+        reader,
+        chainId,
+        capture,
+        safe: info,
+        nonce: o.safeNonce,
+        multiSend: o.safeMultisend,
+        signatures,
+      });
+    } finally {
+      await fork.close();
+    }
+    forkFailures = fork.transportFailures();
+  }
+
   return buildReport({
     pkg: fullPackageRef,
     chainId,
     block: reader.blockNumber,
     steps,
     pending,
-    transportFailures: reader.transportFailures(),
+    safe,
+    transportFailures: reader.transportFailures() + forkFailures,
   });
 }
 
