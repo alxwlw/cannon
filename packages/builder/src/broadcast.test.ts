@@ -219,6 +219,12 @@ function rawNonces(h: Harness): number[] {
   return h.rawSends.map((raw) => Number(viem.parseTransaction(raw).nonce));
 }
 
+// a local account without a nonce manager of its own, as `hardhat-cannon` builds it
+const unmanaged = (transport: viem.Transport): CannonSigner => {
+  const account = privateKeyToAccount(PRIVATE_KEY);
+  return { address: account.address, wallet: viem.createWalletClient({ account, chain: CHAIN, transport }) };
+};
+
 function ctx(h: Harness) {
   return { signer: h.signer, provider: h.provider, policy: { retries: 3, minTimeout: 1, factor: 1 } };
 }
@@ -609,6 +615,32 @@ describe('broadcast.ts', () => {
       const [signed] = h.signedTxns();
       expect(signed.type).toBe('legacy');
       expect(signed.gasPrice).toBe(BigInt(9));
+    });
+
+    it('takes consecutive nonces for a local account without its own nonce manager', async () => {
+      const h = makeHarness({ signer: unmanaged });
+      await broadcastTransaction(ctx(h), request);
+      await broadcastTransaction(ctx(h), request);
+      expect(rawNonces(h)).toEqual([5, 6]);
+    });
+
+    it('hands the nonce of an exhausted send back for a local account without its own nonce manager', async () => {
+      const h = makeHarness({ signer: unmanaged });
+      h.sendErrors.push(new Error('first'), new Error('second'), new Error('third'), new Error('fourth'));
+      await expect(broadcastTransaction(ctx(h), request)).rejects.toThrow('fourth');
+      await broadcastTransaction(ctx(h), request);
+      await broadcastTransaction(ctx(h), request);
+      expect(rawNonces(h)).toEqual([5, 5, 5, 5, 5, 6]);
+    });
+
+    it('keeps a separate nonce floor per provider for a local account without its own nonce manager', async () => {
+      const h = makeHarness({ signer: unmanaged });
+      await broadcastTransaction(ctx(h), request);
+      await broadcastTransaction(ctx(h), request);
+      const other = makeHarness();
+      await broadcastTransaction({ signer: h.signer, provider: other.provider, policy: fastPolicy }, request);
+      expect(rawNonces(h)).toEqual([5, 6]);
+      expect(rawNonces(other)).toEqual([5]);
     });
 
     describe('preconfirmed receipts', () => {

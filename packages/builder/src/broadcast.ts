@@ -1,6 +1,7 @@
 import Debug from 'debug';
 import promiseRetry from 'promise-retry';
 import * as viem from 'viem';
+import { createNonceManager, jsonRpc } from 'viem/nonce';
 import type { CannonSigner } from './types';
 
 const debug = Debug('cannon:builder:broadcast');
@@ -138,7 +139,8 @@ function toSignParameters(
 
 // Sends one transaction through the single live-broadcast path of the builder and resolves with its
 // receipt. Local accounts (private-key signers) are signed here so that a retry re-broadcasts the exact
-// same nonce; json-rpc accounts (Frame, anvil impersonation) are sent through the wallet and retried as-is
+// same nonce, taken from the account's own nonce manager or, when it has none, from the manager of the
+// pipeline for this provider; json-rpc accounts (Frame, anvil impersonation) are sent through the wallet and retried as-is
 // — see the caveat on broadcastViaWallet below, which still applies only to that path. Deterministic
 // failures (reverts) fail identically on each attempt and surface the last error. An explicit user
 // rejection (EIP-1193 code 4001) is never retried.
@@ -209,6 +211,22 @@ async function waitForSealedReceipt(
 // next send of the same manager, address and chain takes it.
 const handedBackNonces = new WeakMap<viem.NonceManager, Map<string, Set<number>>>();
 
+// The nonce manager of the pipeline for a local account that carries none of its own (the signers of
+// `hardhat-cannon` are built that way), one per provider object. The key is the provider, not the address:
+// a nonce floor must not outlive the node it was counted on (a fork, a restarted node), and
+// `runtime.derive` hands the same provider to its children, so they share the manager of their parent.
+const pipelineNonceManagers = new WeakMap<viem.PublicClient, viem.NonceManager>();
+
+function nonceManagerFor(account: viem.LocalAccount, provider: viem.PublicClient): viem.NonceManager {
+  if (account.nonceManager) return account.nonceManager;
+  let manager = pipelineNonceManagers.get(provider);
+  if (!manager) {
+    manager = createNonceManager({ source: jsonRpc() });
+    pipelineNonceManagers.set(provider, manager);
+  }
+  return manager;
+}
+
 function handBackNonce(manager: viem.NonceManager, address: viem.Address, chainId: number, nonce: number): void {
   let byKey = handedBackNonces.get(manager);
   if (!byKey) {
@@ -245,7 +263,7 @@ async function takeNonce(
 
 // Local accounts: sign and broadcast the raw transaction locally. Every attempt re-prepares on the
 // provider (fresh gas and fees), but the nonce is taken once — from the handed-back registry above,
-// else from the account's nonce manager, or a pending read when it has none — on whichever attempt
+// else from the account's nonce manager, or the pipeline's manager for this provider when it has none — on whichever attempt
 // first prepares successfully, and reused unchanged after that, so a prepare failure never consumes a
 // nonce. Before every retry the node is asked whether one of the variants signed for this nonce is
 // already known (the RPC may have accepted it and lost the reply); if so, that hash is awaited
@@ -266,6 +284,10 @@ async function broadcastSigned(
   const { signer, provider } = ctx;
   const policy = ctx.policy ?? DEFAULT_BROADCAST_POLICY;
   const maxAttempts = policy.retries + 1;
+  const manager = nonceManagerFor(account, provider);
+  if (!account.nonceManager) {
+    debug(`account ${account.address} has no nonce manager of its own; the nonce is kept by the manager of the pipeline`);
+  }
 
   let nonce: number | undefined;
   let chainId: number | undefined;
@@ -282,9 +304,7 @@ async function broadcastSigned(
         // the signed variants can ever execute
         if (nonce === undefined) {
           chainId = prepared.chainId ?? (await provider.getChainId());
-          nonce = account.nonceManager
-            ? await takeNonce(account.nonceManager, account.address, chainId, provider)
-            : await provider.getTransactionCount({ address: account.address, blockTag: 'pending' });
+          nonce = await takeNonce(manager, account.address, chainId, provider);
         }
 
         const serialized = await signer.wallet.signTransaction(
@@ -304,8 +324,8 @@ async function broadcastSigned(
           return known;
         }
 
-        if (attempt === maxAttempts && allNotFound && nonce !== undefined && chainId !== undefined && account.nonceManager) {
-          handBackNonce(account.nonceManager, account.address, chainId, nonce);
+        if (attempt === maxAttempts && allNotFound && nonce !== undefined && chainId !== undefined) {
+          handBackNonce(manager, account.address, chainId, nonce);
         }
 
         if (attempt < maxAttempts) ctx.onRetry?.(attempt, maxAttempts, err);
