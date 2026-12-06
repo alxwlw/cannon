@@ -1,6 +1,6 @@
 import * as viem from 'viem';
 import * as viemAccounts from 'viem/accounts';
-import { ChainDefinition, RawChainDefinition } from '@usecannon/builder';
+import { broadcastTransaction, ChainDefinition, RawChainDefinition } from '@usecannon/builder';
 import { spawnAnvil } from '../__fixtures__/anvil';
 import fixture from '../__fixtures__/PlanFixture.json';
 import { buildFixtureRecord, fixtureClients, fixtureSources, fixtureStorage } from '../__fixtures__/record';
@@ -200,4 +200,33 @@ describe('captureBuild', () => {
     expect(txs).toEqual([]);
     expect(request).toHaveBeenCalledWith({ method: 'eth_sendRawTransaction', params: ['0x01'] });
   });
+
+  it('a send that fails once and then goes through is captured once', async () => {
+    fork = await forkAt(live.url, { chainId: CHAIN_ID, block: await clients.pub.getBlockNumber() });
+    const node = fork.client;
+    await node.impersonateAccount({ address: SAFE });
+    await node.setBalance({ address: SAFE, value: viem.parseEther('1') });
+    let sends = 0;
+    const inner = {
+      chain: node.chain,
+      request: async (args: { method: string; params?: unknown }) => {
+        if (args.method === 'eth_sendTransaction' && ++sends === 1) throw new Error('node said no');
+        return node.request(args as any);
+      },
+    } as any;
+    const txs: CapturedTx[] = [];
+    const wrapped = recordingClient({ client: inner, step: () => 'invoke.retried', txs, unattributed: [] });
+
+    await broadcastTransaction(
+      {
+        signer: { wallet: wrapped, address: SAFE },
+        provider: wrapped,
+        policy: { retries: 1, minTimeout: 1, factor: 1, sealTimeout: 5_000 },
+      },
+      { to: OTHER, data: '0x1234' }
+    );
+
+    expect(sends).toBe(2);
+    expect(txs).toEqual([{ step: 'invoke.retried', from: SAFE, to: OTHER, data: '0x1234', value: 0n }]);
+  }, 60_000);
 });

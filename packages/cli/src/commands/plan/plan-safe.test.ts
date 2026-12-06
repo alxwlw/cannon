@@ -199,6 +199,7 @@ describe('plan() on a Safe of the chain', () => {
     const none = viem.getAddress('0x000000000000000000000000000000000000dead');
     const report = await plan(options({ ...ref, safeMultisend: none }), await fixtureSources(lurl, storage));
     expect(report.safe?.errors.length).toBeGreaterThan(0);
+    expect(report.safe?.errors[0].step).toBe('invoke.setLimit, invoke.setDelay');
     expect(report.safe?.errors[0].detail).toContain(none);
     expect(report.safe?.stages).toEqual([]);
     expect(report.safe?.safes[0].multiSend).toBeNull();

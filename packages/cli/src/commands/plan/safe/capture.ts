@@ -46,6 +46,10 @@ export function recordingClient(a: {
       transport: viem.custom({
         async request({ method, params }: { method: string; params?: unknown }) {
           const step = a.step();
+          if (method === 'eth_sendRawTransaction') a.unattributed.push(`${method} in ${step}`);
+          const res = await a.client.request({ method, params } as any);
+          // recorded once the node took it: the builder retries a failed send as it was, and a send that failed
+          // once and then went through is one call, not two (the step is read before the await)
           if (method === 'eth_sendTransaction') {
             const p = (params as any[])[0];
             a.txs.push({
@@ -55,10 +59,8 @@ export function recordingClient(a: {
               value: p.value ? BigInt(p.value) : 0n,
               data: p.data ?? p.input ?? '0x',
             });
-          } else if (method === 'eth_sendRawTransaction') {
-            a.unattributed.push(`${method} in ${step}`);
           }
-          return a.client.request({ method, params } as any);
+          return res;
         },
       }),
       pollingInterval: 50,

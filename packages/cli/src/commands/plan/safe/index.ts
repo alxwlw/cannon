@@ -134,7 +134,7 @@ export async function planSafe(a: {
     const isMain = key === a.safe.address.toLowerCase();
     const nonce = nextNonce.get(key) ?? (isMain ? a.nonce ?? info.nonce : info.nonce);
     nextNonce.set(key, nonce + 1n);
-    const step = stage.calls[0].step;
+    const step = [...new Set(stage.calls.map((c) => c.step))].join(', ');
 
     let multiSend: viem.Address = viem.zeroAddress;
     if (stage.calls.length > 1) {
@@ -200,6 +200,7 @@ export async function planSafe(a: {
     });
   }
 
+  const ownerSet = new Set([...safes.values()].flatMap((s) => s.owners.map((o) => o.toLowerCase())));
   const unknownSignatures: SafeReport['unknownSignatures'] = [];
   for (const [hash, blob] of a.signatures ?? []) {
     if (hashes.has(hash.toLowerCase())) continue;
@@ -208,7 +209,7 @@ export async function planSafe(a: {
         safeTxHash: hash,
         signer: sig.signer,
         kind: sig.kind,
-        owner: false,
+        owner: sig.signer !== null && ownerSet.has(sig.signer.toLowerCase()),
         accepted: false,
         error: 'no batch of this plan has this safeTxHash',
       });

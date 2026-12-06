@@ -1,4 +1,5 @@
 import * as viem from 'viem';
+import * as viemAccounts from 'viem/accounts';
 import type { DeploymentState } from '@usecannon/builder';
 import { spawnAnvil } from '../__fixtures__/anvil';
 import fixture from '../__fixtures__/PlanFixture.json';
@@ -113,11 +114,21 @@ describe('planSafe', () => {
     const realHash = safeTxHashes({ chainId: CHAIN_ID, safe: A, tx: real }).safeTxHash;
     const sigs = await Promise.all(owners.slice(0, 2).map((o) => signSafeTx(o, { chainId: CHAIN_ID, safe: A, tx: real })));
     const stray = await signSafeTx(owners[0], { chainId: CHAIN_ID, safe: A, tx: other });
+    const stranger = await signSafeTx(
+      viemAccounts.privateKeyToAccount(viemAccounts.generatePrivateKey()) as unknown as viem.HDAccount,
+      {
+        chainId: CHAIN_ID,
+        safe: A,
+        tx: mk(8n),
+      }
+    );
+    const strangerHash = safeTxHashes({ chainId: CHAIN_ID, safe: A, tx: mk(8n) }).safeTxHash;
 
     const report = await plan(capture(calls), {
       signatures: new Map([
         [realHash.toLowerCase(), viem.concat(sigs)],
         [otherHash.toLowerCase(), stray],
+        [strangerHash.toLowerCase(), stranger],
       ]),
     });
 
@@ -132,11 +143,20 @@ describe('planSafe', () => {
         safeTxHash: otherHash.toLowerCase(),
         signer: owners[0].address,
         kind: 'ecdsa',
+        owner: true,
+        accepted: false,
+        error: 'no batch of this plan has this safeTxHash',
+      },
+      {
+        safeTxHash: strangerHash.toLowerCase(),
+        signer: expect.any(String),
+        kind: 'ecdsa',
         owner: false,
         accepted: false,
         error: 'no batch of this plan has this safeTxHash',
       },
     ]);
+    expect(report.unknownSignatures[1].signer).not.toBe(owners[0].address);
   }, 60_000);
 
   it('a failed step stops the batches', async () => {
