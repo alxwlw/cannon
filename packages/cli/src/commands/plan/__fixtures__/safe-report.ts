@@ -5,6 +5,7 @@ export const OWNER_A = '0x00000000000000000000000000000000000000a1';
 export const OWNER_B = '0x00000000000000000000000000000000000000b2';
 export const EOA = '0x00000000000000000000000000000000000000c3';
 export const TARGET = '0x00000000000000000000000000000000000000d4';
+export const OTHER_TARGET = '0x00000000000000000000000000000000000000d5';
 export const HASH = `0x${'11'.repeat(32)}`;
 export const OTHER_HASH = `0x${'22'.repeat(32)}`;
 
@@ -17,7 +18,17 @@ export function batch(over: Partial<SafeBatchStage> = {}): SafeBatchStage {
     kind: 'batch',
     safe: SAFE,
     nonce: '7',
-    calls: [{ step: 'invoke.setValue', to: TARGET, value: '5', data: '0xdeadbeef', func: 'setValue', args: ['42'] }],
+    calls: [
+      {
+        step: 'invoke.setValue',
+        to: TARGET,
+        contract: 'fixture',
+        value: '5',
+        data: '0xdeadbeef',
+        func: 'setValue',
+        args: ['42'],
+      },
+    ],
     tx: {
       to: TARGET,
       value: '5',

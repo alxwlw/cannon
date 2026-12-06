@@ -223,7 +223,7 @@ Safe batches (`--safe`):
 - Errors: a step that does not run on the fork (a revert, a Safe that is not an owner of its target, a step of an EOA
   on which a step of the Safe depends), a send the plan cannot attribute to a signer, a creation by a Safe (use
   `create2`), a `MultiSendCallOnly` without code, a hash that differs from the Safe's own. They are `safe.errors` (`step`
-  and `detail`), listed first in the `## Safe` section, and the run exits 1: no batch is printed that would not execute.
+  and `detail`), listed first in the `## Safe` section, and the run exits 1. A batch left out for such an error still takes its nonce, so a later batch of that Safe keeps its own nonce and executes only after the missing one.
 - Fewer signatures than the threshold change nothing (only the `confirmations of threshold` line); a refused signature
   or an unknown one is exit 2. The summary counts `safe:batch`, `safe:error`, `safe:refused-signature` and
   `safe:unknown-signature` when they are not 0. The JSON report stays `version: 1`; without `--safe` it has no `safe` key.

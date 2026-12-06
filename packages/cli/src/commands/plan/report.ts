@@ -110,7 +110,12 @@ function callCell(c: SafeCallRow): string {
 function callsTable(calls: SafeCallRow[]): string[] {
   return table(
     ['step', 'target', 'call', 'value'],
-    calls.map((c) => `| ${[c.step, c.to ?? '(creation)', callCell(c), c.value].map(cell).join(' | ')} |`)
+    calls.map(
+      (c) =>
+        `| ${[c.step, c.to === null ? '(creation)' : c.contract ? `${c.contract} (${c.to})` : c.to, callCell(c), c.value]
+          .map(cell)
+          .join(' | ')} |`
+    )
   );
 }
 
@@ -176,7 +181,7 @@ function safeLines(safe: SafeReport): string[] {
       `- threshold: ${s.threshold} of ${s.owners.length} owners`,
       `- owners: ${s.owners.join(', ')}`,
       `- nonce: ${s.nonce}`,
-      `- MultiSendCallOnly: ${s.multiSend ?? 'not needed'}`,
+      `- MultiSendCallOnly: ${s.multiSend ?? (s.multiSendUnresolved ? 'not resolved, see the errors above' : 'not needed')}`,
       ''
     );
   }

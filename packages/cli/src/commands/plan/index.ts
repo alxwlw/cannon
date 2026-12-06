@@ -48,20 +48,11 @@ export function isCannonfile(ref: string): boolean {
 }
 
 /**
- * Checks a deployed package record against the chain and, with a cannonfile, lists what a build would change. Given a
- * cannonfile in place of the package, there is no record: it is synthesized by building the cannonfile on a fork of the
- * chain at the same block, and then checked the same way.
- * What it reads from outside comes through `sources`: the chain on one block fixed by the source, the record and its
- * nested blobs from the storage, the fork and the artifacts of a cannonfile run (`--hints`, `--cannonfile` and
- * `--anchors` are files read from disk). It signs nothing on the chain and prints nothing to stdout (the start of the fork
- * logs to stderr; a hints module prints what it prints): the command prints the report.
+ * The consistency of the `--safe*` flags with the package reference: no chain is needed, so the command checks them
+ * before it reads anything, and `plan()` checks them again.
  */
-export async function plan(o: PlanOptions, sources: PlanSources): Promise<PlanReport> {
+export function checkSafeFlags(o: PlanOptions): void {
   const recordless = isCannonfile(o.packageRef);
-  if (recordless && o.cannonfile) {
-    throw new Error(`--cannonfile compares a record with a cannonfile; ${o.packageRef} is a cannonfile, there is no record`);
-  }
-  if (!recordless && o.anchors) throw new Error('--anchors applies to a cannonfile run only');
   if (o.safe && recordless) {
     throw new Error(
       `--safe needs a package record and --cannonfile: ${o.packageRef} is a cannonfile run without a record, where every step runs and the batch would be the whole deployment`
@@ -82,6 +73,24 @@ export async function plan(o: PlanOptions, sources: PlanSources): Promise<PlanRe
       .map(([flag]) => flag);
     if (stray.length > 0) throw new Error(`${stray.join(', ')} need${stray.length > 1 ? '' : 's'} --safe`);
   }
+}
+
+/**
+ * Checks a deployed package record against the chain and, with a cannonfile, lists what a build would change. Given a
+ * cannonfile in place of the package, there is no record: it is synthesized by building the cannonfile on a fork of the
+ * chain at the same block, and then checked the same way.
+ * What it reads from outside comes through `sources`: the chain on one block fixed by the source, the record and its
+ * nested blobs from the storage, the fork and the artifacts of a cannonfile run (`--hints`, `--cannonfile` and
+ * `--anchors` are files read from disk). It signs nothing on the chain and prints nothing to stdout (the start of the fork
+ * logs to stderr; a hints module prints what it prints): the command prints the report.
+ */
+export async function plan(o: PlanOptions, sources: PlanSources): Promise<PlanReport> {
+  const recordless = isCannonfile(o.packageRef);
+  if (recordless && o.cannonfile) {
+    throw new Error(`--cannonfile compares a record with a cannonfile; ${o.packageRef} is a cannonfile, there is no record`);
+  }
+  if (!recordless && o.anchors) throw new Error('--anchors applies to a cannonfile run only');
+  checkSafeFlags(o);
 
   const reader = countTransportFailures(sources.chain);
   if (o.chainId !== undefined && o.chainId !== reader.chainId) {

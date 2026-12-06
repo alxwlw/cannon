@@ -94,6 +94,7 @@ describe('planSafe', () => {
       expect(b.propose.startsWith(`cast safe propose ${A}`)).toBe(true);
     }
     expect(report.safes[0].multiSend).toBe(CANONICAL_141);
+    expect(report.safes[0]).not.toHaveProperty('multiSendUnresolved');
     expect(report.safes[0].address).toBe(A);
   }, 60_000);
 
@@ -215,6 +216,7 @@ describe('planSafe', () => {
     expect(report.stages.map((s) => s.kind)).toEqual(['signer', 'batch']);
     expect(batches(report)[0].nonce).toBe('1');
     expect(report.safes[0].multiSend).toBeNull();
+    expect(report.safes[0].multiSendUnresolved).toBe(true);
   }, 60_000);
 
   it('a call to a known contract is decoded', async () => {
@@ -226,7 +228,9 @@ describe('planSafe', () => {
     });
 
     const [b] = batches(report);
-    expect(b.calls[0]).toMatchObject({ to: KNOWN, func: 'setValue', args: ['43'] });
+    expect(b.calls[0]).toMatchObject({ to: KNOWN, contract: 'fixture', func: 'setValue', args: ['43'] });
+    // a target outside the state has no name
+    expect(b.calls[1]).not.toHaveProperty('contract');
     expect(b.calls[1].func).toBeUndefined();
     expect(b.calls[1].args).toBeUndefined();
     expect(b.calls[2].func).toBeUndefined();
@@ -248,7 +252,7 @@ describe('planSafe', () => {
 
     const report = await plan(cap);
 
-    expect(batches(report)[0].calls[0]).toMatchObject({ func: 'setValue', args: ['7'] });
+    expect(batches(report)[0].calls[0]).toMatchObject({ contract: 'inner', func: 'setValue', args: ['7'] });
   }, 60_000);
 
   it('a transport error while probing a sender is not swallowed', async () => {

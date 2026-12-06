@@ -367,6 +367,26 @@ describe('cannon plan command', () => {
     expect(printed()).toBe('');
   });
 
+  it('the --safe usage errors show before the RPC is asked anything', async () => {
+    // the RPC does not exist: a read of it would fail with a transport error instead of the usage error
+    const rpc = ['-n', 'http://rpc.invalid'];
+    const file = path.join(tmp, 'usage.toml');
+    await expect(run('pkg:1.0.0', ...rpc, '--safe-nonce', '5')).rejects.toThrow(new Error('--safe-nonce needs --safe'));
+    await expect(run('pkg:1.0.0', ...rpc, '--safe-signatures', 'x.json')).rejects.toThrow(
+      new Error('--safe-signatures needs --safe')
+    );
+    await expect(run('pkg:1.0.0', ...rpc, '--safe-multisend', '0x9641d764fc13c8B624c04430C7356C1C7C8102e2')).rejects.toThrow(
+      new Error('--safe-multisend needs --safe')
+    );
+    await expect(run('pkg:1.0.0', ...rpc, '--safe', '0x41675C099F32341bf84BFc5382aF534df5C7461a')).rejects.toThrow(
+      new Error('--safe needs --cannonfile: the batches are the steps the cannonfile adds to the record')
+    );
+    await expect(run(file, ...rpc, '--safe', '0x41675C099F32341bf84BFc5382aF534df5C7461a')).rejects.toThrow(
+      /^--safe needs a package record and --cannonfile: .*usage\.toml is a cannonfile run without a record/
+    );
+    expect(printed()).toBe('');
+  });
+
   it('the --safe flags reach plan(): each one is named by the refusal that needs --safe', async () => {
     const sigs = path.join(tmp, 'sigs.json');
     const safe = '0x41675C099F32341bf84BFc5382aF534df5C7461a';
@@ -477,5 +497,8 @@ describe('cannon plan command', () => {
     for (const flag of ['--safe <address>', '--safe-nonce <n>', '--safe-signatures <file>', '--safe-multisend <address>']) {
       expect((config.options ?? []).find((o) => o.flags === flag)?.description).toBeTruthy();
     }
+    const sigs = (config.options ?? []).find((o) => o.flags === '--safe-signatures <file>');
+    expect(sigs?.description).toContain('makes the exit code 2');
+    expect(sigs?.description).toContain('under a hash no batch has');
   });
 });

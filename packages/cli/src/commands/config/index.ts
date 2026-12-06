@@ -603,7 +603,7 @@ export const commandsConfig: CommandsConfig = {
       {
         flags: '--safe-signatures <file>',
         description:
-          'Needs --safe: JSON file of collected signatures by safeTxHash (`{"0x<safeTxHash>": ["0x<65 bytes>", …]}` or one concatenated hex string) to check against the Safe',
+          'Needs --safe: JSON file of collected signatures by safeTxHash (`{"0x<safeTxHash>": ["0x<65 bytes>", …]}` or one concatenated hex string) to check against the Safe. A signature the Safe refuses, or one under a hash no batch has, makes the exit code 2',
       },
       {
         flags: '--safe-multisend <address>',

@@ -40,6 +40,8 @@ export interface SafeCallRow {
   to: string | null;
   value: string;
   data: string;
+  /** the key of the contract in the build state (nested imports included), when the target is in it */
+  contract?: string;
   func?: string;
   args?: unknown[];
 }
@@ -89,7 +91,10 @@ export interface SignerStage {
 }
 
 export interface SafeReport {
-  /** `multiSend` is null when no batch of this Safe has more than one call */
+  /**
+   * `multiSend` is null when no batch of this Safe resolved a MultiSendCallOnly: either none had more than one call, or
+   * `multiSendUnresolved` is true (a batch needed one and its resolution failed, see `errors`).
+   */
   safes: {
     address: string;
     version: SafeVersion;
@@ -97,6 +102,7 @@ export interface SafeReport {
     owners: string[];
     nonce: string;
     multiSend: string | null;
+    multiSendUnresolved?: true;
   }[];
   stages: (SafeBatchStage | SignerStage)[];
   unknownSignatures: SignatureRow[];

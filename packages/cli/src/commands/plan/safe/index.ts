@@ -16,26 +16,28 @@ interface Imports {
   imports?: Record<string, Imports>;
 }
 
-/** The ABI of every contract the step states record, nested `imports` included, by lower-case address. */
-function abisOf(state: DeploymentState): Map<string, viem.Abi> {
-  const out = new Map<string, viem.Abi>();
+/** The name (the key in the step state) and ABI of every contract the step states record, nested `imports` included, by lower-case address. */
+function abisOf(state: DeploymentState): Map<string, { name: string; abi: viem.Abi }> {
+  const out = new Map<string, { name: string; abi: viem.Abi }>();
   const collect = (node: Imports) => {
-    for (const c of Object.values(node.contracts ?? {})) out.set(c.address.toLowerCase(), c.abi);
+    for (const [name, c] of Object.entries(node.contracts ?? {})) out.set(c.address.toLowerCase(), { name, abi: c.abi });
     for (const child of Object.values(node.imports ?? {})) collect(child);
   };
   for (const step of Object.values(state)) collect(step.artifacts as Imports);
   return out;
 }
 
-function callRow(tx: CapturedTx, abis: Map<string, viem.Abi>): SafeCallRow {
+function callRow(tx: CapturedTx, abis: ReturnType<typeof abisOf>): SafeCallRow {
   const row: SafeCallRow = {
     step: tx.step,
     to: tx.to === null ? null : viem.getAddress(tx.to),
     value: tx.value.toString(),
     data: tx.data,
   };
-  const abi = tx.to === null ? undefined : abis.get(tx.to.toLowerCase());
-  if (abi) {
+  const known = tx.to === null ? undefined : abis.get(tx.to.toLowerCase());
+  if (known) {
+    const { name, abi } = known;
+    row.contract = name;
     try {
       const decoded = viem.decodeFunctionData({ abi, data: tx.data });
       row.func = decoded.functionName;
@@ -99,6 +101,7 @@ export async function planSafe(a: {
   }
 
   const multiSends = new Map<string, viem.Address>();
+  const unresolved = new Set<string>();
   const row = (info: SafeInfo): SafeReport['safes'][number] => ({
     address: info.address,
     version: info.version,
@@ -106,6 +109,7 @@ export async function planSafe(a: {
     owners: [...info.owners],
     nonce: info.nonce.toString(),
     multiSend: multiSends.get(info.address.toLowerCase()) ?? null,
+    ...(unresolved.has(info.address.toLowerCase()) ? { multiSendUnresolved: true as const } : {}),
   });
   if (errors.length > 0) {
     return { safes: [row(a.safe)], stages: [], unknownSignatures: [], errors };
@@ -138,6 +142,7 @@ export async function planSafe(a: {
         multiSend = await resolveMultiSend(reader, info.version, isMain ? a.multiSend : undefined);
       } catch (e) {
         errors.push({ step, detail: (e as Error).message });
+        unresolved.add(key);
         continue;
       }
       multiSends.set(key, multiSend);

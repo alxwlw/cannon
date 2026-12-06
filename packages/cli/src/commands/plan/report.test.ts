@@ -10,6 +10,7 @@ import {
   signature,
   signerStage,
   TARGET,
+  OTHER_TARGET,
 } from './__fixtures__/safe-report';
 import { buildReport, toJson, toMarkdown } from './report';
 import { PendingChange, PlanReport, StepResult } from './types';
@@ -424,7 +425,7 @@ describe('the Safe section', () => {
           approvedOnChain: [OWNER_A, OWNER_B],
           calls: [
             ...batch().calls,
-            { step: 'invoke.setLimit', to: TARGET, value: '0', data: '0x01', func: 'setLimit', args: ['7', '5'] },
+            { step: 'invoke.setLimit', to: OTHER_TARGET, value: '0', data: '0x01', func: 'setLimit', args: ['7', '5'] },
           ],
         }),
         signerStage(),
@@ -449,8 +450,8 @@ describe('the Safe section', () => {
     expect(md).toContain('- MultiSendCallOnly: not needed');
     // the batch
     expect(md).toContain(`### Stage 1: batch of Safe ${SAFE}, nonce 7`);
-    expect(md).toContain(`| invoke.setValue | ${TARGET} | setValue("42") | 5 |`);
-    expect(md).toContain(`| invoke.setLimit | ${TARGET} | setLimit("7", "5") | 0 |`);
+    expect(md).toContain(`| invoke.setValue | fixture (${TARGET}) | setValue("42") | 5 |`);
+    expect(md).toContain(`| invoke.setLimit | ${OTHER_TARGET} | setLimit("7", "5") | 0 |`);
     expect(md).toContain(`- domain hash: 0x${'aa'.repeat(32)}`);
     expect(md).toContain(`- message hash: 0x${'bb'.repeat(32)}`);
     expect(md).toContain(`- safeTxHash: ${HASH}`);
@@ -484,6 +485,18 @@ describe('the Safe section', () => {
     expect(md).not.toContain('Approved on chain');
     expect(md).not.toContain('### Signatures under hashes no batch has');
     expect(md).not.toContain('The Safe section is incomplete');
+  });
+
+  it('a MultiSend that could not be resolved is not called "not needed"', () => {
+    const safe = safeReport({
+      safes: [{ ...safeReport().safes[0], multiSend: null, multiSendUnresolved: true }],
+      stages: [],
+      errors: [{ step: 'invoke.setLimit', detail: 'no MultiSendCallOnly code at 0xdead' }],
+    });
+    const md = toMarkdown(withSafe(safe));
+    expect(md).toContain('- MultiSendCallOnly: not resolved, see the errors above');
+    expect(md).not.toContain('not needed');
+    expect(md).toContain('invoke.setLimit: no MultiSendCallOnly code at 0xdead');
   });
 
   it('a batch without signatures has no signature table; an undecoded call shows its data', () => {
