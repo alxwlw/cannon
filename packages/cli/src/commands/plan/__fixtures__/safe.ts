@@ -5,6 +5,7 @@ import FactoryArtifact from '@safe-global/safe-contracts/build/artifacts/contrac
 import MultiSendCallOnlyArtifact from '@safe-global/safe-contracts/build/artifacts/contracts/libraries/MultiSendCallOnly.sol/MultiSendCallOnly.json';
 import HandlerArtifact from '@safe-global/safe-contracts/build/artifacts/contracts/handler/CompatibilityFallbackHandler.sol/CompatibilityFallbackHandler.json';
 import { multiSendCandidates } from '../safe/abi';
+import type { SafeTx } from '../safe/types';
 import { FIXTURE_ACCOUNT } from './record';
 
 const MNEMONIC = 'test test test test test test test test test test test junk';
@@ -76,4 +77,55 @@ export async function deploySafe(
   const events = viem.parseEventLogs({ abi: FACTORY_ABI, eventName: 'ProxyCreation', logs: receipt.logs });
   if (events.length !== 1) throw new Error(`expected one ProxyCreation event, got ${events.length}`);
   return events[0].args.proxy;
+}
+
+const SAFE_TX_TYPES = {
+  SafeTx: [
+    { name: 'to', type: 'address' },
+    { name: 'value', type: 'uint256' },
+    { name: 'data', type: 'bytes' },
+    { name: 'operation', type: 'uint8' },
+    { name: 'safeTxGas', type: 'uint256' },
+    { name: 'baseGas', type: 'uint256' },
+    { name: 'gasPrice', type: 'uint256' },
+    { name: 'gasToken', type: 'address' },
+    { name: 'refundReceiver', type: 'address' },
+    { name: 'nonce', type: 'uint256' },
+  ],
+} as const;
+
+/** Test-only. An EIP-712 signature of the Safe transaction, v 27/28. */
+export async function signSafeTx(
+  owner: viem.HDAccount,
+  a: { chainId: number; safe: viem.Address; tx: SafeTx }
+): Promise<viem.Hex> {
+  return owner.signTypedData({
+    domain: { chainId: a.chainId, verifyingContract: a.safe },
+    types: SAFE_TX_TYPES,
+    primaryType: 'SafeTx',
+    message: a.tx,
+  });
+}
+
+/** Test-only. An `eth_sign` signature: the owner signs the prefixed hash, and v is raised by 4 (31/32). */
+export async function ethSignSafeTx(owner: viem.HDAccount, safeTxHash: viem.Hex): Promise<viem.Hex> {
+  const sig = await owner.signMessage({ message: { raw: safeTxHash } });
+  const v = viem.hexToNumber(viem.slice(sig, 64, 65));
+  return viem.concat([viem.slice(sig, 0, 64), viem.numberToHex(v + 4, { size: 1 })]);
+}
+
+/** Test-only. A signature of an owner that approved the hash on chain: r = owner, s = 0, v = 1. */
+export function approvedSignature(owner: viem.Address): viem.Hex {
+  return viem.concat([viem.pad(owner, { size: 32 }), viem.numberToHex(0, { size: 32 }), '0x01']);
+}
+
+/** Test-only. An EIP-1271 signature of a contract owner: r = owner, s = 65, v = 0, then the length and `inner`. */
+export function contractSignature(contractOwner: viem.Address, inner: viem.Hex): viem.Hex {
+  return viem.concat([
+    viem.pad(contractOwner, { size: 32 }),
+    viem.numberToHex(65, { size: 32 }),
+    '0x00',
+    viem.numberToHex(viem.size(inner), { size: 32 }),
+    inner,
+  ]);
 }
