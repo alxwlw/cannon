@@ -1,5 +1,6 @@
 import { CannonSigner, OnChainRegistry, PackageReference } from '@usecannon/builder';
 import * as viem from 'viem';
+import { printBroadcastRetry } from './broadcast-retry';
 
 /**
  * Checks if a package is registered on a registry provider.
@@ -26,6 +27,7 @@ export const isPackageRegistered = async (
         signer: signers[0],
         provider,
         address: contractAddress[index],
+        onRetry: printBroadcastRetry,
       })
   );
 

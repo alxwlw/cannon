@@ -6,6 +6,7 @@ import * as viem from 'viem';
 import { LocalRegistry } from '../registry';
 import { CliSettings } from '../settings';
 import { resolveProviderAndSigners, ProviderAction } from '../util/provider';
+import { printBroadcastRetry } from '../util/broadcast-retry';
 import { logSpinner, logSpinnerStart, logSpinnerEnd } from '../util/console';
 
 interface Options {
@@ -103,6 +104,7 @@ export async function unpublish({ cliSettings, options, fullPackageRef, chainId 
     provider: writeRegistryProvider.provider,
     address: registryAddress,
     overrides,
+    onRetry: printBroadcastRetry,
   });
 
   const localRegistry = new LocalRegistry(cliSettings.cannonDirectory);
