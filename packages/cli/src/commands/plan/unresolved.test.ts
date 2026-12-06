@@ -14,6 +14,10 @@ const A3 = viem.getAddress('0x00000000000000000000000000000000000000a3');
 const ANCHOR = viem.getAddress('0x00000000000000000000000000000000000000b1');
 const ANCHOR2 = viem.getAddress('0x00000000000000000000000000000000000000b2');
 const ANCHOR3 = viem.getAddress('0x00000000000000000000000000000000000000b3');
+// the example address of EIP-55: its checksum mixes cases
+const MIXED = viem.getAddress('0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed');
+// one letter of it in the other case: still mixed case, the checksum is wrong
+const BAD_CHECKSUM = MIXED.replace(/[a-f]/, (c) => c.toUpperCase());
 
 const contracts = (o: Record<string, viem.Address>) =>
   ({ contracts: _.mapValues(o, (address) => ({ address })) } as unknown as ChainArtifacts);
@@ -53,11 +57,14 @@ describe('loadAnchors', () => {
       JSON.stringify({
         'contracts.Plain': ANCHOR.toLowerCase(),
         'imports.sub.imports.deep.contracts.C': ANCHOR2,
+        // all upper case carries no checksum, as all lower case
+        'contracts.Upper': `0x${MIXED.slice(2).toUpperCase()}`,
       })
     );
     expect(await loadAnchors(file)).toEqual({
       'contracts.Plain': ANCHOR,
       'imports.sub.imports.deep.contracts.C': ANCHOR2,
+      'contracts.Upper': MIXED,
     });
   });
 
@@ -66,6 +73,11 @@ describe('loadAnchors', () => {
     ['a key that is no path', JSON.stringify({ 'contract.X': ANCHOR }), 'contract.X: not a contracts'],
     ['a key without a name', JSON.stringify({ 'contracts.': ANCHOR }), 'contracts.: not a contracts'],
     ['a value that is no address', JSON.stringify({ 'contracts.X': '0x12' }), 'contracts.X: not an address'],
+    [
+      'a mixed-case value with a wrong checksum',
+      JSON.stringify({ 'contracts.X': BAD_CHECKSUM }),
+      'contracts.X: mixed-case address with a wrong EIP-55 checksum',
+    ],
   ])('refuses %s, naming the key', async (_n, content, text) => {
     const file = await write(content);
     await expect(loadAnchors(file)).rejects.toThrow(`anchors ${file}: ${text}`);

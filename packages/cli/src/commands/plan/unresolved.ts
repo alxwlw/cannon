@@ -11,7 +11,10 @@ export type Anchors = Readonly<Record<string, viem.Address>>;
 const ROOT_KEY = /^contracts\.[^.]+$/;
 const NESTED_KEY = /^imports\.[^.]+(\.imports\.[^.]+)*\.contracts\.[^.]+$/;
 
-/** `--anchors`: a JSON object of context paths to addresses, checksummed; no file — no anchors. */
+/**
+ * `--anchors`: a JSON object of context paths to addresses (a mixed-case one with its EIP-55 checksum), given back
+ * checksummed; no file — no anchors.
+ */
 export async function loadAnchors(file?: string): Promise<Anchors> {
   if (!file) return {};
   let json: unknown;
@@ -29,6 +32,12 @@ export async function loadAnchors(file?: string): Promise<Anchors> {
     }
     if (typeof value !== 'string' || !viem.isAddress(value, { strict: false })) {
       throw new Error(`anchors ${file}: ${key}: not an address`);
+    }
+    // EIP-55: mixed case carries a checksum, all lower or all upper case carries none
+    const hex = value.slice(2);
+    const mixed = hex !== hex.toLowerCase() && hex !== hex.toUpperCase();
+    if (mixed && viem.getAddress(value) !== value) {
+      throw new Error(`anchors ${file}: ${key}: mixed-case address with a wrong EIP-55 checksum`);
     }
     out[key] = viem.getAddress(value);
   }
