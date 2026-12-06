@@ -60,6 +60,12 @@ describe('utils/onchain-store.ts', () => {
       h.callResults.push(viem.encodeAbiParameters([{ type: 'bytes' }], [viem.toHex(v)]));
 
       expect(await storeRead(h.provider, TARGET, k)).toEqual(v);
+
+      expect(h.callRequests).toHaveLength(1);
+      expect((h.callRequests[0].to as string).toLowerCase()).toEqual(deployAddress.toLowerCase());
+      expect(h.callRequests[0].data).toEqual(
+        viem.encodeFunctionData({ abi: ABI, functionName: 'getWithAddress', args: [TARGET, k] })
+      );
     });
   });
 });

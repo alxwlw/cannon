@@ -45,6 +45,8 @@ export type Harness = {
   code: Map<viem.Address, viem.Hex>;
   // results eth_call answers with, one per call; '0x' once the queue is empty
   callResults: viem.Hex[];
+  // the request objects eth_call received, as the node gets them
+  callRequests: Record<string, unknown>[];
   setPriorityFee: (hex: viem.Hex) => void;
   // the pending transaction count the fake node answers eth_getTransactionCount with (STALE_NONCE by default)
   setPendingNonce: (hex: viem.Hex) => void;
@@ -73,6 +75,7 @@ export function makeHarness(
   const known = new Set<viem.Hash>();
   const code = new Map<viem.Address, viem.Hex>();
   const callResults: viem.Hex[] = [];
+  const callRequests: Record<string, unknown>[] = [];
   let priorityFee: viem.Hex = '0x1';
   let pendingNonce: viem.Hex = STALE_NONCE;
 
@@ -99,6 +102,7 @@ export function makeHarness(
             return '0x';
           }
           case 'eth_call':
+            callRequests.push((params as [Record<string, unknown>])[0]);
             return callResults.shift() ?? '0x';
           case 'eth_estimateGas':
             return '0x5208';
@@ -222,6 +226,7 @@ export function makeHarness(
     known,
     code,
     callResults,
+    callRequests,
     setPriorityFee: (hex) => {
       priorityFee = hex;
     },
