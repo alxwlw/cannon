@@ -12,6 +12,7 @@ import {
   DeploymentState,
   FallbackRegistry,
   InMemoryRegistry,
+  impersonateSigner,
 } from '@usecannon/builder';
 import { configureDryRunSigners } from '../../../util/build';
 import type { Fork } from '../fork';
@@ -99,9 +100,7 @@ export async function captureBuild(a: {
 
   const dry = configureDryRunSigners(client, undefined);
   const getDefaultSigner = async (): Promise<CannonSigner> => {
-    await client.impersonateAccount({ address: a.defaultSigner });
-    await client.setBalance({ address: a.defaultSigner, value: viem.parseEther('10000') });
-    return { address: a.defaultSigner, wallet: client };
+    return impersonateSigner(client, a.defaultSigner);
   };
 
   const blobs = new Map<string, string>();

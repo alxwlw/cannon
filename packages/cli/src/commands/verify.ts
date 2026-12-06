@@ -2,7 +2,7 @@ import _ from 'lodash';
 import axios from 'axios';
 import Debug from 'debug';
 import * as viem from 'viem';
-import { ChainDefinition, getOutputs, ChainBuilderRuntime, DeploymentInfo } from '@usecannon/builder';
+import { ChainDefinition, createJsonRpcSigner, getOutputs, ChainBuilderRuntime, DeploymentInfo } from '@usecannon/builder';
 import { forPackageTree, PackageReference } from '@usecannon/builder';
 
 import { CliSettings } from '../settings';
@@ -49,7 +49,7 @@ export async function verify(
       chainId: chainId,
       async getSigner(addr: viem.Address) {
         // on test network any user can be conjured
-        return { address: addr, wallet: provider };
+        return createJsonRpcSigner(addr, { chain: provider.chain, transport: viem.custom(provider.transport) });
       },
       snapshots: false,
       allowPartialDeploy: false,

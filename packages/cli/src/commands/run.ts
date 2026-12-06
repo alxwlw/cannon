@@ -10,6 +10,7 @@ import {
   PackageReference,
   renderTrace,
   TraceEntry,
+  impersonateSigner,
 } from '@usecannon/builder';
 import { bold, gray, green, greenBright, yellow } from 'chalk';
 import _ from 'lodash';
@@ -87,9 +88,7 @@ export async function run(packages: PackageSpecification[], options: RunOptions)
     : (options.impersonate || ANVIL_FIRST_ADDRESS).split(',');
 
   for (const addr of accounts) {
-    await provider.impersonateAccount({ address: addr as viem.Address });
-    await provider.setBalance({ address: addr as viem.Address, value: viem.parseEther('10000') });
-    signers.push({ address: addr as viem.Address, wallet: provider });
+    signers.push(await impersonateSigner(provider, addr as viem.Address));
   }
 
   const chainId = await provider.getChainId();
@@ -100,9 +99,7 @@ export async function run(packages: PackageSpecification[], options: RunOptions)
       chainId,
       async getSigner(addr: viem.Address) {
         // on test network any user can be conjured
-        await provider.impersonateAccount({ address: addr });
-        await provider.setBalance({ address: addr, value: viem.parseEther('10000') });
-        return { address: addr, wallet: provider };
+        return impersonateSigner(provider, addr);
       },
       snapshots: chainId === CANNON_CHAIN_ID,
       allowPartialDeploy: false,

@@ -138,7 +138,9 @@ function toSignParameters(
 
 // Sends one transaction through the single live-broadcast path of the builder and resolves with its
 // receipt. Local accounts (private-key signers) are signed here so that a retry re-broadcasts the exact
-// same nonce; json-rpc accounts (Frame, anvil impersonation) are sent through the wallet and retried as-is
+// same nonce, which its nonce manager keeps (a runtime on a live chain gives every local account one, see
+// `runtime.ts`; without one — a node with snapshots, a direct call — the pending count is read on every
+// send); json-rpc accounts (Frame, anvil impersonation) are sent through the wallet and retried as-is
 // — see the caveat on broadcastViaWallet below, which still applies only to that path. Deterministic
 // failures (reverts) fail identically on each attempt and surface the last error. An explicit user
 // rejection (EIP-1193 code 4001) is never retried.
@@ -266,6 +268,9 @@ async function broadcastSigned(
   const { signer, provider } = ctx;
   const policy = ctx.policy ?? DEFAULT_BROADCAST_POLICY;
   const maxAttempts = policy.retries + 1;
+  if (!account.nonceManager) {
+    debug(`account ${account.address} has no nonce manager; the nonce is the pending count of the node on every send`);
+  }
 
   let nonce: number | undefined;
   let chainId: number | undefined;

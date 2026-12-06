@@ -6,6 +6,7 @@ import {
   ChainArtifacts,
   ChainBuilderRuntime,
   DeploymentInfo,
+  impersonateSigner,
 } from '@usecannon/builder';
 import Debug from 'debug';
 import * as viem from 'viem';
@@ -211,18 +212,7 @@ async function configureSigners(
  */
 const configureLocalBuildSigners = (provider: viem.PublicClient & viem.TestClient & viem.WalletClient) => {
   const getSigner = async (address: viem.Address): Promise<CannonSigner> => {
-    const client = provider as unknown as viem.TestClient;
-    await client.impersonateAccount({ address });
-    await client.setBalance({ address, value: viem.parseEther('10000') });
-
-    return {
-      address,
-      wallet: viem.createWalletClient({
-        account: address,
-        chain: provider.chain,
-        transport: viem.custom(provider.transport),
-      }),
-    };
+    return impersonateSigner(provider, address);
   };
   return { getSigner, getDefaultSigner: undefined };
 };
@@ -240,9 +230,7 @@ export function configureDryRunSigners(
   const getDefaultSigner = async (): Promise<CannonSigner> => {
     const addr = signers?.[0]?.address ?? ANVIL_FIRST_ADDRESS;
 
-    await provider.impersonateAccount({ address: addr });
-    await provider.setBalance({ address: addr, value: viem.parseEther('10000') });
-    return { address: addr, wallet: provider };
+    return impersonateSigner(provider, addr);
   };
 
   const getSigner = async (address: viem.Address): Promise<CannonSigner> => {
@@ -252,18 +240,7 @@ export function configureDryRunSigners(
       throw new Error(`Can't impersonate this signer: ${address}. Please add --impersonate ${address} to the command line.`);
     }
 
-    const client = provider as unknown as viem.TestClient;
-    await client.impersonateAccount({ address });
-    await client.setBalance({ address, value: viem.parseEther('10000') });
-
-    return {
-      address,
-      wallet: viem.createWalletClient({
-        account: address,
-        chain: provider.chain,
-        transport: viem.custom(provider.transport),
-      }),
-    };
+    return impersonateSigner(provider, address);
   };
 
   return { getSigner, getDefaultSigner };

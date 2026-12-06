@@ -11,6 +11,7 @@ import {
   PackageReference,
   ActionKinds,
   addOutputsToContext,
+  createJsonRpcSigner,
 } from '@usecannon/builder';
 import Debug from 'debug';
 import _ from 'lodash';
@@ -61,7 +62,7 @@ export async function alter(
         // on test network any user can be conjured
         //await provider.impersonateAccount({ address: addr });
         //await provider.setBalance({ address: addr, value: viem.parseEther('10000') });
-        return { address: addr, wallet: provider as viem.WalletClient };
+        return createJsonRpcSigner(addr, { chain: provider.chain, transport: viem.custom(provider.transport) });
       },
       snapshots: false,
       allowPartialDeploy: false,

@@ -5,6 +5,7 @@ import _ from 'lodash';
 
 import { ChainDefinition } from '.';
 import { ChainDefinitionProblems } from './definition';
+import { impersonateSigner } from './signers';
 import { ChainArtifacts, CannonSigner, Contract } from './types';
 
 /**
@@ -35,16 +36,7 @@ export async function getExecutionSigner(
   const hash = hasher.digest('hex');
   const address = ('0x' + hash.slice(0, 40)) as viem.Address;
 
-  await provider.impersonateAccount({ address });
-  await provider.setBalance({ address, value: viem.parseEther('10000') });
-
-  const client = viem.createWalletClient({
-    account: address,
-    chain: provider.chain,
-    transport: viem.custom(provider.transport),
-  });
-
-  return { wallet: client, address };
+  return impersonateSigner(provider, address);
 }
 
 export async function passThroughSigner(
