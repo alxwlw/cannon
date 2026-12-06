@@ -4,6 +4,7 @@ import { plan } from './index';
 import { exitCodeOf } from './rows';
 import { toJson, toMarkdown } from './report';
 import { liveSources } from './sources';
+import { divertStdout } from './stdout';
 
 export interface PlanCommandOptions {
   packageRef: string;
@@ -43,14 +44,4 @@ export async function runPlanCommand(o: PlanCommandOptions): Promise<0 | 1 | 2> 
   process.stdout.write(json ? toJson(report) : toMarkdown(report));
 
   return exitCodeOf(report);
-}
-
-/** Sends what is written to stdout to stderr; the returned function puts stdout back. */
-function divertStdout(): () => void {
-  const write = process.stdout.write;
-  process.stdout.write = ((...args: unknown[]) =>
-    (process.stderr.write as (...a: unknown[]) => boolean).apply(process.stderr, args)) as typeof write;
-  return () => {
-    process.stdout.write = write;
-  };
 }

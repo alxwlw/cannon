@@ -2,6 +2,7 @@ import http from 'node:http';
 import * as viem from 'viem';
 import { getProvider, runRpc } from '../../rpc';
 import { isTransportError, RPC_RETRY } from './read';
+import { divertStdout } from './stdout';
 
 /** A local anvil fork of the live chain, and what the fork read from upstream. */
 export interface Fork {
@@ -87,11 +88,15 @@ async function startUpstreamProxy(rpcUrl: string): Promise<{
 export async function forkAt(rpcUrl: string, at: { chainId: number; block: bigint }): Promise<Fork> {
   const proxy = await startUpstreamProxy(rpcUrl);
   let node: Awaited<ReturnType<typeof runRpc>>;
+  // `runRpc` logs the URL of the node on stdout as it starts: a report printed to stdout would follow that line
+  const restore = divertStdout();
   try {
     node = await runRpc({ port: 0, chainId: at.chainId, forkUrl: proxy.url, forkBlockNumber: Number(at.block) });
   } catch (e) {
     await proxy.close();
     throw e;
+  } finally {
+    restore();
   }
   // The client of `runRpc` polls every 4 s, and viem keeps the timer of the last receipt wait: the process would stay up
   // 4 s past its work. viem binds the actions to the client they are made on, so the interval is set on a client of our own.

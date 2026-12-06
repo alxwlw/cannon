@@ -40,7 +40,8 @@ export function isCannonfile(ref: string): boolean {
  * chain at the same block, and then checked the same way.
  * What it reads from outside comes through `sources`: the chain on one block fixed by the source, the record and its
  * nested blobs from the storage, the fork and the artifacts of a cannonfile run (`--hints`, `--cannonfile` and
- * `--anchors` are files read from disk). It signs nothing on the chain and prints nothing: the command prints the report.
+ * `--anchors` are files read from disk). It signs nothing on the chain and prints nothing to stdout (the start of the fork
+ * logs to stderr; a hints module prints what it prints): the command prints the report.
  */
 export async function plan(o: PlanOptions, sources: PlanSources): Promise<PlanReport> {
   const recordless = isCannonfile(o.packageRef);

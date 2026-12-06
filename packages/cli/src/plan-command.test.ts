@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import util from 'node:util';
 import toml from '@iarna/toml';
 import * as viem from 'viem';
 import * as viemAccounts from 'viem/accounts';
@@ -338,9 +339,9 @@ describe('cannon plan command', () => {
     expect(JSON.parse(printed()).block).toBe('0');
   });
 
-  it('a cannonfile path runs without a record', async () => {
-    // a forge project around the cannonfile: its artifact in `out/`, as `forge build` leaves it
-    const proj = path.join(tmp, 'proj');
+  /** The cannonfile of `raw` in a forge project of its own: the artifact in `out/`, as `forge build` leaves it. */
+  const forgeProject = async (raw: RawChainDefinition) => {
+    const proj = path.join(tmp, raw.name);
     await fs.mkdir(path.join(proj, 'out', 'PlanFixture.sol'), { recursive: true });
     await fs.writeFile(path.join(proj, 'foundry.toml'), '[profile.default]\nsrc = "src"\nout = "out"\n');
     await fs.writeFile(
@@ -352,6 +353,12 @@ describe('cannon plan command', () => {
         metadata: { settings: { compilationTarget: { 'src/PlanFixture.sol': 'PlanFixture' } } },
       })
     );
+    const cannonfile = path.join(proj, 'cannonfile.toml');
+    await fs.writeFile(cannonfile, toml.stringify(raw as unknown as toml.JsonMap));
+    return cannonfile;
+  };
+
+  it('a cannonfile path runs without a record', async () => {
     const raw: RawChainDefinition = {
       name: 'plan-cli-recordless',
       version: '1.0.0',
@@ -363,8 +370,7 @@ describe('cannon plan command', () => {
       invoke: { setValue: { target: ['fixture'], func: 'setValue', args: ['42'] } },
     };
     const b = await buildFixtureRecord(url, raw, local);
-    const cannonfile = path.join(proj, 'cannonfile.toml');
-    await fs.writeFile(cannonfile, toml.stringify(raw as unknown as toml.JsonMap));
+    const cannonfile = await forgeProject(raw);
     const anchors = path.join(tmp, 'anchors.json');
     await fs.writeFile(anchors, JSON.stringify({ 'contracts.plain': b.addresses.plain }));
     jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
@@ -386,6 +392,27 @@ describe('cannon plan command', () => {
     } finally {
       delete process.env.CANNON_PRIVATE_KEY;
     }
+  }, 60000);
+
+  it('a cannonfile run in Markdown: stdout starts with the report, the start of the fork goes to stderr', async () => {
+    const raw: RawChainDefinition = {
+      name: 'plan-cli-recordless-md',
+      version: '1.0.0',
+      deploy: { fixture: { artifact: 'PlanFixture', args: [OWNER], create2: true, salt: 'plan-cli-recordless-md' } },
+    };
+    await buildFixtureRecord(url, raw, local);
+    const cannonfile = await forgeProject(raw);
+    const stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    // in a process console.log writes to process.stdout, jest's console does not: this run gets the process's console
+    jest.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+      process.stdout.write(util.format(...args) + '\n');
+    });
+
+    await run(cannonfile, '-n', url);
+
+    expect(printed()).toMatch(/^# cannon plan — plan-cli-recordless-md:1\.0\.0@main\n/);
+    expect(stderr.mock.calls.map((c) => String(c[0])).join('')).toContain('Anvil instance running on');
+    expect(process.exitCode).toBe(0);
   }, 60000);
 
   it('its help documents the exit codes, the exports of a hints module and the cannonfile run', () => {
