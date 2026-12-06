@@ -43,6 +43,8 @@ export type Harness = {
   known: Set<viem.Hash>;
   // bytecode eth_getCode answers per address (compared without case); '0x' for an address not listed
   code: Map<viem.Address, viem.Hex>;
+  // results eth_call answers with, one per call; '0x' once the queue is empty
+  callResults: viem.Hex[];
   setPriorityFee: (hex: viem.Hex) => void;
   // the pending transaction count the fake node answers eth_getTransactionCount with (STALE_NONCE by default)
   setPendingNonce: (hex: viem.Hex) => void;
@@ -70,6 +72,7 @@ export function makeHarness(
   const walletSends: Record<string, unknown>[] = [];
   const known = new Set<viem.Hash>();
   const code = new Map<viem.Address, viem.Hex>();
+  const callResults: viem.Hex[] = [];
   let priorityFee: viem.Hex = '0x1';
   let pendingNonce: viem.Hex = STALE_NONCE;
 
@@ -95,6 +98,8 @@ export function makeHarness(
             for (const [at, bytecode] of code) if (at.toLowerCase() === address.toLowerCase()) return bytecode;
             return '0x';
           }
+          case 'eth_call':
+            return callResults.shift() ?? '0x';
           case 'eth_estimateGas':
             return '0x5208';
           case 'eth_getBlockByNumber':
@@ -216,6 +221,7 @@ export function makeHarness(
     walletSends,
     known,
     code,
+    callResults,
     setPriorityFee: (hex) => {
       priorityFee = hex;
     },

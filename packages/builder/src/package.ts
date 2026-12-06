@@ -269,10 +269,9 @@ export async function findUpgradeFromPackage(
 
 export async function writeUpgradeFromInfo(runtime: ChainBuilderRuntime, packageRef: PackageReference, deployUrl: string) {
   return await storeWrite(
-    runtime.provider,
+    runtime,
     await runtime.getDefaultSigner({}),
     viem.keccak256(viem.stringToBytes(`${packageRef.name}@${packageRef.preset}`)),
-    `${Math.floor(Date.now() / 1000)}_${deployUrl}`,
-    runtime.broadcastPolicy
+    `${Math.floor(Date.now() / 1000)}_${deployUrl}`
   );
 }
