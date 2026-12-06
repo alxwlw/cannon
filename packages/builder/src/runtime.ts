@@ -4,6 +4,7 @@ import { EventEmitter } from 'events';
 import _ from 'lodash';
 import pako from 'pako';
 import * as viem from 'viem';
+import { createNonceManager, jsonRpc } from 'viem/nonce';
 import { CannonSigner, ChainArtifacts } from './types';
 import {
   broadcastTransaction,
@@ -18,6 +19,7 @@ import { CannonLoader, IPFSLoader } from './loader';
 import { CannonRegistry } from './registry';
 import { ChainBuilderRuntimeInfo, ChainBuilderContext, ContractArtifact, DeploymentInfo } from './types';
 import { getExecutionSigner } from './util';
+import { withNonceManager } from './signers';
 
 const debug = Debug('cannon:builder:runtime');
 
@@ -163,6 +165,9 @@ export class ChainBuilderRuntime extends CannonStorage implements ChainBuilderRu
 
   private traceArtifacts: ChainArtifacts = {};
 
+  // one per runtime: the floor of the nonces a local account without a manager of its own has taken
+  private readonly nonceManager = createNonceManager({ source: jsonRpc() });
+
   misc: {
     artifacts: { [label: string]: any };
   };
@@ -182,9 +187,14 @@ export class ChainBuilderRuntime extends CannonStorage implements ChainBuilderRu
 
     this.provider = info.provider;
     this.chainId = info.chainId;
-    this.getSigner = info.getSigner;
-    this.getDefaultSigner =
+    // A node with snapshots is reverted between layers, so only its own pending count is the truth there; on a
+    // live chain every local account without a manager takes the manager of this runtime (a derived runtime gets
+    // the signer already managed and keeps it). Read from `info`: `this.snapshots` is set below.
+    const managed = (signer: CannonSigner) => (info.snapshots ? signer : withNonceManager(signer, this.nonceManager));
+    const getDefaultSigner =
       info.getDefaultSigner || _.partial(getExecutionSigner, this.provider as viem.TestClient & viem.PublicClient);
+    this.getSigner = async (addr) => managed(await info.getSigner(addr));
+    this.getDefaultSigner = async (...args) => managed(await getDefaultSigner(...args));
 
     this.getArtifact = async (n: string) => {
       debug(`resolve artifact ${n}`);

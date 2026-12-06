@@ -55,8 +55,17 @@ describe('runtime.ts', () => {
         expect(runtime.allowPartialDeploy).toBe(true);
         expect(runtime.chainId).toBe(1234);
         //expect(runtime.getArtifact).toBe(); // this is wrapped
-        expect(runtime.getDefaultSigner).toBe(getDefaultSigner);
-        expect(runtime.getSigner).toBe(getSigner);
+        // both are wrapped to give a local account a nonce manager; the node of this runtime takes snapshots,
+        // so the signers come through as they are
+        const salt = 'salt';
+        expect(await runtime.getSigner('0x0000000000000000000000000000000000000001')).toBe(
+          await getSigner.mock.results[getSigner.mock.results.length - 1].value
+        );
+        expect(getSigner).toBeCalledWith('0x0000000000000000000000000000000000000001');
+        expect(await runtime.getDefaultSigner({}, salt)).toBe(
+          await getDefaultSigner.mock.results[getDefaultSigner.mock.results.length - 1].value
+        );
+        expect(getDefaultSigner).toBeCalledWith({}, salt);
         expect(runtime.loaders.ipfs).toBe(loader);
         expect(runtime.provider).toBe(provider);
         expect(runtime.snapshots).toBe(true);
@@ -246,7 +255,9 @@ describe('runtime.ts', () => {
         expect(newRuntime).not.toEqual(runtime);
         expect(newRuntime.allowPartialDeploy).toBeFalsy();
         expect(newRuntime.chainId).toBe(5);
-        expect(newRuntime.getSigner).toBe(runtime.getSigner);
+        const addr = '0x0000000000000000000000000000000000000002';
+        expect(await newRuntime.getSigner(addr)).toBe(await getSigner.mock.results[getSigner.mock.results.length - 1].value);
+        expect(getSigner).toBeCalledWith(addr);
       });
 
       it('forwards all events', async () => {

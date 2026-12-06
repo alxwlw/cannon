@@ -33,3 +33,20 @@ export async function impersonateSigner(client: viem.TestClient, address: viem.A
   await client.setBalance({ address, value: viem.parseEther('10000') });
   return createJsonRpcSigner(address, { chain: client.chain, transport: viem.custom(client.transport) });
 }
+
+/**
+ * Gives a local account that has no nonce manager the given one, in a new signer; the account of the original is
+ * not changed (one object may be handed to many runtimes). A json-rpc account, or an account that has its own
+ * manager, comes back as the same signer.
+ */
+export function withNonceManager(signer: CannonSigner, manager: viem.NonceManager): CannonSigner {
+  const account = signer.wallet.account;
+  if (!account || account.type !== 'local' || account.nonceManager) return signer;
+  const managed = { ...account, nonceManager: manager };
+  const wallet = viem.createWalletClient({
+    account: managed,
+    chain: signer.wallet.chain,
+    transport: viem.custom(signer.wallet.transport),
+  });
+  return { wallet, address: signer.address };
+}

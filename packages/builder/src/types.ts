@@ -119,7 +119,7 @@ export type StorageMode = 'all' | 'metadata' | 'none';
  * Who signs and the wallet client that sends. Build it with `createPrivateKeySigner`, `createJsonRpcSigner` or
  * `impersonateSigner` (`signers.ts`). A signer from a private key carries its own nonce manager on `wallet.account`;
  * a json-rpc signer has none, the node or the wallet assigns its nonce. A local account built without a manager gets
- * the pipeline's own, one per provider (`broadcast.ts`).
+ * one from a runtime that does not take snapshots, one per runtime (`runtime.ts`).
  */
 export type CannonSigner = { wallet: viem.WalletClient; address: viem.Address };
 

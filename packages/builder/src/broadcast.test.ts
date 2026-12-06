@@ -3,6 +3,8 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { mainnet } from 'viem/chains';
 import { createNonceManager, jsonRpc } from 'viem/nonce';
 import { broadcastTransaction, DEFAULT_BROADCAST_POLICY, parseGasLimit } from './broadcast';
+import { InMemoryRegistry } from './registry';
+import { ChainBuilderRuntime } from './runtime';
 import { createJsonRpcSigner, createPrivateKeySigner } from './signers';
 import type { CannonSigner } from './types';
 
@@ -617,32 +619,6 @@ describe('broadcast.ts', () => {
       expect(signed.gasPrice).toBe(BigInt(9));
     });
 
-    it('takes consecutive nonces for a local account without its own nonce manager', async () => {
-      const h = makeHarness({ signer: unmanaged });
-      await broadcastTransaction(ctx(h), request);
-      await broadcastTransaction(ctx(h), request);
-      expect(rawNonces(h)).toEqual([5, 6]);
-    });
-
-    it('hands the nonce of an exhausted send back for a local account without its own nonce manager', async () => {
-      const h = makeHarness({ signer: unmanaged });
-      h.sendErrors.push(new Error('first'), new Error('second'), new Error('third'), new Error('fourth'));
-      await expect(broadcastTransaction(ctx(h), request)).rejects.toThrow('fourth');
-      await broadcastTransaction(ctx(h), request);
-      await broadcastTransaction(ctx(h), request);
-      expect(rawNonces(h)).toEqual([5, 5, 5, 5, 5, 6]);
-    });
-
-    it('keeps a separate nonce floor per provider for a local account without its own nonce manager', async () => {
-      const h = makeHarness({ signer: unmanaged });
-      await broadcastTransaction(ctx(h), request);
-      await broadcastTransaction(ctx(h), request);
-      const other = makeHarness();
-      await broadcastTransaction({ signer: h.signer, provider: other.provider, policy: fastPolicy }, request);
-      expect(rawNonces(h)).toEqual([5, 6]);
-      expect(rawNonces(other)).toEqual([5]);
-    });
-
     describe('preconfirmed receipts', () => {
       it('returns the receipt as-is when its block hash is real', async () => {
         const h = makeHarness();
@@ -737,6 +713,69 @@ describe('broadcast.ts', () => {
       expect(h.walletSends).toHaveLength(1);
       expect(viem.isAddressEqual(h.walletSends[0].from as viem.Address, TARGET)).toBe(true);
       expect(h.rawSends).toEqual([]);
+    });
+  });
+  describe('runtime signers on the pipeline', () => {
+    const request = { to: TARGET, data: '0x' as viem.Hex, value: BigInt(0) };
+    const runtimeFor = (h: Harness, snapshots = false) =>
+      new ChainBuilderRuntime(
+        {
+          provider: h.provider,
+          chainId: CHAIN.id,
+          getSigner: async () => h.signer,
+          snapshots,
+          allowPartialDeploy: false,
+          broadcastPolicy: { retries: 3, minTimeout: 1, factor: 1 },
+        },
+        new InMemoryRegistry()
+      );
+    const send = async (r: ChainBuilderRuntime) => r.sendTransaction(await r.getSigner(TARGET), request);
+
+    it('takes consecutive nonces for an unmanaged account of a live runtime', async () => {
+      const h = makeHarness({ signer: unmanaged });
+      const r = runtimeFor(h);
+      await send(r);
+      await send(r);
+      expect(rawNonces(h)).toEqual([5, 6]);
+    });
+
+    it("keeps the runtime's nonce floor across a provider replaced after a step", async () => {
+      const h = makeHarness({ signer: unmanaged });
+      const r = runtimeFor(h);
+      await send(r);
+      r.updateProviderArtifacts({});
+      await send(r);
+      expect(rawNonces(h)).toEqual([5, 6]);
+    });
+
+    it('hands the nonce of an exhausted send back for an unmanaged account of a live runtime', async () => {
+      const h = makeHarness({ signer: unmanaged });
+      const r = runtimeFor(h);
+      h.sendErrors.push(new Error('first'), new Error('second'), new Error('third'), new Error('fourth'));
+      await expect(send(r)).rejects.toThrow('fourth');
+      await send(r);
+      await send(r);
+      expect(rawNonces(h)).toEqual([5, 5, 5, 5, 5, 6]);
+    });
+
+    it("starts a second runtime from the node's own count", async () => {
+      const h = makeHarness({ signer: unmanaged });
+      const r = runtimeFor(h);
+      await send(r);
+      await send(r);
+      const h2 = makeHarness({ signer: unmanaged });
+      await send(runtimeFor(h2));
+      expect(rawNonces(h)).toEqual([5, 6]);
+      expect(rawNonces(h2)).toEqual([5]);
+    });
+
+    it("leaves an unmanaged account on the node's count when the runtime takes snapshots", async () => {
+      const h = makeHarness({ signer: unmanaged });
+      const r = runtimeFor(h, true);
+      await send(r);
+      h.setPendingNonce('0x3');
+      await send(r);
+      expect(rawNonces(h)).toEqual([5, 3]);
     });
   });
 });
