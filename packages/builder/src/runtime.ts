@@ -19,7 +19,7 @@ import { CannonLoader, IPFSLoader } from './loader';
 import { CannonRegistry } from './registry';
 import { ChainBuilderRuntimeInfo, ChainBuilderContext, ContractArtifact, DeploymentInfo } from './types';
 import { getExecutionSigner } from './util';
-import { withNonceManager } from './signers';
+import { withNonceManager, withoutNonceManager } from './signers';
 
 const debug = Debug('cannon:builder:runtime');
 
@@ -187,10 +187,12 @@ export class ChainBuilderRuntime extends CannonStorage implements ChainBuilderRu
 
     this.provider = info.provider;
     this.chainId = info.chainId;
-    // A node with snapshots is reverted between layers, so only its own pending count is the truth there; on a
-    // live chain every local account without a manager takes the manager of this runtime (a derived runtime gets
-    // the signer already managed and keeps it).
-    const managed = (signer: CannonSigner) => (info.snapshots ? signer : withNonceManager(signer, this.nonceManager));
+    // A node with snapshots is reverted between layers, so only its own pending count is the truth there: every
+    // local account is handed out without a manager, key signers included. On a live chain every local account
+    // without a manager takes the manager of this runtime (a derived runtime gets the signer already managed and
+    // keeps it).
+    const managed = (signer: CannonSigner) =>
+      info.snapshots ? withoutNonceManager(signer) : withNonceManager(signer, this.nonceManager);
     const getDefaultSigner =
       info.getDefaultSigner || _.partial(getExecutionSigner, this.provider as viem.TestClient & viem.PublicClient);
     this.getSigner = async (addr) => managed(await info.getSigner(addr));

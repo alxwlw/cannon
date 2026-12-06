@@ -1,6 +1,6 @@
 /**
- * The only place where the signers of Cannon are put together. A caller names a key or an address and the
- * connection; the wallet client and the nonce manager are built here.
+ * Builds the signers of Cannon. A caller names a key or an address and the connection; this module puts together
+ * the wallet client and, for a private key, the nonce manager.
  *
  * A signer from a private key carries its own nonce manager, one per signer, so that a direct viem
  * `wallet.sendTransaction` and the broadcast pipeline take their nonces from the same counter. The manager reads
@@ -8,6 +8,11 @@
  * the wallet client in a direct viem send.
  *
  * A json-rpc signer has no manager: the node or the wallet that holds the key assigns the nonce.
+ *
+ * `ChainBuilderRuntime` owns one more manager, a fallback (`createNonceManager` in `runtime.ts`), and hands every
+ * signer through this module: on a live chain `withNonceManager` lends the fallback to a local account that has
+ * none; on a runtime that takes snapshots `withoutNonceManager` takes the manager away, so that the pending count
+ * of the node, which is reverted between layers, is the only truth.
  */
 import * as viem from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -45,6 +50,24 @@ export function withNonceManager(signer: CannonSigner, manager: viem.NonceManage
   const managed = { ...account, nonceManager: manager };
   const wallet = viem.createWalletClient({
     account: managed,
+    chain: signer.wallet.chain,
+    transport: viem.custom(signer.wallet.transport),
+  });
+  return { wallet, address: signer.address };
+}
+
+/**
+ * The mirror of `withNonceManager`: a local account that has a nonce manager comes back in a new signer whose
+ * account has none, so that every send reads the pending count of the node. The original signer and its account are
+ * not changed. A json-rpc account, no account, or a local account without a manager comes back as the same signer.
+ */
+export function withoutNonceManager(signer: CannonSigner): CannonSigner {
+  const account = signer.wallet.account;
+  if (!account || account.type !== 'local' || !account.nonceManager) return signer;
+  const unmanaged = { ...account };
+  delete unmanaged.nonceManager;
+  const wallet = viem.createWalletClient({
+    account: unmanaged,
     chain: signer.wallet.chain,
     transport: viem.custom(signer.wallet.transport),
   });

@@ -1,6 +1,7 @@
 import * as viem from 'viem';
 import type { ChainBuilderRuntime } from './runtime';
-import { makeHarness, rawNonces, runtimeFor, TARGET, unmanaged } from './broadcast.test.harness';
+import { CHAIN, makeHarness, PRIVATE_KEY, rawNonces, runtimeFor, TARGET, unmanaged } from './broadcast.test.harness';
+import { createPrivateKeySigner } from './signers';
 
 describe('runtime signers on the pipeline', () => {
   const request = { to: TARGET, data: '0x' as viem.Hex, value: BigInt(0) };
@@ -59,5 +60,17 @@ describe('runtime signers on the pipeline', () => {
     h.setPendingNonce('0x3');
     await send(r);
     expect(rawNonces(h)).toEqual([5, 3]);
+  });
+
+  it("leaves a private-key signer on the node's count when the runtime takes snapshots", async () => {
+    const h = makeHarness({ signer: (transport) => createPrivateKeySigner(PRIVATE_KEY, { chain: CHAIN, transport }) });
+    const r = runtimeFor(h, true);
+    await send(r);
+    // the node counts the first send, then is reverted below the floor a manager would have kept
+    h.setPendingNonce('0x6');
+    await send(r);
+    h.setPendingNonce('0x3');
+    await send(r);
+    expect(rawNonces(h)).toEqual([5, 6, 3]);
   });
 });

@@ -9,10 +9,8 @@ import {
   PRIVATE_KEY,
   rawNonces,
   REAL_BLOCK_HASH,
-  STALE_NONCE,
   TARGET,
   TX_HASH,
-  unmanaged,
 } from './broadcast.test.harness';
 import { createJsonRpcSigner, createPrivateKeySigner } from './signers';
 

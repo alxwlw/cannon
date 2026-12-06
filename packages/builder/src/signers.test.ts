@@ -3,7 +3,13 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { mainnet } from 'viem/chains';
 import { makeFakeProvider } from '../test/fixtures';
 import { createNonceManager, jsonRpc } from 'viem/nonce';
-import { createJsonRpcSigner, createPrivateKeySigner, impersonateSigner, withNonceManager } from './signers';
+import {
+  createJsonRpcSigner,
+  createPrivateKeySigner,
+  impersonateSigner,
+  withNonceManager,
+  withoutNonceManager,
+} from './signers';
 
 const PRIVATE_KEY = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d';
 const ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as viem.Address;
@@ -55,6 +61,48 @@ describe('signers.ts', () => {
       const rpc = createJsonRpcSigner(ADDRESS, via);
       expect(withNonceManager(own, m)).toBe(own);
       expect(withNonceManager(rpc, m)).toBe(rpc);
+    });
+
+    it('leaves a wallet without an account as it is', () => {
+      const bare = {
+        address: ADDRESS,
+        wallet: viem.createWalletClient({ chain: mainnet, transport: via.transport }),
+      };
+      expect(withNonceManager(bare, m)).toBe(bare);
+    });
+  });
+
+  describe('withoutNonceManager()', () => {
+    it('takes the manager away in a new signer without touching the original', () => {
+      const own = createPrivateKeySigner(PRIVATE_KEY, via);
+      const ownManager = (own.wallet.account as viem.LocalAccount).nonceManager;
+      expect(ownManager).toBeDefined();
+      const out = withoutNonceManager(own);
+      expect(out).not.toBe(own);
+      expect(out.address).toBe(own.address);
+      expect(out.wallet.chain?.id).toBe(mainnet.id);
+      expect(out.wallet.account).toMatchObject({ type: 'local', address: own.address });
+      expect((out.wallet.account as viem.LocalAccount).nonceManager).toBeUndefined();
+      expect((own.wallet.account as viem.LocalAccount).nonceManager).toBe(ownManager);
+    });
+
+    it('leaves a json-rpc signer, a wallet without an account and an unmanaged local account as they are', () => {
+      const rpc = createJsonRpcSigner(ADDRESS, via);
+      const bare = {
+        address: ADDRESS,
+        wallet: viem.createWalletClient({ chain: mainnet, transport: via.transport }),
+      };
+      const unmanaged = {
+        address: ADDRESS,
+        wallet: viem.createWalletClient({
+          account: privateKeyToAccount(PRIVATE_KEY),
+          chain: mainnet,
+          transport: via.transport,
+        }),
+      };
+      expect(withoutNonceManager(rpc)).toBe(rpc);
+      expect(withoutNonceManager(bare)).toBe(bare);
+      expect(withoutNonceManager(unmanaged)).toBe(unmanaged);
     });
   });
 });
