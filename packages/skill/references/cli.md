@@ -226,7 +226,7 @@ Safe batches (`--safe`):
   and `detail`), listed first in the `## Safe` section, and the run exits 1: no batch is printed that would not execute.
 - Fewer signatures than the threshold change nothing (only the `confirmations of threshold` line); a refused signature
   or an unknown one is exit 2. The summary counts `safe:batch`, `safe:error`, `safe:refused-signature` and
-  `safe:unknown-signature` when they are not 0. `plan.json` stays `version: 1`; without `--safe` it has no `safe` key.
+  `safe:unknown-signature` when they are not 0. The JSON report stays `version: 1`; without `--safe` it has no `safe` key.
 - Cannon only reports: nothing is signed or sent, there is no key, the live RPC receives reads only, and the signer
   accounts are impersonated on the local fork alone.
 
