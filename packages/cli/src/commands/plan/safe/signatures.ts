@@ -38,6 +38,7 @@ export async function loadSignatures(file: string): Promise<Map<string, viem.Hex
     if (out.has(hash)) throw new Error(`${file}: safeTxHash ${hash} appears twice (keys differ only in case)`);
     if (typeof value === 'string') {
       if (!viem.isHex(value) || value.length % 2 !== 0) throw new Error(`${file}: the value under ${key} is not hex`);
+      await checkShape(file, hash as viem.Hex, value.toLowerCase() as viem.Hex);
       out.set(hash, value.toLowerCase() as viem.Hex);
     } else if (Array.isArray(value)) {
       const items = value.map((item, i) => {
@@ -58,6 +59,14 @@ export async function loadSignatures(file: string): Promise<Map<string, viem.Hex
   return out;
 }
 
+async function checkShape(file: string, hash: viem.Hex, blob: viem.Hex): Promise<void> {
+  try {
+    await splitSignatures(hash, blob);
+  } catch (e) {
+    throw new Error(`${file}: ${(e as Error).message}`);
+  }
+}
+
 export interface ParsedSignature {
   kind: SignatureKind;
   /** recovered (ecdsa, eth_sign) or taken from r (approved, contract); null when v is none of 0, 1, 27, 28, 31, 32 */
@@ -76,9 +85,15 @@ async function recover(hash: viem.Hex, r: viem.Hex, s: viem.Hex, v: number): Pro
   }
 }
 
+/**
+ * Splits a blob into its signatures. A blob that cannot be cut cleanly (bytes left over outside the 65-byte slots and
+ * the dynamic parts of contract signatures, a contract `s` inside the static area) is malformed input and throws,
+ * naming the safeTxHash; a dynamic part that reaches beyond the blob is a row with `accepted: false` instead.
+ */
 export async function splitSignatures(safeTxHash: viem.Hex, blob: viem.Hex): Promise<ParsedSignature[]> {
   const total = viem.size(blob);
   const out: ParsedSignature[] = [];
+  const parts: [number, number][] = [];
   // the static part ends where the first dynamic part starts
   let limit = total;
   for (let i = 0; (i + 1) * SIG_LEN <= limit; i++) {
@@ -89,6 +104,11 @@ export async function splitSignatures(safeTxHash: viem.Hex, blob: viem.Hex): Pro
     if (v === 0) {
       const signer = viem.getAddress(viem.slice(r, 12, 32));
       const offset = Number(viem.hexToBigInt(s));
+      if (offset < (i + 1) * SIG_LEN) {
+        throw new Error(
+          `signatures of ${safeTxHash}: the contract signature in slot ${i} points to byte ${offset}, inside the static area`
+        );
+      }
       limit = Math.min(limit, offset);
       const single = (): viem.Hex | null => {
         if (offset + 32 > total) return null;
@@ -102,6 +122,7 @@ export async function splitSignatures(safeTxHash: viem.Hex, blob: viem.Hex): Pro
         ]);
       };
       const joined = single();
+      if (joined) parts.push([offset, offset + viem.size(joined) - SIG_LEN]);
       out.push(
         joined
           ? { kind: 'contract', signer, single: joined }
@@ -116,6 +137,21 @@ export async function splitSignatures(safeTxHash: viem.Hex, blob: viem.Hex): Pro
       out.push({ kind: 'eth_sign', signer, single: chunk });
     } else {
       out.push({ kind: 'ecdsa', signer: null, single: chunk });
+    }
+  }
+  if (out.length * SIG_LEN !== limit) {
+    throw new Error(
+      `signatures of ${safeTxHash}: ${limit - out.length * SIG_LEN} bytes before ${limit} fit no 65-byte signature`
+    );
+  }
+  if (!out.some((p) => p.rangeError)) {
+    // the dynamic parts must cover the rest of the blob: what is left over belongs to no signature
+    let cursor = limit;
+    for (const [from, to] of parts.sort((x, y) => x[0] - y[0])) {
+      if (from <= cursor) cursor = Math.max(cursor, to);
+    }
+    if (cursor !== total) {
+      throw new Error(`signatures of ${safeTxHash}: ${total - cursor} bytes at the end belong to no signature`);
     }
   }
   return out;

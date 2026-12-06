@@ -229,6 +229,73 @@ describe('safe signatures', () => {
     expect(parsed[1].single).toBe(c);
   });
 
+  it('a signature that cannot be recovered has no signer and is refused', async () => {
+    const zero = viem.concat([viem.pad('0x00', { size: 32 }), viem.pad('0x00', { size: 32 }), '0x1b']);
+
+    const parsed = await splitSignatures(hash, zero);
+    const res = await verify(zero);
+
+    expect(parsed).toEqual([{ kind: 'ecdsa', signer: null, single: zero }]);
+    expect(res.signatures).toEqual([
+      { safeTxHash: hash, signer: null, kind: 'ecdsa', owner: false, accepted: false, error: expect.any(String) },
+    ]);
+    expect(res.confirmations).toBe(0);
+  }, 60_000);
+
+  it('a revert without a GS code gives its first line, cut at 120 characters', async () => {
+    const reverting = (message: string): ChainReader => ({
+      blockNumber: 1n,
+      async call(_address, fn) {
+        if (fn.name === 'checkNSignatures') throw new Error(message);
+        return fn.name === 'approvedHashes' ? 0n : '0x';
+      },
+      async getCode() {
+        return undefined;
+      },
+      async getTransaction() {
+        throw new Error('unused');
+      },
+    });
+    const run = (message: string) =>
+      verifyBatch({
+        reader: reverting(message),
+        safe: safeA,
+        tx,
+        safeTxHash: hash,
+        blob: approvedSignature(OWNER0.address),
+      });
+
+    const short = await run('boom\nsecond line');
+    const long = await run('a'.repeat(200));
+
+    expect(short.signatures[0].error).toBe('boom');
+    expect(long.signatures[0].error).toBe(`${'a'.repeat(117)}...`);
+  });
+
+  it('a blob that cannot be cut into signatures is refused, naming the hash', async () => {
+    const sig65 = viem.concat([viem.pad('0x01', { size: 32 }), viem.pad('0x02', { size: 32 }), '0x1b']);
+    const contractAtZero = viem.concat([viem.pad(OWNER0.address, { size: 32 }), viem.pad('0x00', { size: 32 }), '0x00']);
+    const cases: [string, viem.Hex, string][] = [
+      ['leftover after a signature', viem.concat([sig65, '0xdeadbeef']), '4 bytes'],
+      ['a short blob', viem.pad('0x01', { size: 64 }), '64 bytes'],
+      ['contract s inside the static area', viem.concat([contractAtZero, sig65]), 'inside the static area'],
+      [
+        'leftover after a dynamic part',
+        viem.concat([contractSignature(OWNER0.address, '0xaabb'), '0x00']),
+        '1 bytes at the end',
+      ],
+    ];
+
+    for (const [, blob, fragment] of cases) {
+      const err = await splitSignatures(hash, blob).then(
+        () => new Error('resolved'),
+        (e) => e as Error
+      );
+      expect(err.message).toContain(hash);
+      expect(err.message).toContain(fragment);
+    }
+  });
+
   it('a signature with an unknown v has no signer', async () => {
     const odd = viem.concat([viem.pad('0x01', { size: 32 }), viem.pad('0x02', { size: 32 }), '0x09']);
 
@@ -238,24 +305,26 @@ describe('safe signatures', () => {
   });
 
   it('one owner counts once', async () => {
-    const e = await sig0();
+    // a hash of its own, so that no approval of a sibling test counts here
+    const txN: SafeTx = { ...tx, nonce: 5n };
+    const hashN = safeTxHashes({ chainId: CHAIN_ID, safe: safeA.address, tx: txN }).safeTxHash;
+    const e = await signSafeTx(OWNER0, { chainId: CHAIN_ID, safe: safeA.address, tx: txN });
     const wallet = viem.createWalletClient({ account: OWNER0, transport: viem.http(chain.url) });
     const approveTx = await wallet.writeContract({
       chain: null,
       address: safeA.address,
       abi: APPROVE_ABI,
       functionName: 'approveHash',
-      args: [hash],
+      args: [hashN],
     });
     await viem.createPublicClient({ transport: viem.http(chain.url) }).waitForTransactionReceipt({ hash: approveTx });
     const head = await createChainReader(chain.url);
 
-    const res = await verifyBatch({ reader: head, safe: safeA, tx, safeTxHash: hash, blob: viem.concat([e, e]) });
+    const res = await verifyBatch({ reader: head, safe: safeA, tx: txN, safeTxHash: hashN, blob: viem.concat([e, e]) });
 
     expect(res.signatures.map((r) => r.accepted)).toEqual([true, true]);
-    expect(res.approvedOnChain).toContain(OWNER0.address);
-    // owner2 approved in an earlier test, owner0 signed twice and approved: two owners
-    expect(res.confirmations).toBe(2);
+    expect(res.approvedOnChain).toEqual([OWNER0.address]);
+    expect(res.confirmations).toBe(1);
   }, 60_000);
 
   it('a concatenated string and an array give the same rows', async () => {
@@ -294,6 +363,7 @@ describe('safe signatures', () => {
       ['dup-key.json', JSON.stringify({ [hash]: sig65, [upper]: sig65 }), 'appears twice'],
       ['not-hex.json', JSON.stringify({ [hash]: 'zz' }), 'is not hex'],
       ['bad-item.json', JSON.stringify({ [hash]: [sig65, '0x1234'] }), 'item 1'],
+      ['leftover.json', JSON.stringify({ [hash]: viem.concat([sig65, '0xdeadbeef']) }), '4 bytes'],
       ['contract-item.json', JSON.stringify({ [hash]: [contract] }), 'contract signature (v = 0)'],
     ];
     for (const [name, content, fragment] of cases) {
