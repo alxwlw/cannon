@@ -205,6 +205,39 @@ describe('plan() of a cannonfile, without a record', () => {
     expect(rows(anchored)).toEqual(rows(record));
   }, 120000);
 
+  it('a step that reverts on the fork is unresolved, so is its dependent, and --hints apply', async () => {
+    const deploy = { fixture: fixtureDeploy('recordless-revert') };
+    // the CREATE2 contract is on the live chain, built by a package of its own: its bytecode row is in sync
+    await buildFixtureRecord(live.url, { name: 'recordless-revert-live', version: '1.0.0', deploy }, fixtureStorage());
+    const file = await cannonfileOf({
+      name: 'recordless-revert',
+      version: '1.0.0',
+      deploy,
+      invoke: {
+        // setValue is not payable: with a value it reverts on the fork
+        payValue: { target: ['fixture'], func: 'setValue', args: ['1'], value: '1' },
+        afterPay: { target: ['fixture'], func: 'setLimit', args: ['7', '5'], depends: ['invoke.payValue'] },
+        independent: { target: ['fixture'], func: 'setDelay', args: ['3'] },
+      },
+    } as RawChainDefinition);
+    const hints = path.join(tmp, 'recordless-revert.hints.cjs');
+    await fs.writeFile(hints, "module.exports = { skip: ['invoke.independent'] };\n");
+
+    const report = await plan(options(file, { hints }), await sourcesOf());
+    const row = (step: string) => report.steps.find((s) => s.step === step);
+
+    expect(report.steps.map((s) => [s.step, s.status])).toEqual([
+      ['deploy.fixture', 'in-sync'],
+      ['invoke.independent', 'skipped'],
+      ['invoke.payValue', 'unresolved'],
+      ['invoke.afterPay', 'unresolved'],
+    ]);
+    const reverted = row('invoke.payValue')!.detail!;
+    expect(reverted).toMatch(/^did not run on the fork: .*revert/i);
+    expect(row('invoke.afterPay')?.detail).toBe(`depends on invoke.payValue: ${reverted}`);
+    expect(exitCodeOf(report)).toBe(0);
+  }, 60000);
+
   it('holds no key, sends nothing to the live chain and closes the fork', async () => {
     // a package the fork builds from scratch: its deploy and its invoke are transactions, on the fork only
     const file = await cannonfileOf({
