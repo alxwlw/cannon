@@ -9,7 +9,7 @@ set -euo pipefail
 : "${VERSION:?VERSION=2.26.1-nonce.N}"
 TAG="${TAG:-nonce}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-if [ -n "${PACK_OUT:-}" ]; then mkdir -p "$PACK_OUT" && PACK_OUT="$(cd "$PACK_OUT" && pwd)"; fi
+if [ -n "${DRY_RUN:-}" ] && [ -n "${PACK_OUT:-}" ]; then mkdir -p "$PACK_OUT" && PACK_OUT="$(cd "$PACK_OUT" && pwd)"; fi
 REPO='{"type":"git","url":"git+https://github.com/alxwlw/cannon.git"}'
 
 publish() {

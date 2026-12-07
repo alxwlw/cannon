@@ -187,3 +187,18 @@ test('a pack dir with a missing entry point exits 1', () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('a cli depending on another builder version exits 1 with a pair error', () => {
+  const { tmp, pack, ref } = makeDirs();
+  try {
+    const f = path.join(pack, 'cli.package.json');
+    const m = JSON.parse(fs.readFileSync(f, 'utf8'));
+    m.dependencies['@usecannon/builder'] = 'npm:@alxwlw/cannon-builder@0.0.0-x';
+    fs.writeFileSync(f, JSON.stringify(m));
+    const r = run([pack, ref]);
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /error: pair: cli depends on npm:@alxwlw\/cannon-builder@0\.0\.0-x/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
