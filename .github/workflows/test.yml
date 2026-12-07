@@ -75,3 +75,31 @@ jobs:
           pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon --filter './examples/*'
           pnpm build
       - run: pnpm --filter @usecannon/cli run test-e2e-local
+
+  pack:
+    name: pack
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      PACK_REFERENCE_TAG: nonce # dist-tag of the published @alxwlw/cannon-{builder,cli} to compare the file roots with
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          cache: pnpm
+          node-version: '22'
+      - run: pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli
+      - run: node --test scripts/check-pack.test.mjs
+      - name: Pack with publish-fork.sh (dry run, nothing is published)
+        run: |
+          command -v jq
+          DRY_RUN=1 VERSION=0.0.0-pack PACK_OUT="$RUNNER_TEMP/pack" scripts/publish-fork.sh
+      - name: Fetch the file lists of the published packages
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p ref
+          for p in builder cli; do
+            npm pack "@alxwlw/cannon-$p@$PACK_REFERENCE_TAG" --dry-run --json > "ref/$p.pack.json"
+          done
+      - run: node scripts/check-pack.mjs "$RUNNER_TEMP/pack" "$RUNNER_TEMP/ref"
