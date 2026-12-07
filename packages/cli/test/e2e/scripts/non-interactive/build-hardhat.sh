@@ -1,7 +1,7 @@
-cd $CANNON_REPO_DIR/examples/sample-hardhat-project;
+cd "$CANNON_REPO_DIR/examples/sample-hardhat-project" || exit 1
 pnpm i
 PROVIDER_URL=http://127.0.0.1:9545 PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 pnpm exec hardhat cannon:build --network mainnet 
-cd -
+cd - || exit 1
 
 # inspect, verify that some important properties of the build are preserved
 inspectResult=$($CANNON inspect greeter:latest)

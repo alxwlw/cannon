@@ -1,0 +1,2 @@
+# The e2e scripts have no shebang: bats sources them and runs them with bash.
+shell=bash

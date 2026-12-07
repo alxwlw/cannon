@@ -1,4 +1,4 @@
-cd $CANNON_REPO_DIR/examples/sample-foundry-project
+cd "$CANNON_REPO_DIR/examples/sample-foundry-project" || exit 1
 $CANNON test
 
 # run the tests again

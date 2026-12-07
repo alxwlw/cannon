@@ -1,5 +1,5 @@
 
-cd $CANNON_REPO_DIR/examples/solar-project
+cd "$CANNON_REPO_DIR/examples/solar-project" || exit 1
 
 # build a project that forge compiles with Solar
 $CANNON build

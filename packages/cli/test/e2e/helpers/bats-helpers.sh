@@ -4,7 +4,8 @@
 
 _setup_file() {
   export FOUNDRY_DISABLE_NIGHTLY_WARNING=true
-  export CANNON_REPO_DIR="$(git rev-parse --show-toplevel)"
+  CANNON_REPO_DIR="$(git rev-parse --show-toplevel)"
+  export CANNON_REPO_DIR
 
   load_env "$CANNON_REPO_DIR/packages/cli/.env.test"
 
@@ -17,7 +18,7 @@ _setup_file() {
   mkdir -p $CANNON_DIRECTORY
 
   # CD into dir so any files created go in the tmp dir
-  cd $CANNON_DIRECTORY
+  cd "$CANNON_DIRECTORY" || return 1
 }
 
 # Network suite only: the variables local.bats runs without
@@ -75,7 +76,6 @@ set_custom_config() {
 # Start the listening and propagate messages to anvil optimism fork
 start_optimism_emitter() {
   $CANNON_OP_EMITTER &
-  EMITTER_PID=$!
 }
 
 # Load environment variables from a file
@@ -83,6 +83,7 @@ start_optimism_emitter() {
 load_env() {
   ENV_FILE="$1"
   if [[ -f "$ENV_FILE" ]]; then
+    # shellcheck disable=SC2046 # the words of the env file are meant to split into one KEY=value argument each
     export $(cat "$ENV_FILE" | sed 's/#.*//g' | xargs)
   fi
 }
@@ -126,8 +127,10 @@ to_bytes32() {
 
 get_package_owner() {
   local _package_name="$1"
-  local _package_hex=$(to_bytes32 "$_package_name")
-  local _owner_bytes32=$(
+  local _package_hex
+  _package_hex=$(to_bytes32 "$_package_name")
+  local _owner_bytes32
+  _owner_bytes32=$(
     cast call \
       '0x8E5C7EFC9636A6A0408A46BB7F617094B81e5dba' \
       'getPackageOwner(bytes32 _packageName)' \
@@ -135,15 +138,18 @@ get_package_owner() {
       --rpc-url "$ANVIL_URL_ETHEREUM" \
       | sed -n '/^0x/p'
   )
-  local _owner_address=$(cast parse-bytes32-address "$_owner_bytes32" | sed -n '/^0x/p')
+  local _owner_address
+  _owner_address=$(cast parse-bytes32-address "$_owner_bytes32" | sed -n '/^0x/p')
   echo "$_owner_address"
 }
 
 set_package_publisher() {
   local _package_name="$1"
   local _publisher_address="$2"
-  local _package_hex=$(to_bytes32 "$_package_name")
-  local _owner_address=$(get_package_owner "$_package_name")
+  local _package_hex
+  _package_hex=$(to_bytes32 "$_package_name")
+  local _owner_address
+  _owner_address=$(get_package_owner "$_package_name")
 
   cast rpc anvil_impersonateAccount "$_owner_address" --rpc-url "$ANVIL_URL_ETHEREUM"
   cast send \

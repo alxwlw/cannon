@@ -17,6 +17,7 @@ function doCall() {
       "https://api.digitalocean.com/v2/$1"
 }
 
+# shellcheck disable=SC1078 # upstream script outside the fork zone; the quoting is intentional
 doCall droplets '{"name":"cannon-repo-snap-'"${image}"'-'"${id}"'",
           "size":"s-2vcpu-4gb",
           "region":"'"${region}"'",
