@@ -65,44 +65,9 @@ cd ./packages/website && pnpm dev
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md)
 
-### Version and Publish
+### Publishing
 
-We bump and publish manually using lerna's [version and publish](https://lerna.js.org/docs/features/version-and-publish) workflow.
-
-#### Stable Release
-
-1. To create a `stable` release, first checkout to a new branch (it should be called `release/*`)
-
-- Note, DO NOT use the version name as the branch name as this can cause conflicts with tags. (eg `v2.12.1` as a branch name is incorrect)
-
-2. Run `pnpm run version` and select one of the desired patch, minor or major versions.
-3. Create PR for the release branch
-4. From the branch, run `pnpm run publish` and follow the prompts.
-5. Create a new GitHub release here: https://github.com/usecannon/cannon/releases/new
-6. Merge release PR
-
-#### Alpha Release
-
-1. To create an `alpha` release, first checkout to a new branch (it can be called `release-alpha` or something similar)
-
-- Note, DO NOT use the version name as the branch name as this can cause conflicts with tags. (eg `v2.12.1-alpha.0` as a branch name is incorrect)
-
-1. Run `pnpm run version` to bump package versions and select one of the desired alpha versions.
-2. Create PR for the branch and merge when required tests are passing
-3. From the `main` branch, run `pnpm publish-alpha` and follow the prompts.
-
-#### Changesets
-
-We can also use [changesets](https://github.com/changesets/changesets) to manage versions on our monorepo.
-
-Currently our [release workflow](.github/workflows/release.yml) on our CI handles bumping package versions and publishing releases to npm through lerna.
-It only publishes releases if any changeset PR's have been added to the commit history merged into main.
-
-To trigger a new version bump run the following command (from the root of the repo):
-
-```
-  pnpm changeset
-```
+The fork publishes only `@alxwlw/cannon-builder` and `@alxwlw/cannon-cli`, with `scripts/publish-fork.sh` (`VERSION=2.26.1-nonce.N [TAG=nonce] [DRY_RUN=1] scripts/publish-fork.sh`). Only the repository owner publishes. The `pack` job of the `Test` workflow runs the script in a dry run on every pull request and checks the packed tarballs. The other workspace packages are not published by the fork.
 
 ## License
 

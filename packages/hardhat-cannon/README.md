@@ -27,8 +27,4 @@ This plug-in is based on the [Hardhat TypeScript plugin boilerplate](https://git
 
 ### Publishing the Package
 
-With appropriate npm permissions, run the following commands:
-```bash
-npx lerna bootstrap
-npx lerna publish patch
-```
+The fork does not publish this package; the published `hardhat-cannon` is the upstream package.

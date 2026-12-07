@@ -13,34 +13,23 @@
     "build": "pnpm -r --filter @usecannon/builder --filter @usecannon/cli --filter hardhat-cannon run clean && pnpm -r --filter @usecannon/builder --filter @usecannon/cli --filter hardhat-cannon run build",
     "build:website": "pnpm run clean && pnpm -r --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/api --filter @usecannon/website run build",
     "watch": "pnpm -r --parallel --filter @usecannon/builder --filter @usecannon/cli run watch",
-    "version": "lerna version --no-private",
-    "publish": "lerna publish from-package --no-private",
-    "publish-alpha": "lerna publish from-package --no-private --preid alpha --dist-tag alpha",
     "test": "pnpm -r --if-present --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon run test",
-    "docgen-md": "pnpm -r --if-present run docgen",
-    "changeset": "changeset"
+    "docgen-md": "pnpm -r --if-present run docgen"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/usecannon/cannon.git"
   },
   "devDependencies": {
-    "@babel/core": "^7.22.1",
-    "@babel/plugin-proposal-private-property-in-object": "^7.21.11",
-    "@babel/plugin-transform-runtime": "^7.17.0",
-    "@babel/preset-env": "^7.16.11",
-    "@babel/preset-typescript": "^7.16.7",
     "@typescript-eslint/eslint-plugin": "^5.13.0",
     "@typescript-eslint/parser": "^5.13.0",
     "eslint": "^8.10.0",
     "eslint-config-prettier": "^8.4.0",
     "eslint-plugin-import": "^2.25.4",
     "eslint-plugin-prettier": "^4.0.0",
-    "lerna": "^8.0.2",
     "prettier": "^2.5.1",
     "prettier-plugin-solidity": "^1.4.1",
     "react": "^18.2.0",
-    "release-please": "^15.12.0",
     "solhint": "^3.4.1",
     "solhint-plugin-prettier": "^0.0.5",
     "syncpack": "^13.0.4",
@@ -50,7 +39,6 @@
   },
   "license": "GNU GPL V3.0",
   "dependencies": {
-    "@changesets/cli": "^2.26.2",
     "concat-md": "^0.5.1",
     "react-multi-ref": "^1.0.2",
     "scroll-into-view-if-needed": "^3.1.0"
