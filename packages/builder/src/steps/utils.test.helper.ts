@@ -16,7 +16,7 @@ export const fakeRuntime = new ChainBuilderRuntime({} as any, null as any, {});
 // todo: may not be enough
 (fakeRuntime as any).provider = makeFakeProvider();
 
-export function makeFakeSigner(address: string, provider: viem.WalletClient = makeFakeProvider()) {
+function makeFakeSigner(address: string, provider: viem.WalletClient = makeFakeProvider()) {
   return { address, wallet: provider };
 }
 

@@ -1,9 +1,11 @@
 import * as viem from 'viem';
-import { fixtureTransactionReceipt } from '../../test/fixtures';
 import { validateConfig } from '../actions';
+import { BLOCK_TIMESTAMP, makeHarness, TARGET, TX_HASH } from '../broadcast.test.harness';
+import { makeArachnidCreate2Txn } from '../create2';
+import { CannonError } from '../error';
 import { ContractArtifact } from '../types';
 import action from './deploy';
-import { fakeCtx, fakeRuntime, makeFakeSigner } from './utils.test.helper';
+import { fakeCtx, stepRuntime } from './step.test.harness';
 import { PackageReference } from '../package-reference';
 import { AccessRecorderEngine } from '..';
 
@@ -41,21 +43,17 @@ describe('steps/deploy.ts', () => {
       type: 'constructor',
     },
   ];
-  const fakeRx = fixtureTransactionReceipt();
-  // shared expected `data` for every plain (non-create2) deploy exec() case below: they all deploy
-  // fakeAbi/'0xabcd' with DEPLOY_ARGS
-  const expectedPlainDeployData = viem.encodeDeployData({ abi: fakeAbi, bytecode: '0xabcd', args: DEPLOY_ARGS });
-
-  beforeAll(async () => {
-    jest.mocked(fakeRuntime.getArtifact).mockResolvedValue({
-      bytecode: '0xabcd',
-      abi: fakeAbi,
-    } as unknown as ContractArtifact);
-
-    jest.mocked((fakeRuntime.provider as any).sendTransaction).mockResolvedValue('0x1234');
-    jest.mocked(fakeRuntime.provider.waitForTransactionReceipt).mockResolvedValue(fakeRx);
-    jest.mocked(fakeRuntime.provider.getBlock).mockResolvedValue({ timestamp: BigInt(123444) } as any);
-  });
+  const SALT = 'wohoo';
+  const FROM = '0x1234123412341234123412341234123412341234';
+  const DEPLOYED = '0x00000000000000000000000000000000000000d1';
+  const stepInfo = { ref: new PackageReference('hello:1.0.0'), currentLabel: 'contract.Woot' };
+  const artifact = { bytecode: '0xabcd', deployedBytecode: '0x01', abi: fakeAbi } as unknown as ContractArtifact;
+  // a runtime on a fresh scripted node with the arachnid proxy deployed and the artifact of the steps
+  const setup = () => {
+    const h = makeHarness();
+    h.code.set(DEFAULT_ARACHNID_ADDRESS, '0x01');
+    return { h, ...stepRuntime(h, { getArtifact: async () => artifact }) };
+  };
 
   describe('validate', () => {
     it('fails when not setting values', () => {
@@ -112,7 +110,7 @@ describe('steps/deploy.ts', () => {
   describe('getState()', () => {
     it('resolves correct properties with minimal config', async () => {
       const result = await action.getState(
-        fakeRuntime,
+        setup().runtime,
         fakeCtx,
         { artifact: 'hello' },
         { ref: null, currentLabel: 'deploy.Deploy' }
@@ -132,7 +130,7 @@ describe('steps/deploy.ts', () => {
 
     it('resolves correct properties with maximal config', async () => {
       const result = await action.getState(
-        fakeRuntime,
+        setup().runtime,
         fakeCtx,
         {
           artifact: 'hello',
@@ -194,325 +192,243 @@ describe('steps/deploy.ts', () => {
   });
 
   describe('exec()', () => {
-    beforeEach(() => {
-      jest.mocked(fakeRuntime.sendTransaction).mockClear();
-    });
+    const initcode = viem.encodeDeployData({ abi: fakeAbi, bytecode: '0xabcd', args: DEPLOY_ARGS });
+    const [, CREATE2_ADDRESS] = makeArachnidCreate2Txn(SALT, initcode, DEFAULT_ARACHNID_ADDRESS);
+    const baseConfig = { artifact: 'hello', args: DEPLOY_ARGS, salt: SALT, value: '1234' };
+    const run = (runtime: ReturnType<typeof setup>['runtime'], config: Record<string, unknown> = {}) =>
+      action.exec(runtime, fakeCtx, { ...baseConfig, ...config } as any, stepInfo);
 
     describe('when create2 = true', () => {
-      it('fails if contract already deployed', async () => {
-        jest.mocked(fakeRuntime.provider.getCode).mockResolvedValue('0xabcdef');
+      it('deploys through the arachnid proxy', async () => {
+        const { h, runtime } = setup();
 
-        expect(
-          action.exec(
-            fakeRuntime,
-            fakeCtx,
-            {
-              artifact: 'hello',
-              create2: true,
-              args: [viem.stringToHex('one', { size: 32 }), viem.stringToHex('two', { size: 32 }), { three: 'four' }],
-              salt: 'wohoo',
-              value: '1234',
-            },
-            { ref: new PackageReference('hello:1.0.0'), currentLabel: 'contract.Woot' }
-          )
-        ).rejects.toThrowErrorMatchingSnapshot();
+        const result = await run(runtime, { create2: true });
+
+        expect(result.contracts!.Woot).toMatchObject({
+          address: CREATE2_ADDRESS,
+          deployTxnHash: h.receipts[0],
+          deployTxnBlockNumber: '1',
+          deployTimestamp: BigInt(BLOCK_TIMESTAMP).toString(),
+          gasUsed: 21000,
+          gasCost: '1',
+        });
+        const signed = h.signedTxns();
+        expect(signed).toHaveLength(1);
+        expect(signed[0].to?.toLowerCase()).toEqual(DEFAULT_ARACHNID_ADDRESS.toLowerCase());
+        expect(signed[0].data).toEqual(viem.concatHex([viem.keccak256(viem.toBytes(SALT)), initcode]));
       });
 
-      it('works if the contract is already deployed but has ifExists = "continue"', async () => {
-        jest.mocked(fakeRuntime.provider.getCode).mockResolvedValue('0xabcdef');
+      it('signs with the default signer seeded by the deploy transaction and salt', async () => {
+        const { runtime, getSigner, getDefaultSigner } = setup();
 
-        const result = await action.exec(
-          fakeRuntime,
-          fakeCtx,
-          {
-            artifact: 'hello',
-            create2: true,
-            ifExists: 'continue',
-            args: [viem.stringToHex('one', { size: 32 }), viem.stringToHex('two', { size: 32 }), { three: 'four' }],
-            salt: 'wohoo',
-            value: '1234',
-          },
-          { ref: new PackageReference('hello:1.0.0'), currentLabel: 'contract.Woot' }
-        );
+        await run(runtime, { create2: true });
 
-        expect(result).toStrictEqual({
-          contracts: {
-            Woot: {
-              abi: fakeAbi,
-              address: '0x3F9270CE7b8704E7BE0BfcA0EA8836f2B135a4ef',
-              constructorArgs: [
-                viem.stringToHex('one', { size: 32 }),
-                viem.stringToHex('two', { size: 32 }),
-                { three: 'four' },
-              ],
-              contractName: undefined,
-              deployTxnHash: '',
-              deployTxnBlockNumber: '',
-              deployTimestamp: '',
-              deployedOn: 'contract.Woot',
-              linkedLibraries: {},
-              sourceName: undefined,
-              highlight: undefined,
-              gasCost: '0',
-              gasUsed: 0,
-            },
-          },
-        });
+        expect(getDefaultSigner).toHaveBeenCalledTimes(1);
+        expect(getDefaultSigner).toHaveBeenCalledWith({ data: initcode }, SALT);
+        expect(getSigner).not.toHaveBeenCalled();
       });
 
-      it('works if contract needs to be deployed', async () => {
-        jest.mocked(fakeRuntime.provider.getCode).mockImplementation(async ({ address }) => {
-          if (address === DEFAULT_ARACHNID_ADDRESS) {
-            return '0xabcd';
-          }
+      it('signs with the from address of the step', async () => {
+        const { runtime, getSigner, getDefaultSigner } = setup();
 
-          return '0x';
+        await run(runtime, { create2: true, from: FROM });
+
+        expect(getSigner).toHaveBeenCalledTimes(1);
+        expect(getSigner).toHaveBeenCalledWith(FROM);
+        expect(getDefaultSigner).not.toHaveBeenCalled();
+      });
+
+      it('passes the gas limit of the step', async () => {
+        const { h, runtime } = setup();
+
+        await run(runtime, { create2: true, overrides: { gasLimit: '123000' } });
+
+        expect(h.signedTxns()[0].gas).toBe(123000n);
+      });
+
+      it('refuses code at the create2 address and sends nothing', async () => {
+        const { h, runtime, getSigner, getDefaultSigner } = setup();
+        h.code.set(CREATE2_ADDRESS, '0xabcdef');
+
+        const err = await run(runtime, { create2: true }).catch((e) => e);
+
+        expect(err).toBeInstanceOf(CannonError);
+        expect(err.code).toEqual('CREATE2_COLLISION');
+        expect(err.message).toContain(`The contract at the create2 destination ${CREATE2_ADDRESS} is already deployed`);
+        expect(err.message).toContain('add \'ifExists = "continue"\' to the step definition');
+        expect(h.rawSends).toHaveLength(0);
+        expect(getDefaultSigner).not.toHaveBeenCalled();
+        expect(getSigner).not.toHaveBeenCalled();
+      });
+
+      it('keeps code at the create2 address with ifExists continue and sends nothing', async () => {
+        const { h, runtime, getSigner, getDefaultSigner } = setup();
+        h.code.set(CREATE2_ADDRESS, '0xabcdef');
+
+        const result = await run(runtime, { create2: true, ifExists: 'continue' });
+
+        expect(result.contracts!.Woot).toMatchObject({
+          address: CREATE2_ADDRESS,
+          deployTxnHash: '',
+          deployTxnBlockNumber: '',
+          deployTimestamp: '',
+          gasCost: '0',
+          gasUsed: 0,
         });
+        expect(h.rawSends).toHaveLength(0);
+        expect(getDefaultSigner).not.toHaveBeenCalled();
+        expect(getSigner).not.toHaveBeenCalled();
+      });
 
-        const result = await action.exec(
-          fakeRuntime,
-          fakeCtx,
-          {
-            artifact: 'hello',
-            create2: true,
-            args: DEPLOY_ARGS,
-            salt: 'wohoo',
-            value: '1234',
-          },
-          { ref: new PackageReference('hello:1.0.0'), currentLabel: 'contract.Woot' }
+      it('simulates a plain deployment when the create2 deployment reverts', async () => {
+        const { h, runtime, getDefaultSigner } = setup();
+        h.receiptFields.push({ status: 'reverted' });
+
+        await expect(run(runtime, { create2: true, overrides: { gasLimit: '123000' } })).rejects.toThrow(
+          'The CREATE2 contract seems to be failing in the constructor'
         );
 
-        expect(result).toStrictEqual({
-          contracts: {
-            Woot: {
-              abi: fakeAbi,
-              address: '0x3F9270CE7b8704E7BE0BfcA0EA8836f2B135a4ef',
-              constructorArgs: [
-                viem.stringToHex('one', { size: 32 }),
-                viem.stringToHex('two', { size: 32 }),
-                { three: 'four' },
-              ],
-              contractName: undefined,
-              deployTxnHash: fakeRx.transactionHash,
-              deployTxnBlockNumber: '0',
-              deployTimestamp: '123444',
-              deployedOn: 'contract.Woot',
-              linkedLibraries: {},
-              sourceName: undefined,
-              highlight: undefined,
-              gasCost: '5678',
-              gasUsed: 1234,
-            },
-          },
-        });
+        // the one send is the create2 one; the simulation ran after it and chose the same default signer again
+        expect(h.rawSends).toHaveLength(1);
+        expect(h.signedTxns()[0].to?.toLowerCase()).toEqual(DEFAULT_ARACHNID_ADDRESS.toLowerCase());
+        expect(getDefaultSigner).toHaveBeenCalledTimes(2);
+        expect(getDefaultSigner).toHaveBeenNthCalledWith(1, { data: initcode }, SALT);
+        expect(getDefaultSigner).toHaveBeenNthCalledWith(2, { data: initcode }, SALT);
+      });
 
-        expect((await fakeRuntime.getDefaultSigner({}, '')).wallet.sendTransaction).toHaveBeenCalled();
+      it('refuses a malformed gas limit', async () => {
+        const { h, runtime } = setup();
 
-        // pin the create2 request handed to the pipeline: arachnid deployer as `to`, salted initcode as `data`
-        const initcode = viem.encodeDeployData({ abi: fakeAbi, bytecode: '0xabcd', args: DEPLOY_ARGS });
-        const expectedCreate2Data = viem.concatHex([viem.keccak256(viem.toBytes('wohoo')), initcode]);
-        expect(fakeRuntime.sendTransaction).toHaveBeenCalledWith(
-          expect.anything(),
-          expect.objectContaining({ to: DEFAULT_ARACHNID_ADDRESS, data: expectedCreate2Data })
+        await expect(run(runtime, { create2: true, overrides: { gasLimit: '12k' } })).rejects.toThrow(
+          'overrides.gasLimit must be a non-negative integer string'
         );
+        expect(h.rawSends).toHaveLength(0);
       });
     });
 
     describe('when create2 = false', () => {
-      it('deploys with specified nonce', async () => {
-        const result = await action.exec(
-          fakeRuntime,
-          fakeCtx,
-          {
-            artifact: 'hello',
-            highlight: true,
-            args: DEPLOY_ARGS,
-            salt: 'wohoo',
-            value: '1234',
-          },
-          { ref: new PackageReference('hello:1.0.0'), currentLabel: 'contract.Woot' }
-        );
+      it('deploys and takes the address from the receipt', async () => {
+        const { h, runtime } = setup();
+        h.receiptFields.push({ contractAddress: DEPLOYED });
 
-        expect(result).toStrictEqual({
-          contracts: {
-            Woot: {
-              abi: fakeAbi,
-              address: fakeRx.contractAddress,
-              constructorArgs: [
-                viem.stringToHex('one', { size: 32 }),
-                viem.stringToHex('two', { size: 32 }),
-                { three: 'four' },
-              ],
-              contractName: undefined,
-              deployTxnHash: fakeRx.transactionHash,
-              deployTxnBlockNumber: '0',
-              deployTimestamp: '123444',
-              deployedOn: 'contract.Woot',
-              linkedLibraries: {},
-              sourceName: undefined,
-              highlight: true,
-              gasCost: '5678',
-              gasUsed: 1234,
-            },
-          },
+        const result = await run(runtime, { highlight: true });
+
+        expect(result.contracts!.Woot).toStrictEqual({
+          abi: fakeAbi,
+          address: viem.getAddress(DEPLOYED),
+          constructorArgs: DEPLOY_ARGS,
+          contractName: undefined,
+          deployTxnHash: h.receipts[0],
+          deployTxnBlockNumber: '1',
+          deployTimestamp: BigInt(BLOCK_TIMESTAMP).toString(),
+          deployedOn: 'contract.Woot',
+          linkedLibraries: {},
+          sourceName: undefined,
+          highlight: true,
+          gasCost: '1',
+          gasUsed: 21000,
         });
-
-        // plain deploy: no `to` (contract creation), data is the encoded deploy bytecode
-        const [, sentRequest] = jest.mocked(fakeRuntime.sendTransaction).mock.calls[0];
-        expect(sentRequest.to).toBeUndefined();
-        expect(sentRequest.data).toEqual(expectedPlainDeployData);
+        const signed = h.signedTxns();
+        expect(signed).toHaveLength(1);
+        expect(signed[0].to).toBeUndefined();
+        expect(signed[0].data).toEqual(initcode);
       });
 
-      it('deploys with specified signer fromCall', async () => {
-        (fakeRuntime.getSigner as any) = async (addr: string) => {
-          if (addr == '0x1234123412341234123412341234123412341234') {
-            return makeFakeSigner('0x1234123412341234123412341234123412341234', fakeRuntime.provider as any);
-          }
+      it('signs with the default signer seeded by the deploy transaction and salt', async () => {
+        const { h, runtime, getSigner, getDefaultSigner } = setup();
+        h.receiptFields.push({ contractAddress: DEPLOYED });
 
-          return null;
-        };
+        await run(runtime, { overrides: { gasLimit: '123000' } });
 
-        const result = await action.exec(
-          fakeRuntime,
-          fakeCtx,
-          {
-            artifact: 'hello',
-            from: '0x1234123412341234123412341234123412341234',
-            args: DEPLOY_ARGS,
-            salt: 'wohoo',
-            value: '1234',
-          },
-          { ref: new PackageReference('hello:1.0.0'), currentLabel: 'contract.Woot' }
-        );
-
-        expect(result).toStrictEqual({
-          contracts: {
-            Woot: {
-              abi: fakeAbi,
-              address: fakeRx.contractAddress,
-              constructorArgs: [
-                viem.stringToHex('one', { size: 32 }),
-                viem.stringToHex('two', { size: 32 }),
-                { three: 'four' },
-              ],
-              contractName: undefined,
-              deployTxnHash: fakeRx.transactionHash,
-              deployedOn: 'contract.Woot',
-              deployTxnBlockNumber: '0',
-              deployTimestamp: '123444',
-              linkedLibraries: {},
-              sourceName: undefined,
-              highlight: undefined,
-              gasCost: '5678',
-              gasUsed: 1234,
-            },
-          },
-        });
-
-        // plain deploy: no `to` (contract creation), data is the encoded deploy bytecode
-        const [, sentRequest] = jest.mocked(fakeRuntime.sendTransaction).mock.calls[0];
-        expect(sentRequest.to).toBeUndefined();
-        expect(sentRequest.data).toEqual(expectedPlainDeployData);
+        expect(getDefaultSigner).toHaveBeenCalledTimes(1);
+        expect(getDefaultSigner).toHaveBeenCalledWith({ data: initcode }, SALT);
+        expect(getSigner).not.toHaveBeenCalled();
+        expect(h.signedTxns()[0].gas).toBe(123000n);
       });
 
-      it('deploys with default signer', async () => {
-        const result = await action.exec(
-          fakeRuntime,
-          fakeCtx,
-          {
-            artifact: 'hello',
-            args: DEPLOY_ARGS,
-            salt: 'wohoo',
-            value: '1234',
-            overrides: { gasLimit: '123000' },
-          },
-          { ref: new PackageReference('hello:1.0.0'), currentLabel: 'contract.Woot' }
-        );
+      it('signs with the from address of the step', async () => {
+        const { h, runtime, getSigner, getDefaultSigner } = setup();
+        h.receiptFields.push({ contractAddress: DEPLOYED });
 
-        expect(result).toStrictEqual({
-          contracts: {
-            Woot: {
-              abi: fakeAbi,
-              address: fakeRx.contractAddress,
-              constructorArgs: [
-                viem.stringToHex('one', { size: 32 }),
-                viem.stringToHex('two', { size: 32 }),
-                { three: 'four' },
-              ],
-              contractName: undefined,
-              deployTxnHash: fakeRx.transactionHash,
-              deployedOn: 'contract.Woot',
-              deployTxnBlockNumber: '0',
-              deployTimestamp: '123444',
-              linkedLibraries: {},
-              sourceName: undefined,
-              highlight: undefined,
-              gasCost: '5678',
-              gasUsed: 1234,
-            },
-          },
+        await run(runtime, { from: FROM });
+
+        expect(getSigner).toHaveBeenCalledTimes(1);
+        expect(getSigner).toHaveBeenCalledWith(FROM);
+        expect(getDefaultSigner).not.toHaveBeenCalled();
+      });
+
+      it('refuses a reverted deployment', async () => {
+        const { h, runtime } = setup();
+        h.receiptFields.push({ status: 'reverted' });
+
+        const err = await run(runtime).catch((e) => e);
+
+        expect(err).toBeInstanceOf(CannonError);
+        expect(err.code).toEqual('TRANSACTION_REVERTED');
+        expect(h.rawSends).toHaveLength(1);
+      });
+
+      it('skips a deployment whose nonce is already used', async () => {
+        const { h, runtime, getSigner, getDefaultSigner } = setup();
+        h.setPendingNonce('0x5');
+
+        const result = await run(runtime, { from: FROM, nonce: '1' });
+
+        expect(result.contracts!.Woot).toMatchObject({
+          address: viem.getContractAddress({ from: FROM, nonce: 1n }),
+          deployTxnHash: '',
         });
-
-        // plain deploy: no `to` (contract creation), data is the encoded deploy bytecode, gas is the
-        // parsed overrides.gasLimit
-        const [, sentRequest] = jest.mocked(fakeRuntime.sendTransaction).mock.calls[0];
-        expect(sentRequest.to).toBeUndefined();
-        expect(sentRequest.data).toEqual(expectedPlainDeployData);
-        expect(sentRequest.gas).toBe(BigInt(123000));
+        expect(h.rawSends).toHaveLength(0);
+        expect(getSigner).not.toHaveBeenCalled();
+        expect(getDefaultSigner).not.toHaveBeenCalled();
       });
     });
   });
 
   describe('importExisting', () => {
+    const rx = (fields: Record<string, unknown> = {}) =>
+      ({ transactionHash: TX_HASH, contractAddress: DEPLOYED, blockNumber: 1234n, ...fields } as any);
+
+    // the scripted node answers no transaction lookups of a deployment, so the reads are replaced here
+    const withReads = (tx: Record<string, unknown>, receipt: unknown) => {
+      const { runtime } = setup();
+      jest.spyOn(runtime.provider, 'getTransaction').mockResolvedValue(tx as any);
+      jest.spyOn(runtime.provider, 'getTransactionReceipt').mockResolvedValue(receipt as any);
+      jest.spyOn(runtime.provider, 'getBlock').mockResolvedValue({ timestamp: 1234123412n } as any);
+      return runtime;
+    };
+
     it('throws if more than one existing key supplied', async () => {
       await expect(() =>
-        action.importExisting(fakeRuntime, fakeCtx, {} as any, { currentLabel: 'foo' } as any, ['one', 'two'])
+        action.importExisting(setup().runtime, fakeCtx, {} as any, { currentLabel: 'foo' } as any, ['one', 'two'])
       ).rejects.toThrow('can only be deployed on one transaction');
     });
 
     it('works for normal contract creation', async () => {
-      const rx = fixtureTransactionReceipt();
-      const tx = {
-        hash: rx.transactionHash,
-        blockNumber: 1234,
-      };
-
-      jest.mocked(fakeRuntime.provider.getTransaction).mockResolvedValue(tx as any);
-      jest.mocked(fakeRuntime.provider.getTransactionReceipt).mockResolvedValue(rx);
-      jest.mocked(fakeRuntime.provider.getBlock).mockResolvedValue({ timestamp: 1234123412 } as any);
+      const runtime = withReads({ hash: TX_HASH, blockNumber: 1234 }, rx());
 
       const result = await action.importExisting(
-        fakeRuntime,
+        runtime,
         fakeCtx,
         { artifact: 'hello' } as any,
         { currentLabel: 'contract.Woot' } as any,
-        [rx.transactionHash]
+        [TX_HASH]
       );
 
       expect(result).toMatchObject({
-        contracts: {
-          Woot: {
-            address: rx.contractAddress,
-            deployTxnHash: rx.transactionHash,
-          },
-        },
+        contracts: { Woot: { address: viem.getAddress(DEPLOYED), deployTxnHash: TX_HASH } },
       });
     });
 
     it('works for create2 contract creation', async () => {
-      const rx = fixtureTransactionReceipt({ contractAddress: null });
       const tx = {
-        hash: rx.transactionHash,
+        hash: TX_HASH,
         blockNumber: 1234,
         to: '0x1234567890123456789012345678901234567890',
         input: viem.concat([viem.zeroHash, '0x1234']),
       };
+      const runtime = withReads(tx, rx({ contractAddress: null }));
 
-      jest.mocked(fakeRuntime.provider.getTransaction).mockResolvedValue(tx as any);
-      jest.mocked(fakeRuntime.provider.getTransactionReceipt).mockResolvedValue(rx);
-      jest.mocked(fakeRuntime.provider.getBlock).mockResolvedValue({ timestamp: 1234123412 } as any);
-
-      // calculate expected address
       const expectedAddress = viem.getContractAddress({
         opcode: 'CREATE2',
         from: tx.to as any,
@@ -521,38 +437,25 @@ describe('steps/deploy.ts', () => {
       });
 
       const result = await action.importExisting(
-        fakeRuntime,
+        runtime,
         fakeCtx,
         { artifact: 'hello' } as any,
         { currentLabel: 'contract.Woot' } as any,
-        [rx.transactionHash]
+        [TX_HASH]
       );
 
       expect(result).toMatchObject({
-        contracts: {
-          Woot: {
-            address: expectedAddress,
-            deployTxnHash: rx.transactionHash,
-          },
-        },
+        contracts: { Woot: { address: expectedAddress, deployTxnHash: TX_HASH } },
       });
     });
 
     it('throws if transaction not a contract creation', async () => {
-      const rx = fixtureTransactionReceipt({ contractAddress: null });
-      const tx = {
-        hash: rx.transactionHash,
-        blockNumber: 1234,
-        to: '0x1234567890123456789012345678901234567890',
-        input: '0x',
-      };
-
-      jest.mocked(fakeRuntime.provider.getTransaction).mockResolvedValue(tx as any);
-      jest.mocked(fakeRuntime.provider.getTransactionReceipt).mockResolvedValue(rx);
+      const tx = { hash: TX_HASH, blockNumber: 1234, to: TARGET, input: '0x' };
+      const runtime = withReads(tx, rx({ contractAddress: null }));
 
       await expect(() =>
-        action.importExisting(fakeRuntime, fakeCtx, { artifact: 'hello' } as any, { currentLabel: 'contract.Woot' } as any, [
-          rx.transactionHash,
+        action.importExisting(runtime, fakeCtx, { artifact: 'hello' } as any, { currentLabel: 'contract.Woot' } as any, [
+          TX_HASH,
         ])
       ).rejects.toThrow('does not appear to deploy a contract');
     });
