@@ -3,13 +3,11 @@ import _ from 'lodash';
 import * as viem from 'viem';
 import { z } from 'zod';
 import { generateRouter } from '@usecannon/router';
-import { ARACHNID_DEFAULT_DEPLOY_ADDR, ensureArachnidCreate2Exists, makeArachnidCreate2Txn } from '../create2';
-import { CannonError } from '../error';
+import { deployViaArachnid } from '../create2';
 import { mergeTemplateAccesses } from '../access-recorder';
 import { routerSchema } from '../schemas';
 import { ContractMap } from '../types';
-import { getBlockRetried } from '../helpers';
-import { parseGasLimit } from '../broadcast';
+import { ConfirmedTransaction, sendConfirmed } from '../send';
 import {
   encodeDeployData,
   getContractDefinitionFromPath,
@@ -227,54 +225,32 @@ const routerStep = {
       }),
     };
 
-    const gas = parseGasLimit(config.overrides?.gasLimit);
-
-    let receipt: viem.TransactionReceipt | null;
+    let confirmed: ConfirmedTransaction | null;
     let deployAddress: viem.Address;
 
     if (config.create2) {
-      const arachnidDeployerAddress = await ensureArachnidCreate2Exists(
-        runtime,
-        typeof config.create2 === 'string' ? (config.create2 as viem.Address) : ARACHNID_DEFAULT_DEPLOY_ADDR
-      );
-
-      debug('performing arachnid create2');
-      const [create2Txn, addr] = makeArachnidCreate2Txn(config.salt || '', txn.data!, arachnidDeployerAddress);
-      deployAddress = addr;
-      debug(`create2: deploy ${addr} by ${arachnidDeployerAddress}`);
-
-      const bytecode = await runtime.provider.getCode({ address: addr });
-
-      if (bytecode && bytecode !== '0x') {
-        debug('create2 contract already completed');
-        // the cannon state does not think a contract should be deployed, but the on-chain state says a contract
-        // is deployed. this could be a mistake. alert the user and explain how to override
-        if (config.ifExists !== 'continue') {
-          throw new CannonError(
-            `The contract at the create2 destination ${addr} is already deployed, but the Cannon state does not recognize that this contract has already been deployed. This typically indicates incorrect upgrade configuration. Please confirm if this contract should already be deployed or not, and if you want to continue the build as-is, add 'ifExists = "continue"' to the step definition`,
-            'CREATE2_COLLISION'
-          );
-        }
-        receipt = null;
-      } else {
-        const signer = config.from
-          ? await runtime.getSigner(config.from as viem.Address)
-          : await runtime.getDefaultSigner!(txn, config.salt);
-
-        receipt = await runtime.sendTransaction(signer, { ...create2Txn, gas });
-        debug('arachnid create2 complete', receipt);
-      }
+      const created = await deployViaArachnid(runtime, {
+        create2: config.create2,
+        salt: config.salt || '',
+        initcode: txn.data,
+        signer: { from: config.from, seed: { txn, salt: config.salt } },
+        gasLimit: config.overrides?.gasLimit,
+        ifExists: config.ifExists === 'continue' ? 'continue' : 'fail',
+      });
+      confirmed = created.confirmed;
+      deployAddress = created.address;
     } else {
-      const signer = config.from
-        ? await runtime.getSigner(config.from as viem.Address)
-        : await runtime.getDefaultSigner!(txn, config.salt);
-      debug('using deploy signer with address', signer.address);
-
-      receipt = await runtime.sendTransaction(signer, { ...txn, gas });
-      deployAddress = receipt.contractAddress!;
+      confirmed = await sendConfirmed(
+        runtime,
+        { from: config.from, seed: { txn, salt: config.salt } },
+        txn,
+        config.overrides?.gasLimit
+      );
+      deployAddress = confirmed.receipt.contractAddress!;
     }
 
-    const block = receipt ? await getBlockRetried(runtime.provider, receipt.blockHash) : null;
+    const receipt = confirmed?.receipt ?? null;
+    const block = confirmed?.block ?? null;
 
     return {
       contracts: {

@@ -1,14 +1,14 @@
-import { fixtureContractData, fixtureCtx, fixtureSigner, fixtureTransactionReceipt } from '../../test/fixtures';
+import * as viem from 'viem';
+import { fixtureContractData, fixtureCtx } from '../../test/fixtures';
 import { validateConfig } from '../actions';
+import { BLOCK_TIMESTAMP, makeHarness } from '../broadcast.test.harness';
+import { makeArachnidCreate2Txn } from '../create2';
+import { CannonError } from '../error';
 import action from './router';
 import { PackageReference } from '../package-reference';
-import { fakeRuntime } from './utils.test.helper';
-import * as create2Module from '../create2';
+import { stepRuntime } from './step.test.harness';
 
-jest.mock('../create2', () => ({
-  ...jest.requireActual('../create2'),
-  ensureArachnidCreate2Exists: jest.fn(),
-}));
+const DEFAULT_ARACHNID_ADDRESS = '0x4e59b44847b379578588920cA78FbF26c0B4956C';
 
 describe('steps/router.ts', () => {
   describe('validate', () => {
@@ -46,238 +46,181 @@ describe('steps/router.ts', () => {
   });
 
   describe('exec()', () => {
-    beforeEach(() => {
-      jest.mocked(fakeRuntime.sendTransaction).mockClear();
-    });
+    const SALT = 'is.salty';
+    const FROM = '0x1234123412341234123412341234123412341234';
+    const DEPLOYED = '0x00000000000000000000000000000000000000d1';
+    const contracts = { Greeter: fixtureContractData('Greeter') };
+    const step = { ref: new PackageReference('router-test:0.0.0'), currentLabel: 'router.Router' };
+    const config = { contracts: Object.keys(contracts) };
+    // a runtime on a fresh scripted node with the arachnid proxy deployed
+    const setup = () => {
+      const h = makeHarness();
+      h.code.set(DEFAULT_ARACHNID_ADDRESS, '0x01');
+      return { h, ...stepRuntime(h) };
+    };
+    const run = (runtime: ReturnType<typeof setup>['runtime'], extra: Record<string, unknown> = {}) =>
+      action.exec(runtime, fixtureCtx({ contracts }), { ...config, ...extra } as any, step);
 
     it('throws an error on missing contract file', async () => {
-      const contracts = { Greeter: fixtureContractData('Greeter') };
-      const step = {
-        ref: new PackageReference('router-test:0.0.0'),
-        currentLabel: 'router.Router',
-      };
+      const { runtime } = setup();
 
-      const runtime = fakeRuntime;
-      const ctx = fixtureCtx({}); // generate a ctx without the contracts
-      const config = { contracts: Object.keys(contracts) };
-
-      await expect(action.exec(runtime, ctx, config, step)).rejects.toThrow('contract not found: Greeter');
+      await expect(action.exec(runtime, fixtureCtx({}), config, step)).rejects.toThrow('contract not found: Greeter');
     });
 
     it('generates and deploys Router with a single contract', async () => {
-      const signer = fixtureSigner();
-      const contracts = { Greeter: fixtureContractData('Greeter') };
+      const { h, runtime, getDefaultSigner } = setup();
+      h.receiptFields.push({ contractAddress: DEPLOYED });
 
-      const step = {
-        ref: new PackageReference('router-test:0.0.0'),
-        currentLabel: 'router.Router',
-      };
-
-      const runtime = fakeRuntime;
-      const ctx = fixtureCtx({ contracts });
-      const config = { from: await signer.address, contracts: Object.keys(contracts) };
-
-      (runtime as any).getSigner = jest.fn();
-      jest.mocked(runtime.getSigner).mockResolvedValue(signer);
-      jest.mocked(signer.wallet.sendTransaction).mockResolvedValue('0x8484');
-
-      const rx = fixtureTransactionReceipt();
-
-      jest.mocked(runtime.provider.waitForTransactionReceipt).mockResolvedValue(rx);
-      jest.mocked(runtime.provider.getBlock).mockResolvedValue({ timestamp: BigInt(123444) } as any);
-
-      const res = await action.exec(runtime, ctx, config, step);
-
-      expect(fakeRuntime.provider.waitForTransactionReceipt).toHaveBeenCalledTimes(1);
+      const res = await run(runtime, { salt: SALT });
 
       expect(res.contracts).toMatchObject({
         Router: {
-          address: rx.contractAddress,
-          abi: contracts.Greeter.abi,
+          address: DEPLOYED,
+          abi: expect.arrayContaining(contracts.Greeter.abi),
           deployedOn: step.currentLabel,
-          deployTxnHash: rx.transactionHash,
-          deployTxnBlockNumber: '0',
-          deployTimestamp: '123444',
+          deployTxnHash: h.receipts[0],
+          deployTxnBlockNumber: '1',
+          deployTimestamp: BigInt(BLOCK_TIMESTAMP).toString(),
           contractName: 'Router',
           sourceName: 'Router.sol',
-          gasCost: rx.effectiveGasPrice.toString(),
-          gasUsed: Number(rx.gasUsed.toString()),
+          gasCost: '1',
+          gasUsed: 21000,
         },
       });
 
-      // plain deploy: no `to` (contract creation), no gas override configured
-      const [, sentRequest] = jest.mocked(fakeRuntime.sendTransaction).mock.calls[0];
-      expect(sentRequest.to).toBeUndefined();
-      expect(sentRequest.data).toEqual(expect.stringMatching(/^0x[0-9a-f]+$/));
-      expect(sentRequest.gas).toBeUndefined();
+      // plain deploy: no `to` (contract creation); no gas limit configured, so the gas is the estimate of the node
+      const signed = h.signedTxns();
+      expect(signed).toHaveLength(1);
+      expect(signed[0].to).toBeUndefined();
+      expect(signed[0].gas).toBe(0x5208n);
+      expect(signed[0].data).toMatch(/^0x[0-9a-f]+$/);
+      // the signer is seeded by the exact deploy transaction and the salt
+      expect(getDefaultSigner).toHaveBeenCalledTimes(1);
+      expect(getDefaultSigner).toHaveBeenCalledWith({ data: signed[0].data }, SALT);
+    });
+
+    it('passes the gas limit of the step', async () => {
+      const { h, runtime } = setup();
+      h.receiptFields.push({ contractAddress: DEPLOYED });
+
+      await run(runtime, { overrides: { gasLimit: '123000' } });
+
+      expect(h.signedTxns()[0].gas).toBe(123000n);
     });
 
     it('generates and deploys Router with create2', async () => {
-      const signer = fixtureSigner();
-      const contracts = { Greeter: fixtureContractData('Greeter') };
+      const { h, runtime, getSigner, getDefaultSigner } = setup();
 
-      const step = {
-        ref: new PackageReference('router-test:0.0.0'),
-        currentLabel: 'router.Router',
-      };
+      const res = await run(runtime, { create2: true, salt: SALT });
 
-      const runtime = fakeRuntime;
-      const ctx = fixtureCtx({ contracts });
-      const config = { from: await signer.address, contracts: Object.keys(contracts), create2: true, salt: 'is.salty' };
-
-      (runtime as any).getSigner = jest.fn();
-      jest.mocked(runtime.getSigner).mockResolvedValue(signer);
-      jest.mocked(signer.wallet.sendTransaction).mockResolvedValue('0x8484');
-
-      // Mock ensureArachnidCreate2Exists to return the deployer address without actually deploying
-      jest
-        .mocked(create2Module.ensureArachnidCreate2Exists)
-        .mockResolvedValue(create2Module.ARACHNID_DEFAULT_DEPLOY_ADDR as any);
-
-      jest.mocked(runtime.provider.getCode).mockResolvedValue('0x');
-
-      const rx = fixtureTransactionReceipt();
-
-      jest.mocked(runtime.provider.waitForTransactionReceipt).mockResolvedValue(rx);
-      jest.mocked(runtime.provider.getBlock).mockResolvedValue({ timestamp: BigInt(123444) } as any);
-
-      const res = await action.exec(runtime, ctx, config, step);
-
-      expect(fakeRuntime.provider.waitForTransactionReceipt).toHaveBeenCalledTimes(1);
-
+      const signed = h.signedTxns();
+      expect(signed).toHaveLength(1);
+      expect(signed[0].to?.toLowerCase()).toEqual(DEFAULT_ARACHNID_ADDRESS.toLowerCase());
+      const initcode = viem.sliceHex(signed[0].data!, 32);
+      expect(signed[0].data).toEqual(viem.concatHex([viem.keccak256(viem.toBytes(SALT)), initcode]));
       expect(res.contracts).toMatchObject({
         Router: {
-          abi: contracts.Greeter.abi,
+          address: makeArachnidCreate2Txn(SALT, initcode, DEFAULT_ARACHNID_ADDRESS)[1],
+          abi: expect.arrayContaining(contracts.Greeter.abi),
           deployedOn: step.currentLabel,
-          deployTxnHash: rx.transactionHash,
-          deployTxnBlockNumber: '0',
-          deployTimestamp: '123444',
+          deployTxnHash: h.receipts[0],
+          deployTxnBlockNumber: '1',
+          deployTimestamp: BigInt(BLOCK_TIMESTAMP).toString(),
           contractName: 'Router',
           sourceName: 'Router.sol',
-          gasCost: rx.effectiveGasPrice.toString(),
-          gasUsed: Number(rx.gasUsed.toString()),
+          gasCost: '1',
+          gasUsed: 21000,
         },
       });
-
-      // create2 deploy: `to` is the arachnid deployer, no gas override configured
-      expect(fakeRuntime.sendTransaction).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          to: create2Module.ARACHNID_DEFAULT_DEPLOY_ADDR,
-          data: expect.stringMatching(/^0x[0-9a-f]+$/),
-          gas: undefined,
-        })
-      );
+      // the signer is seeded by the router deploy transaction (not the create2 one) and the salt
+      expect(getDefaultSigner).toHaveBeenCalledTimes(1);
+      expect(getDefaultSigner).toHaveBeenCalledWith({ data: initcode }, SALT);
+      expect(getSigner).not.toHaveBeenCalled();
     });
 
     it('continues when create2 contract already exists with ifExists', async () => {
-      const signer = fixtureSigner();
-      const contracts = { Greeter: fixtureContractData('Greeter') };
-      const runtime = fakeRuntime;
-      const ctx = fixtureCtx({ contracts });
-      const step = {
-        ref: new PackageReference('router-test:0.0.0'),
-        currentLabel: 'router.Router',
-      };
+      const { h, runtime, getSigner, getDefaultSigner } = setup();
+      // learn the create2 address from a first deployment, then put code there
+      const first = await run(runtime, { create2: true, salt: SALT });
+      const address = first.contracts!.Router.address as viem.Address;
+      h.code.set(address, '0x60806040');
+      h.rawSends.length = 0;
+      getDefaultSigner.mockClear();
 
-      // Mock ensureArachnidCreate2Exists to return the deployer address
-      jest
-        .mocked(create2Module.ensureArachnidCreate2Exists)
-        .mockResolvedValue(create2Module.ARACHNID_DEFAULT_DEPLOY_ADDR as any);
+      const res = await run(runtime, { create2: true, salt: SALT, ifExists: 'continue' });
 
-      jest.mocked(runtime.provider.getCode).mockResolvedValue('0x60806040'); // Contract exists
-
-      const config = {
-        contracts: ['Greeter'],
-        create2: true,
-        salt: 'test-salt',
-        ifExists: 'continue' as const,
-      };
-
-      const res = await action.exec(runtime, ctx, config, step);
-
-      // Should not deploy
-      expect(signer.wallet.sendTransaction).not.toHaveBeenCalled();
-      // But should still return contract info
-      expect(res.contracts.Router).toBeDefined();
-      expect(res.contracts.Router.gasUsed).toBe(0);
+      expect(res.contracts!.Router).toMatchObject({
+        address,
+        deployTxnHash: '',
+        deployTxnBlockNumber: '',
+        deployTimestamp: '',
+        gasCost: '0',
+        gasUsed: 0,
+      });
+      expect(h.rawSends).toHaveLength(0);
+      expect(getDefaultSigner).not.toHaveBeenCalled();
+      expect(getSigner).not.toHaveBeenCalled();
     });
 
     it('throws error when create2 contract exists without ifExists', async () => {
-      const runtime = fakeRuntime;
-      const contracts = { Greeter: fixtureContractData('Greeter') };
-      const ctx = fixtureCtx({ contracts });
-      const step = {
-        ref: new PackageReference('router-test:0.0.0'),
-        currentLabel: 'router.Router',
-      };
+      const { h, runtime, getSigner, getDefaultSigner } = setup();
+      const first = await run(runtime, { create2: true, salt: SALT });
+      h.code.set(first.contracts!.Router.address as viem.Address, '0x60806040');
+      h.rawSends.length = 0;
+      getDefaultSigner.mockClear();
 
-      // Mock ensureArachnidCreate2Exists to return the deployer address
-      jest
-        .mocked(create2Module.ensureArachnidCreate2Exists)
-        .mockResolvedValue(create2Module.ARACHNID_DEFAULT_DEPLOY_ADDR as any);
+      const err = await run(runtime, { create2: true, salt: SALT }).catch((e) => e);
 
-      jest.mocked(runtime.provider.getCode).mockResolvedValue('0x60806040');
-
-      await expect(
-        action.exec(
-          runtime,
-          ctx,
-          {
-            contracts: ['Greeter'],
-            create2: true,
-          },
-          step
-        )
-      ).rejects.toThrow('The contract at the create2 destination');
+      expect(err).toBeInstanceOf(CannonError);
+      expect(err.code).toEqual('CREATE2_COLLISION');
+      expect(err.message).toContain('The contract at the create2 destination');
+      expect(h.rawSends).toHaveLength(0);
+      expect(getDefaultSigner).not.toHaveBeenCalled();
+      expect(getSigner).not.toHaveBeenCalled();
     });
 
     it('uses custom create2 deployer address', async () => {
-      const signer = fixtureSigner();
-      const customDeployer = '0x1234567890123456789012345678901234567890';
-      const config = {
-        from: await signer.address,
-        contracts: ['Greeter'],
-        create2: customDeployer,
-        salt: 'test',
-        overrides: { gasLimit: '77000' },
-      };
+      const { h, runtime } = setup();
+      const deployer = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
+      const proxy = viem.getCreateAddress({ from: deployer, nonce: 0n });
+      h.code.set(proxy, '0x01');
 
-      const runtime = fakeRuntime;
-      const contracts = { Greeter: fixtureContractData('Greeter') };
-      const ctx = fixtureCtx({ contracts });
-      const step = {
-        ref: new PackageReference('router-test:0.0.0'),
-        currentLabel: 'router.Router',
-      };
+      await run(runtime, { create2: deployer, salt: SALT, overrides: { gasLimit: '77000' } });
 
-      (runtime as any).getSigner = jest.fn();
-      jest.mocked(runtime.getSigner).mockResolvedValue(signer);
-      jest.mocked(signer.wallet.sendTransaction).mockResolvedValue('0x8484');
+      const signed = h.signedTxns();
+      expect(signed).toHaveLength(1);
+      expect(signed[0].to?.toLowerCase()).toEqual(proxy.toLowerCase());
+      expect(signed[0].gas).toBe(77000n);
+    });
 
-      // Mock ensureArachnidCreate2Exists to return the custom deployer address
-      jest.mocked(create2Module.ensureArachnidCreate2Exists).mockResolvedValue(customDeployer as any);
+    it('signs with the from address of the step', async () => {
+      const { h, runtime, getSigner, getDefaultSigner } = setup();
+      h.receiptFields.push({ contractAddress: DEPLOYED });
 
-      jest.mocked(runtime.provider.getCode).mockResolvedValue('0x');
+      await run(runtime, { from: FROM });
 
-      const rx = fixtureTransactionReceipt();
-      jest.mocked(runtime.provider.waitForTransactionReceipt).mockResolvedValue(rx);
-      jest.mocked(runtime.provider.getBlock).mockResolvedValue({ timestamp: BigInt(123444) } as any);
+      expect(getSigner).toHaveBeenCalledTimes(1);
+      expect(getSigner).toHaveBeenCalledWith(FROM);
+      expect(getDefaultSigner).not.toHaveBeenCalled();
+    });
 
-      await action.exec(runtime, ctx, config, step);
+    it('signs the create2 deployment with the from address of the step', async () => {
+      const { runtime, getSigner, getDefaultSigner } = setup();
 
-      // Verify ensureArachnidCreate2Exists was called with custom address
-      expect(create2Module.ensureArachnidCreate2Exists).toHaveBeenCalledWith(runtime, customDeployer);
+      await run(runtime, { create2: true, from: FROM });
 
-      // create2 deploy: `to` is the custom deployer, gas is the parsed overrides.gasLimit
-      expect(fakeRuntime.sendTransaction).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          to: customDeployer,
-          data: expect.stringMatching(/^0x[0-9a-f]+$/),
-          gas: BigInt(77000),
-        })
-      );
+      expect(getSigner).toHaveBeenCalledTimes(1);
+      expect(getSigner).toHaveBeenCalledWith(FROM);
+      expect(getDefaultSigner).not.toHaveBeenCalled();
+    });
+
+    it('refuses a reverted deployment', async () => {
+      const { h, runtime } = setup();
+      h.receiptFields.push({ status: 'reverted' });
+
+      const err = await run(runtime).catch((e) => e);
+
+      expect(err.code).toEqual('TRANSACTION_REVERTED');
     });
   });
 });
