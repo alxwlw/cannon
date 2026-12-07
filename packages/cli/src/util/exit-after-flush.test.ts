@@ -37,6 +37,12 @@ describe('exitAfterFlush', () => {
 });
 
 describe('exitAfterFlush exit code', () => {
+  // the tests set process.exitCode themselves; restore the value the suite started with, or jest exits non-zero
+  const exitCodeBefore = process.exitCode;
+  afterEach(() => {
+    process.exitCode = exitCodeBefore;
+  });
+
   // the flush itself is covered by the spawned tests above; here the streams acknowledge at once
   const run = async (code?: number) => {
     const ack = (_chunk: unknown, cb?: () => void) => {
