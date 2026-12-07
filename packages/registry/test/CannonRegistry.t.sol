@@ -117,6 +117,13 @@ contract CannonRegistryTest is RegistryFixture {
     assertFalse(registry.validatePackageName(_prefix(testName, minLength - 1)));
   }
 
+  // not in mocha: the edges of the character set and the 32nd character
+  function test_ValidatePackageName_CharacterSetEdges() public view {
+    assertTrue(registry.validatePackageName("az09-az09"));
+    assertFalse(registry.validatePackageName("i-dont-contain-a-null-terminatO"));
+    assertFalse(registry.validatePackageName("i-dont-contain-a-null-terminat-"));
+  }
+
   function _prefix(bytes memory str, uint256 len) internal pure returns (bytes32 out) {
     bytes memory cut = new bytes(len);
     for (uint256 i = 0; i < len; i++) cut[i] = str[i];
@@ -216,6 +223,14 @@ contract CannonRegistryTest is RegistryFixture {
     );
   }
 
+  // not in mocha: registering a package for another address sends that address to L2, not the caller
+  function test_SetPackageOwnership_SendsRegisteredOwnerToL2() public {
+    vm.prank(OWNER);
+    registry.setPackageOwnership("new-module", user2);
+
+    assertEq(sendBridge.lastCrossChainMessage(), abi.encodePacked(bytes4(0xbc1fe85d), bytes32("new-module"), abi.encode(user2)));
+  }
+
   // "only works when the cross domain sender is correct"
   function test_SetPackageOwnership_L2_OnlyWorksWhenCrossDomainSenderIsCorrect() public {
     _nominateUser2();
@@ -302,6 +317,33 @@ contract CannonRegistryTest is RegistryFixture {
     assertEq(vm.getRecordedLogs().length, 1);
     assertEq(registry.getPackageUrl(MODULE, "0.0.2", VARIANT), "ipfs://some-module-hash@0.0.2");
     assertEq(registry.getPackageMeta(MODULE, "0.0.2", VARIANT), "ipfs://some-module-meta@0.0.2");
+  }
+
+  // not in mocha: the event carries the fee that was paid
+  function test_Publish_EmitsFeePaid() public {
+    vm.deal(OWNER, 1 ether);
+    vm.startPrank(OWNER);
+    registry.setFees(100, 0);
+    vm.expectEmit(address(registry));
+    emit CannonRegistry.PackagePublishWithFee(
+      MODULE,
+      "0.0.2",
+      VARIANT,
+      "ipfs://some-module-hash@0.0.2",
+      "ipfs://some-module-meta@0.0.2",
+      OWNER,
+      100
+    );
+    registry.publish{value: 100}(
+      MODULE,
+      VARIANT,
+      _tags1("0.0.2"),
+      "ipfs://some-module-hash@0.0.2",
+      "ipfs://some-module-meta@0.0.2"
+    );
+    vm.stopPrank();
+
+    assertEq(address(registry).balance, 100);
   }
 
   // "should be able to update an older version"
