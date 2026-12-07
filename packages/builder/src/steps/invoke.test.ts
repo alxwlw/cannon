@@ -2,7 +2,7 @@ import _ from 'lodash';
 import * as viem from 'viem';
 import { validateConfig } from '../actions';
 import action from './invoke';
-import { makeHarness, BLOCK_TIMESTAMP, TARGET } from '../broadcast.test.harness';
+import { makeHarness, BLOCK_TIMESTAMP } from '../broadcast.test.harness';
 import { fakeCtx, stepRuntime } from './step.test.harness';
 import { PackageReference } from '../package-reference';
 import { AccessRecorderEngine } from '..';
@@ -219,7 +219,6 @@ describe('steps/invoke.ts', () => {
       ).toEqual(['txns.Hello', 'contracts.something', 'something', 'settings.else', 'extras.else']);
     });
   });
-
 
   describe('exec()', () => {
     const woot = fakeContractInfo.contracts.Woot;
