@@ -76,7 +76,7 @@ describe('steps/router.ts', () => {
       expect(res.contracts).toMatchObject({
         Router: {
           address: DEPLOYED,
-          abi: expect.arrayContaining(contracts.Greeter.abi),
+          abi: contracts.Greeter.abi,
           deployedOn: step.currentLabel,
           deployTxnHash: h.receipts[0],
           deployTxnBlockNumber: '1',
@@ -121,7 +121,7 @@ describe('steps/router.ts', () => {
       expect(res.contracts).toMatchObject({
         Router: {
           address: makeArachnidCreate2Txn(SALT, initcode, DEFAULT_ARACHNID_ADDRESS)[1],
-          abi: expect.arrayContaining(contracts.Greeter.abi),
+          abi: contracts.Greeter.abi,
           deployedOn: step.currentLabel,
           deployTxnHash: h.receipts[0],
           deployTxnBlockNumber: '1',
