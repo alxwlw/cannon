@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {Vm} from "forge-std/Vm.sol";
 import {AccessError} from "@synthetixio/core-contracts/contracts/errors/AccessError.sol";
 import {CannonRegistry} from "../contracts/CannonRegistry.sol";
 import {CannonSubscription} from "../contracts/CannonSubscription.sol";
@@ -199,6 +198,26 @@ contract CannonRegistryTest is RegistryFixture {
 
     assertEq(vm.getRecordedLogs().length, 1);
     assertEq(registry.getPackageOwner(MODULE), user2);
+  }
+
+  // not in mocha: a third party cannot accept the nominated address's ownership on its behalf
+  function test_SetPackageOwnership_RevertsWhenCallerIsNotTheNewOwner() public {
+    _nominateUser2();
+    vm.expectRevert(abi.encodeWithSelector(CannonRegistry.Unauthorized.selector));
+    vm.prank(user3);
+    registry.setPackageOwnership(MODULE, user2);
+    assertEq(registry.getPackageOwner(MODULE), OWNER);
+  }
+
+  // not in mocha: a new owner does not inherit the previous owner's additional publishers
+  function test_SetPackageOwnership_ClearsAdditionalPublishers() public {
+    _setUser2AndUser3AsPublishers();
+    assertEq(registry.getAdditionalPublishers(MODULE).length, 1);
+    _nominateUser2();
+    vm.prank(user2);
+    registry.setPackageOwnership(MODULE, user2);
+
+    assertEq(registry.getAdditionalPublishers(MODULE).length, 0);
   }
 
   // "returns new package owner"
