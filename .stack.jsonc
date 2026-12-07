@@ -1,0 +1,62 @@
+{
+	"$schema": "./node_modules/@alxwlw/stack/schema.json",
+	"profile": "contracts",
+	"with": ["peers", "repo-rules"],
+	"exceptions": [
+		{
+			"file": ".oxfmtrc.jsonc",
+			"reason": "Formatting stays on prettier 2 until the move to oxfmt, which removes this exception."
+		},
+		{
+			"file": ".oxlintrc.json",
+			"reason": "Linting stays on eslint 8 until the move to oxlint, which removes this exception."
+		},
+		{
+			"file": "tsconfig.options.json",
+			"reason": "Packages keep their own tsconfig.json (ES2020/ES2021, commonjs) instead of the shared preset."
+		},
+		{
+			"catalog": "dev",
+			"name": "typescript",
+			"reason": "Builder and cli are tested with jest 29 and ts-jest, which stay on TypeScript 5.8."
+		},
+		{
+			"catalog": "dev",
+			"name": "@types/node",
+			"reason": "Node types follow the lower bound of engines (Node 22) and the oldest Node of the CI matrix, not the newer API of the canon."
+		},
+		{
+			"catalog": "dev",
+			"name": "vitest",
+			"reason": "Only packages/repo and packages/website use vitest 2, both upstream code outside the fork zone."
+		},
+		{
+			"file": "docker/api.Dockerfile",
+			"reason": "Upstream image that the fork neither builds nor publishes."
+		},
+		{
+			"file": "docker/indexer.Dockerfile",
+			"reason": "Upstream image that the fork neither builds nor publishes."
+		},
+		{
+			"file": "docker/repo.Dockerfile",
+			"reason": "Upstream image that the fork neither builds nor publishes."
+		},
+		{
+			"file": "packages/api/Dockerfile",
+			"reason": "Upstream image that the fork neither builds nor publishes."
+		},
+		{
+			"file": "packages/lsp/Dockerfile",
+			"reason": "Upstream image that the fork neither builds nor publishes."
+		},
+		{
+			"file": "packages/safe-app-backend/Dockerfile",
+			"reason": "Upstream image that the fork neither builds nor publishes."
+		},
+		{
+			"file": ".github/workflows/renovate.yml",
+			"reason": "The fork has no GitHub App Renovate secrets, so the canon workflow would fail; the exception goes once the owner adds them."
+		}
+	],
+}

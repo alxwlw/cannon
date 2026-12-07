@@ -21,6 +21,7 @@
     "url": "https://github.com/usecannon/cannon.git"
   },
   "devDependencies": {
+    "@alxwlw/stack": "catalog:dev",
     "@typescript-eslint/eslint-plugin": "^5.13.0",
     "@typescript-eslint/parser": "^5.13.0",
     "eslint": "^8.10.0",
