@@ -4,3 +4,10 @@
 # anchored to the repo root. markdownlint-cli2 reads this file because the
 # sync-managed .markdownlint-cli2.jsonc points its `gitignore` option here —
 # never edit that file; add repo-specific ignore paths HERE.
+
+# upstream packages outside the fork zone
+packages/website/
+packages/api/
+packages/repo/
+packages/indexer/
+packages/safe-app-backend/
