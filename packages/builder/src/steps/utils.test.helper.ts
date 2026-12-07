@@ -1,28 +1,15 @@
 import { makeFakeProvider } from '../../test/fixtures';
 import { BroadcastRequestBase } from '../broadcast';
 import { ChainBuilderRuntime } from '../runtime';
-import { CannonSigner, ChainBuilderContext } from '../types';
+import { CannonSigner } from '../types';
+import { fakeCtx } from './step.test.harness';
 
 import * as viem from 'viem';
 
 jest.mock('../runtime');
 
-export const fakeCtx = {
-  settings: {
-    a: 'a',
-    b: 'b',
-    c: 'c',
-    d: 'd',
-    gasLimit: '20000',
-  },
-  contracts: {},
-  txns: {},
-  extras: {},
-  imports: {},
-  chainId: 1234,
-  package: {},
-  timestamp: '1234123412',
-} as unknown as ChainBuilderContext;
+// the clone and pull tests take `fakeCtx` from here
+export { fakeCtx };
 
 export const fakeRuntime = new ChainBuilderRuntime({} as any, null as any, {});
 
