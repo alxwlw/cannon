@@ -10,3 +10,19 @@ path = ".gitleaks.canon.toml"
 # [[allowlists]]
 # description = "test fixtures with fake keys"
 # paths = ['''tests/fixtures/.*''']
+
+[[allowlists]]
+description = "Upstream packages outside the fork zone"
+paths = ['''^packages/(website|api|repo|indexer|safe-app-backend)/''']
+
+[[allowlists]]
+description = "Exact placeholder and public test-account keys of the fork's tests and example, matched with their assignment (eth-private-key-no-prefix) or alone (generic-api-key); a new key is not covered"
+regexTarget = "secret"
+regexes = [
+  '''(?i)^private_?key\s*[:=]\s*["']?0x1{64}["']?$''',
+  '''(?i)^private_?key\s*[:=]\s*["']?0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d["']?$''',
+  '''(?i)^private_?key\s*[:=]\s*["']?(0x)?(1234567890abcdef){4}["']?$''',
+  '''(?i)^private_?key\s*[:=]\s*["']?0xabc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc1["']?$''',
+  '''^(0x)?59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d$''',
+  '''^(0x)?(1234567890abcdef){4}$''',
+]
