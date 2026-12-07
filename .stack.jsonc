@@ -1,7 +1,7 @@
 {
 	"$schema": "./node_modules/@alxwlw/stack/schema.json",
 	"profile": "contracts",
-	"with": ["peers", "repo-rules"],
+	"with": ["peers", "repo-rules", "guardrails"],
 	"exceptions": [
 		{
 			"file": ".oxfmtrc.jsonc",

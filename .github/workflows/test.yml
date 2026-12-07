@@ -11,10 +11,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: test (node ${{ matrix.node }})
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
     continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
@@ -46,6 +50,7 @@ jobs:
   e2e:
     name: e2e (node ${{ matrix.node }})
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
     continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false

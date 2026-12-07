@@ -1,6 +1,6 @@
 #!/bin/bash
 git clone --depth=1 https://github.com/Synthetixio/synthetix-deployments
-cd synthetix-deployments
+cd synthetix-deployments || exit 1
 yarn
 
 cli=$(npm pack $CANNON_REPO_DIR/packages/cli)
