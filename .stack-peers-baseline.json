@@ -1,0 +1,103 @@
+{
+	"version": 1,
+	"peers": [
+		{
+			"importer": "packages/builder",
+			"peer": "typedoc",
+			"kind": "unmet",
+			"by": "typedoc-plugin-markdown",
+			"found": "0.26"
+		},
+		{
+			"importer": "packages/builder",
+			"peer": "typescript",
+			"kind": "unmet",
+			"by": "typedoc",
+			"found": "5"
+		},
+		{
+			"importer": "packages/website",
+			"peer": "@opentelemetry/api",
+			"kind": "unmet",
+			"by": "@opentelemetry/core",
+			"found": "1"
+		},
+		{
+			"importer": "packages/website",
+			"peer": "@opentelemetry/api",
+			"kind": "unmet",
+			"by": "@opentelemetry/otlp-transformer",
+			"found": "1"
+		},
+		{
+			"importer": "packages/website",
+			"peer": "@opentelemetry/api",
+			"kind": "unmet",
+			"by": "@opentelemetry/resources",
+			"found": "1"
+		},
+		{
+			"importer": "packages/website",
+			"peer": "@opentelemetry/api",
+			"kind": "unmet",
+			"by": "@opentelemetry/sdk-logs",
+			"found": "1"
+		},
+		{
+			"importer": "packages/website",
+			"peer": "@opentelemetry/api",
+			"kind": "unmet",
+			"by": "@opentelemetry/sdk-metrics",
+			"found": "1"
+		},
+		{
+			"importer": "packages/website",
+			"peer": "@opentelemetry/api",
+			"kind": "unmet",
+			"by": "@opentelemetry/sdk-trace-base",
+			"found": "1"
+		},
+		{
+			"importer": "packages/website",
+			"peer": "cypress",
+			"kind": "unmet",
+			"by": "@badeball/cypress-cucumber-preprocessor",
+			"found": "14"
+		},
+		{
+			"importer": "packages/website",
+			"peer": "eslint",
+			"kind": "unmet",
+			"by": "@typescript-eslint/eslint-plugin",
+			"found": "8"
+		},
+		{
+			"importer": "packages/website",
+			"peer": "eslint",
+			"kind": "unmet",
+			"by": "@typescript-eslint/parser",
+			"found": "8"
+		},
+		{
+			"importer": "packages/website",
+			"peer": "eslint",
+			"kind": "unmet",
+			"by": "@typescript-eslint/type-utils",
+			"found": "8"
+		},
+		{
+			"importer": "packages/website",
+			"peer": "eslint",
+			"kind": "unmet",
+			"by": "@typescript-eslint/utils",
+			"found": "8"
+		},
+		{
+			"importer": "packages/website",
+			"peer": "next",
+			"kind": "unmet",
+			"by": "next-contentlayer",
+			"found": "14"
+		}
+	]
+}

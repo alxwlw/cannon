@@ -2,7 +2,7 @@
 
 Minimal example for having a Cannon project with a [Router](https://github.com/Synthetixio/synthetix-router/blob/master/README.md) contract.
 
-### Getting Started
+## Getting Started
 
 First, make sure to have cannon installed:
 

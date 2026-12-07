@@ -33,31 +33,31 @@ To load a development version of Cannon, first start by making sure you have the
 
 Then, install the dependencies from the root directory:
 
-```
+```bash
 pnpm i
 ```
 
 After making changes, rebuild the project:
 
-```
+```bash
 pnpm build
 ```
 
 Use the development version of the CLI:
 
-```
+```bash
 cd ./packages/cli && pnpm start -- <package:version>
 ```
 
 Test changes to the Hardhat plug-in in the sample project:
 
-```
+```bash
 cd ./examples/sample-hardhat-project && pnpm hardhat cannon:build
 ```
 
 Preview updates to the website
 
-```
+```bash
 cd ./packages/website && pnpm dev
 ```
 

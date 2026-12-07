@@ -13,22 +13,25 @@ This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections 
 - **Branches and PRs:** the default branch and the base of every PR is `dev`. PRs are opened as drafts.
 - **Published packages:** the fork publishes only `@alxwlw/cannon-builder` and `@alxwlw/cannon-cli`, with `VERSION=2.26.1-nonce.N [TAG=nonce] [DRY_RUN=1] scripts/publish-fork.sh` (dist-tag `nonce`). The script rewrites the cli dependency on the builder to `npm:@alxwlw/cannon-builder@$VERSION`. Only the repository owner publishes; agents and CI run the script only with `DRY_RUN=1`, and `PACK_OUT=<dir>` then keeps the rewritten manifests and the `npm pack --dry-run --json` file lists, which `scripts/check-pack.mjs` checks. The other workspace packages (`registry`, `lsp`, `hardhat-cannon`, `skill`, `website`, `api`, `repo`, `indexer`, `safe-app-backend`) are not published by the fork.
 - **Fork zone:** `pnpm build`, `pnpm test` and the test workflow cover only the fork's packages: `packages/{builder,cli,lsp,skill,registry,hardhat-cannon}` and `examples/*`. `pnpm test` runs no example tests, and `lsp` is not built (it has no TypeScript sources). `website`, `api`, `repo`, `indexer` and `safe-app-backend` stay in the tree as upstream code outside these scripts; `pnpm build:website` still builds the website by hand.
-- **Toolchain:** `engines.node` is `>=22` in the root `package.json`, `packages/builder` and `packages/cli`. `test.yml` runs the `test` job on Node 22 and 24, plus Node 26 as a non-blocking job (`continue-on-error`); `lint.yml` runs on Node 22. `test-e2e.yml` uses the same Node matrix as `test.yml`. Foundry is pinned to `v1.10.0` in `test.yml`. The CLI refuses an anvil older than `MIN_ANVIL_VERSION` (`1.0.0`, `packages/cli/src/util/anvil-version.ts`): `versionCheck` (before anvil starts) and `ensureFoundryCompatibility` (`cannon build`, `run`, `setup`) both use it. The package manager is pnpm `10.11.0` (`packageManager`).
-- **CI:** `test.yml` and `lint.yml` run in the fork: on push and pull_request to `main`, `alpha` and `dev`, and by hand with `gh workflow run <file> --ref <branch>`. `test.yml` has three jobs, `test`, `e2e` and `pack`; `test` and `e2e` run on Node 22 and 24 (26 is non-blocking). They install only the fork zone (the `--filter` list in the workflow). `pack` runs on Node 22, runs `DRY_RUN=1 scripts/publish-fork.sh` and then `scripts/check-pack.mjs` against the file lists of the dist-tag `PACK_REFERENCE_TAG` (`nonce`). It fails on a broken build, a missing entry point, a missing file root or a `workspace:` dependency. The `e2e` job runs `local.bats` (`pnpm --filter @usecannon/cli run test-e2e-local`): no secrets and no forks of its own over secret RPCs; it uses public network services (GitHub, solc and Solar downloads, the public registry, and a public RPC that one step of "Test - Basic Capabilities" may fail against). `lint.yml` installs the whole workspace, because `pnpm lint` lints the whole tree and the website's eslint config extends `next/core-web-vitals` from the website's dependencies. `test-e2e.yml` runs the network suite (`parallel.bats`, `series.bats`, `pnpm test-e2e-network`); it needs five secrets (RPC endpoints and an Etherscan key), starts only by `workflow_dispatch` and stays disabled in the repository settings, because the fork has no secrets. The fork has no release workflow: publishing is by hand only, with `scripts/publish-fork.sh`. The fork has no Actions secrets.
-- **Verification:** `.claude/verify.json` holds the `setup` command, the `workspace` gates (`pnpm lint`, `node --test scripts/check-pack.test.mjs` and `cite-check`) and, per project, a `build` and a `test` check. The projects are `@usecannon/builder`, `@usecannon/cli`, `@usecannon/registry` and `hardhat-cannon`. It is run with the harness `verify-task`. `hardhat-cannon` has no tests and is checked by `build` only; `lsp` is not checked (it has no TypeScript sources). `@usecannon/registry` is tested with `forge test`. Its `foundry.toml` has no remappings: the Solidity dependencies resolve through the `@synthetixio`, `@openzeppelin` and `forge-std` links in `packages/registry`, so the bytecode and its metadata hash match the former hardhat build, and `packages/registry/test/Bytecode.t.sol` pins `Proxy` and `OwnedUpgradable`. A remapping breaks that test. The bats e2e tests are not part of the `verify.json` gates: `local.bats` (`pnpm --filter @usecannon/cli run test-e2e-local`) runs in CI as the `e2e` job of `test.yml`, and the network suite (`test-e2e-network`) needs secrets.
+- **Toolchain:** `engines.node` is `>=22` in the root `package.json`, `packages/builder` and `packages/cli`. `test.yml` runs the `test` job on Node 22 and 24, plus Node 26 as a non-blocking job (`continue-on-error`); `lint.yml` runs on Node 26, the pin of the canon. `test-e2e.yml` uses the same Node matrix as `test.yml`. Foundry is pinned to `v1.10.0` in `test.yml`. The CLI refuses an anvil older than `MIN_ANVIL_VERSION` (`1.0.0`, `packages/cli/src/util/anvil-version.ts`): `versionCheck` (before anvil starts) and `ensureFoundryCompatibility` (`cannon build`, `run`, `setup`) both use it. The package manager is pnpm `12.23.0` (`packageManager`); dependency build scripts do not run, and `allowBuilds` in `pnpm-workspace.yaml` keeps them off. `.prototools` comes from the `@alxwlw/stack` canon (node `26.13.1`, pnpm `12.23.0`, bun, moon `2.6.5`, uv and the pins of the guardrails tools); `lint.yml` and the `pack` job run on the node pin of the canon, and the Node 22/24/26 matrix of `test` and `e2e` stays.
+- **CI:** `test.yml` and `lint.yml` run in the fork: on push and pull_request to `main`, `alpha` and `dev`, and by hand with `gh workflow run <file> --ref <branch>`. `test.yml` has three jobs, `test`, `e2e` and `pack`; `test` and `e2e` run on Node 22 and 24 (26 is non-blocking). They install only the fork zone (the `--filter` list in the workflow). `pack` runs on Node 26, runs `DRY_RUN=1 scripts/publish-fork.sh` and then `scripts/check-pack.mjs` against the file lists of the dist-tag `PACK_REFERENCE_TAG` (`nonce`). It fails on a broken build, a missing entry point, a missing file root or a `workspace:` dependency. The `e2e` job runs `local.bats` (`pnpm --filter @usecannon/cli run test-e2e-local`): no secrets and no forks of its own over secret RPCs; it uses public network services (GitHub, solc and Solar downloads, the public registry, and a public RPC that one step of "Test - Basic Capabilities" may fail against). `lint.yml` installs the whole workspace, because `pnpm lint` lints the whole tree and the website's eslint config extends `next/core-web-vitals` from the website's dependencies. `test-e2e.yml` runs the network suite (`parallel.bats`, `series.bats`, `pnpm test-e2e-network`); it needs five secrets (RPC endpoints and an Etherscan key), starts only by `workflow_dispatch` and stays disabled in the repository settings, because the fork has no secrets. The fork has no release workflow: publishing is by hand only, with `scripts/publish-fork.sh`. The fork has no Actions secrets. `stack-check.yml` (reusable `alxwlw/stack/.github/workflows/check.yml@v1`) runs on `pull_request`. `stack-sync.yml` is there, but the fork is not in the canon's rollout list: `stack sync` is run by hand (`pnpm exec stack sync`). the Renovate workflow of the canon stays an exception until the repository has the secrets of a Renovate GitHub App.
+- **Verification:** `.claude/verify.json` holds the `setup` command, the `workspace` gates (`pnpm lint`, `PROTO_TRUSTED_PATHS="$PWD" pnpm exec stack check`, `node --test scripts/check-pack.test.mjs` and `cite-check`; the variable trusts this checkout's `.prototools` for one command, otherwise proto ignores the pins and `stack check` reports its tools as unavailable) and, per project, a `build` and a `test` check. The projects are `@usecannon/builder`, `@usecannon/cli`, `@usecannon/registry` and `hardhat-cannon`. It is run with the harness `verify-task`. `hardhat-cannon` has no tests and is checked by `build` only; `lsp` is not checked (it has no TypeScript sources). `@usecannon/registry` is tested with `forge test`. Its `foundry.toml` has no remappings: the Solidity dependencies resolve through the `@synthetixio`, `@openzeppelin` and `forge-std` links in `packages/registry`, so the bytecode and its metadata hash match the former hardhat build, and `packages/registry/test/Bytecode.t.sol` pins `Proxy` and `OwnedUpgradable`. A remapping breaks that test. The bats e2e tests are not part of the `verify.json` gates: `local.bats` (`pnpm --filter @usecannon/cli run test-e2e-local`) runs in CI as the `e2e` job of `test.yml`, and the network suite (`test-e2e-network`) needs secrets.
+- **Stack canon:** the fork follows `@alxwlw/stack` (`.stack.jsonc`, profile `contracts`, groups `peers` and `repo-rules`). Deliberate departures from the canon are the `exceptions` of `.stack.jsonc`, each with a `reason`; findings in upstream code sit in `.stack-peers-baseline.json` and `.repo-rules-baseline.json`, which only shrink. `.editorconfig` is an exception: the sources keep upstream's 2-space indentation, which the canon's tabs would contradict until the formatter moves to oxfmt. Verbatim files of the canon are not edited by hand: `pnpm exec stack check` compares them byte by byte, and `pnpm exec stack sync` rewrites them.
 - **Tasks:** GitHub issues of this repository (the roadmap is issue `#7`) and Plane, project OSS, module usecannon.
 - **Public repository rule:** code, tests, fixtures, commit messages, PRs and issues must not name private consumers of the fork, their addresses, networks or RPC endpoints.
 
 ## Common Commands
 
 ### Development Setup
-- `pnpm i` - Install all dependencies (`engines`: Node.js ≥22 and pnpm ≥9; CI Node pins: see "This fork"; `packageManager` is pnpm 10.11.0)
+
+- `pnpm i` - Install all dependencies (`engines`: Node.js ≥22 and pnpm ≥9; CI Node pins: see "This fork"; `packageManager` is pnpm 12.23.0)
 - `pnpm build` - Build @usecannon/builder, @usecannon/cli and hardhat-cannon (lsp is not built)
 - `pnpm build:website` - Build website and dependencies
 - `pnpm watch` - Watch mode for builder and CLI packages
 - `pnpm clean` - Clean all dist folders
 
 ### Testing and Quality
+
 - `pnpm test` - Run the tests of the fork's packages (@usecannon/builder, @usecannon/cli, @usecannon/registry; lsp, skill and hardhat-cannon have none)
 - `pnpm lint` - Run both JavaScript and Solidity linting
 - `pnpm lint:js` - Lint TypeScript/JavaScript files with eslint
@@ -36,14 +39,17 @@ This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections 
 - `pnpm lint:fix` - Auto-fix linting issues for both JS and Solidity
 
 ### Package Management
+
 - The fork's release is `scripts/publish-fork.sh` (see "This fork")
 
 ### CLI Development
+
 - `cd ./packages/cli && pnpm start -- <package:version>` - Run development version of CLI
 - `cd ./examples/sample-hardhat-project && pnpm hardhat cannon:build` - Test Hardhat plugin
 - `cd ./packages/website && pnpm dev` - Run website locally
 
 ### Cannon CLI Usage
+
 - `cannon --version` - Check CLI version
 - `cannon build` - Build cannonfile locally (uses cannonfile.toml by default)
 - `cannon build --keep-alive` - Build and keep node running for interaction
@@ -56,12 +62,15 @@ This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections 
 - `cannon clean` - Clean local cannon data
 
 ### Package-specific Commands
+
 Each package has its own scripts:
+
 - CLI: `pnpm test`, `pnpm test-e2e`, `pnpm build`, `pnpm watch`
 - Builder: `pnpm test`, `pnpm build:node`, `pnpm build:browser`, `pnpm watch`
 - Website: `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm e2e`
 
 ### Testing Individual Packages
+
 - Navigate to specific package directory and run `pnpm test`
 - For end-to-end tests in CLI: `pnpm test-e2e`
 - For website e2e tests: `pnpm e2e` or `pnpm e2e:headless`
@@ -69,6 +78,7 @@ Each package has its own scripts:
 ## Architecture
 
 ### Core Packages
+
 - **@usecannon/builder** - Core engine that processes cannonfiles and builds chain data
 - **@usecannon/cli** - Command-line interface providing cannon commands
 - **hardhat-cannon** - Hardhat plugin wrapping CLI with project defaults
@@ -79,6 +89,7 @@ Each package has its own scripts:
 - **@usecannon/indexer** - Redis-based data processor for the website
 
 ### Key Concepts
+
 - **Cannonfiles** (cannonfile.toml) - TOML configuration files defining deployment workflows with actions like `deploy`, `invoke`, `var`
 - **Chain Builder Runtime** - Executes deployment steps against blockchain networks, handling dependencies automatically
 - **Package Registry** - On-chain smart contract registry for published packages (OP Mainnet & Ethereum Mainnet)
@@ -89,13 +100,16 @@ Each package has its own scripts:
 - **cannon-std** - Foundry library for accessing deployment data in tests via `vm.getAddress()`
 
 ### Cannonfile Syntax Changes
+
 **IMPORTANT**: When creating new cannonfiles, use the modern syntax for both variables and action steps:
 
 #### Variable Syntax
+
 - **Deprecated `[setting.]` syntax**: `[setting.actual_setting_name]` where the section name itself was the setting
 - **Current `[var.]` syntax**: `[var.section_label]` where the section name is just a label, and inside you define key-value pairs
 
 Example of correct `[var.]` syntax:
+
 ```toml
 [var.protocol_config]
 min_deposit_amount = "100000000000000000000"
@@ -106,6 +120,7 @@ admin_address = "0x1234..."
 Variables are still referenced using the same template syntax: `<%= settings.min_deposit_amount %>`, `<%= settings.protocol_fee_percentage %>`, etc.
 
 #### Action Step Syntax
+
 The following action steps have been renamed (functionality remains identical):
 
 - **`[contract.]` → `[deploy.]`**: Deploy smart contracts
@@ -113,6 +128,7 @@ The following action steps have been renamed (functionality remains identical):
 - **`[import.]` → `[pull.]`**: Pull external package data
 
 Example of modern action syntax:
+
 ```toml
 [deploy.MyContract]
 artifact = "MyContract"
@@ -127,7 +143,8 @@ source = "external-package:1.0.0"
 ```
 
 ### Workspace Structure
-```
+
+```text
 packages/
 ├── builder/        # Core deployment engine
 ├── cli/           # Command-line interface
@@ -146,19 +163,22 @@ examples/          # Sample projects and usage demos
 ## Code Standards
 
 ### Commit Conventions
+
 - Follow ConventionalCommits format: `<type>(scope): <subject>`
 - Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
 - Scopes: `builder`, `cli`, `hardhat-cannon`, `api`, `website`, `registry`
 - Breaking changes: Use `!` suffix (e.g., `feat!:`, `fix!:`)
 
 ### Code Style
+
 - Google's TypeScript Style Guide for TypeScript code
 - All features must be tested with unit tests
 - Public APIs and CLI commands must be documented
 - Use pnpm workspaces for package management
 
 ### Dependencies
-- Main runtime: Node.js ≥22, pnpm ≥9 (`engines`; CI Node pins: see "This fork"; `packageManager` is pnpm 10.11.0)
+
+- Main runtime: Node.js ≥22, pnpm ≥9 (`engines`; CI Node pins: see "This fork"; `packageManager` is pnpm 12.23.0)
 - Key libraries: viem (Ethereum), commander (CLI), Next.js (website)
 - Testing: Jest for unit tests, Cypress for e2e tests
 - Build tools: TypeScript, Rollup
@@ -166,6 +186,7 @@ examples/          # Sample projects and usage demos
 ## Cannon Workflow Overview
 
 ### Typical Development Flow
+
 1. **Setup**: Install Foundry and Cannon CLI (`npm install -g @usecannon/cli`; the fork's package is `npm install -g @alxwlw/cannon-cli@nonce`, the binary is `cannon` either way)
 2. **Create Project**: `forge init` + create `cannonfile.toml`
 3. **Build**: `cannon build` compiles contracts and executes deployment locally
@@ -175,6 +196,7 @@ examples/          # Sample projects and usage demos
 7. **Fetch**: `cannon fetch <ipfs-hash>` to download and use published packages
 
 ### Cannonfile Structure
+
 ```toml
 name = "my-protocol"
 version = "1.0.0"
@@ -194,6 +216,7 @@ args = []
 ```
 
 ### Common Patterns
+
 - Use `settings.*` variables for configurable parameters
 - Reference deployed contracts via `contracts.<name>.address`
 - Access transaction data with `contracts.<name>.deployTxnHash`
@@ -201,6 +224,7 @@ args = []
 - Add `privateSourceCode = true` to exclude source from published packages
 
 ### Fetching Packages
+
 The `cannon fetch` command downloads package data from IPFS and stores it locally:
 
 ```bash
@@ -215,6 +239,7 @@ cannon run synthetix-omnibus:3.10.1 --chain-id 1
 ```
 
 **When to use `cannon fetch`:**
+
 - Download published packages from IPFS to use locally
 - Share package deployments across teams using IPFS hashes
 - Access packages that aren't published to the on-chain registry
