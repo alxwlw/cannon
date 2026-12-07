@@ -7,7 +7,7 @@ import {CannonSubscription} from "../contracts/CannonSubscription.sol";
 import {MockERC20} from "../contracts/MockERC20.sol";
 import {MockOptimismBridge} from "../contracts/MockOptimismBridge.sol";
 
-// Mirrors the former hardhat bootstrap (bootstrap() and deployCannonRegistry()), in the same order
+// Mirrors the former hardhat bootstrap, in the same order
 // and with the same arguments. The registry is used through a Proxy, as there.
 abstract contract RegistryFixture is Test {
   // signer 0 of the hardhat network: the deployer, the proxy owner and the subscription vault

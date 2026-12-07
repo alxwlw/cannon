@@ -75,7 +75,7 @@ contract CannonRegistryTest is RegistryFixture {
   // "upgrades to a new implementation"
   function test_Upgrade_ToNewImplementation() public {
     vm.startPrank(OWNER);
-    // deployCannonRegistry(token, token, sendBridge, recvBridge, chainId)
+    // the former hardhat deploy helper took (token, token, sendBridge, recvBridge, chainId)
     CannonSubscription newSubscription = new CannonSubscription(address(token), address(token));
     newSubscription.registerPlan(86400, 10, 1, 30, 100, false);
     newSubscription.registerPlan(43200, 5, 1, 90, 50, true);
