@@ -21,8 +21,7 @@ import {
   getMergedAbiFromContractPaths,
 } from '../util';
 import { template, getTemplateMatches, isTemplateString } from '../utils/template';
-import { getBlockRetried } from '../helpers';
-import { parseGasLimit } from '../broadcast';
+import { chooseSigner, ConfirmedTransaction, sendConfirmed } from '../send';
 import { isStepPath, isStepName } from '../utils/matchers';
 import { CannonAction } from '../actions';
 import { ChainBuilderRuntime } from '../runtime';
@@ -63,8 +62,8 @@ async function runTxn(
   contract: Contract,
   signer: CannonSigner,
   packageState: PackageState
-): Promise<[viem.TransactionReceipt, EncodedTxnEvents]> {
-  let receipt: viem.TransactionReceipt;
+): Promise<[ConfirmedTransaction, EncodedTxnEvents]> {
+  let confirmed: ConfirmedTransaction;
 
   // sanity check the contract we are calling has code defined
   // we check here because a missing contract will not revert when provided with data, leading to confusing situations
@@ -96,7 +95,6 @@ async function runTxn(
     to: contract.address,
     data: encodeFunctionData({ abi: [neededFuncAbi], functionName: neededFuncAbi.name, args: config.args }),
     value: config.value ? BigInt(config.value) : undefined,
-    gas: parseGasLimit(config.overrides?.gasLimit),
   };
 
   if (config.fromCall && config.fromCall.func) {
@@ -127,13 +125,12 @@ async function runTxn(
 
     debug('owner for call', address);
 
-    const callSigner = await runtime.getSigner(address);
-
-    receipt = await runtime.sendTransaction(callSigner, request);
+    confirmed = await sendConfirmed(runtime, { from: address }, request, config.overrides?.gasLimit);
   } else {
-    receipt = await runtime.sendTransaction(signer, request);
+    confirmed = await sendConfirmed(runtime, signer, request, config.overrides?.gasLimit);
   }
 
+  const receipt = confirmed.receipt;
   debug('got receipt', receipt);
 
   // get events
@@ -150,7 +147,7 @@ async function runTxn(
 
   debug('decoded events', txnEvents);
 
-  return [receipt, txnEvents];
+  return [confirmed, txnEvents];
 }
 
 function parseEventOutputs(config: Config['var'], txnEvents: EncodedTxnEvents[]): { [label: string]: string } {
@@ -519,9 +516,7 @@ const invokeSpec = {
 
     const txns: TransactionMap = {};
 
-    const mainSigner = config.from
-      ? await runtime.getSigner(config.from as viem.Address)
-      : await runtime.getDefaultSigner!({}, '');
+    const mainSigner = await chooseSigner(runtime, { from: config.from, seed: { txn: {}, salt: '' } });
 
     const customAbi =
       typeof config.abi === 'string'
@@ -553,9 +548,7 @@ const invokeSpec = {
 ${getAllContractPaths(ctx).join('\n')}`);
       }
 
-      const [receipt, txnEvents] = await runTxn(runtime, config, contract, mainSigner, packageState);
-
-      const block = await getBlockRetried(runtime.provider, receipt.blockHash);
+      const [{ receipt, block }, txnEvents] = await runTxn(runtime, config, contract, mainSigner, packageState);
 
       const splitLabel = packageState.currentLabel.split('.')[1];
 
