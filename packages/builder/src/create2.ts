@@ -1,7 +1,9 @@
 import Debug from 'debug';
 import * as viem from 'viem';
 import { CannonSigner } from './';
+import { CannonError } from './error';
 import type { ChainBuilderRuntime } from './runtime';
+import { ConfirmedTransaction, sendConfirmed, Signing } from './send';
 
 const debug = Debug('cannon:builder:create2');
 
@@ -69,4 +71,53 @@ export function makeArachnidCreate2Txn(
 
   // viem.getAddress will uppercase the address properly for checksum purposes
   return [txn, viem.getAddress(contractAddress)];
+}
+
+export type ArachnidDeploy = {
+  // the step config field: a string is the address of the proxy deployer, `true` the default one
+  create2: true | string;
+  salt: string;
+  initcode: viem.Hex;
+  signer: Signing;
+  gasLimit?: string;
+  ifExists: 'fail' | 'continue';
+};
+
+/**
+ * Deploys initcode through the arachnid proxy: makes sure the proxy exists, derives the create2 address, looks for code
+ * there and sends the deployment. The signer is resolved only when something is sent. `confirmed` is null when code is
+ * already at the address and `ifExists` is `continue`.
+ */
+export async function deployViaArachnid(
+  runtime: ChainBuilderRuntime,
+  args: ArachnidDeploy
+): Promise<{ address: viem.Address; confirmed: ConfirmedTransaction | null }> {
+  const arachnidDeployerAddress = await ensureArachnidCreate2Exists(
+    runtime,
+    typeof args.create2 === 'string' ? (args.create2 as viem.Address) : (ARACHNID_DEFAULT_DEPLOY_ADDR as viem.Address)
+  );
+
+  debug('performing arachnid create2');
+  const [create2Txn, address] = makeArachnidCreate2Txn(args.salt, args.initcode, arachnidDeployerAddress);
+  debug(`create2: deploy ${address} by ${arachnidDeployerAddress}`);
+
+  const bytecode = await runtime.provider.getCode({ address });
+
+  if (bytecode && bytecode !== '0x') {
+    debug('create2 contract already completed');
+
+    // the cannon state does not think a contract should be deployed, but the on-chain state says a contract
+    // is deployed. this could be a mistake. alert the user and explain how to override
+    if (args.ifExists !== 'continue') {
+      throw new CannonError(
+        `The contract at the create2 destination ${address} is already deployed, but the Cannon state does not recognize that this contract has already been deployed. This typically indicates incorrect upgrade configuration. Please confirm if this contract should already be deployed or not, and if you want to continue the build as-is, add 'ifExists = "continue"' to the step definition`,
+        'CREATE2_COLLISION'
+      );
+    }
+    return { address, confirmed: null };
+  }
+
+  const confirmed = await sendConfirmed(runtime, args.signer, create2Txn, args.gasLimit);
+  debug('arachnid create2 complete', confirmed.receipt);
+  return { address, confirmed };
 }
