@@ -286,4 +286,233 @@ contract CannonSubscriptionTest is RegistryFixture {
     assertEq(cancelledMembership.availableCredits, 0);
     assertEq(cancelledMembership.activeUntil, 0);
   }
+
+  // --- guards the mocha suite did not pin; each one kills a mutant that survived the ported tests ---
+
+  function _registerPlan(uint32 duration, uint32 quota, uint16 minTerms, uint16 maxTerms, uint256 price, bool refundable)
+    internal
+    returns (uint16)
+  {
+    vm.prank(OWNER);
+    return subscription.registerPlan(duration, quota, minTerms, maxTerms, price, refundable);
+  }
+
+  function test_RegisterPlan_RevertsWhenNotOwner() public {
+    address randomUser = _signer("randomUser");
+    vm.expectRevert(abi.encodeWithSelector(AccessError.Unauthorized.selector, randomUser));
+    vm.prank(randomUser);
+    subscription.registerPlan(86400, 10, 1, 30, 100, false);
+  }
+
+  function test_RegisterPlan_OwnerRegistersNextPlan() public {
+    // setUp registered plans 1 and 2
+    vm.expectEmit(address(subscription));
+    emit CannonSubscription.PlanRegistered(3, 1000, 7, 2, 9, 55);
+    uint16 planId = _registerPlan(1000, 7, 2, 9, 55, true);
+    assertEq(planId, 3);
+
+    Subscription.Plan memory plan = subscription.getPlan(3);
+    assertEq(plan.id, 3);
+    assertEq(plan.duration, 1000);
+    assertEq(plan.quota, 7);
+    assertEq(plan.minTerms, 2);
+    assertEq(plan.maxTerms, 9);
+    assertEq(plan.price, 55);
+    assertTrue(plan.active);
+    assertTrue(plan.refundable);
+  }
+
+  function test_RegisterPlan_RevertsOnInvalidTermsAmount() public {
+    vm.startPrank(OWNER);
+    vm.expectRevert(abi.encodeWithSelector(Subscription.InvalidTermsAmount.selector, 0, 5));
+    subscription.registerPlan(86400, 10, 0, 5, 100, false);
+    vm.expectRevert(abi.encodeWithSelector(Subscription.InvalidTermsAmount.selector, 1, 0));
+    subscription.registerPlan(86400, 10, 1, 0, 100, false);
+    vm.expectRevert(abi.encodeWithSelector(Subscription.InvalidTermsAmount.selector, 3, 2));
+    subscription.registerPlan(86400, 10, 3, 2, 100, false);
+    vm.stopPrank();
+  }
+
+  function test_Membership_PurchaseRevertsOnInsufficientAllowance() public {
+    _registerDefaultPlan();
+    address randomUser = _signer("randomUser");
+    _mintAndApprove(randomUser, 100, 50);
+    vm.expectRevert(abi.encodeWithSelector(CannonSubscription.InsufficientAllowance.selector, randomUser, 50, 100));
+    vm.prank(randomUser);
+    subscription.purchaseMembership(1, 1);
+  }
+
+  function test_Membership_PurchaseRevertsWhenPlanDeprecated() public {
+    _registerDefaultPlan();
+    address randomUser = _signer("randomUser");
+    _mintAndApprove(randomUser, 100, 100);
+    vm.prank(OWNER);
+    subscription.updatePlanStatus(1, false);
+    vm.expectRevert(abi.encodeWithSelector(Subscription.PlanDeprecated.selector, 1));
+    vm.prank(randomUser);
+    subscription.purchaseMembership(1, 1);
+  }
+
+  function test_Membership_RenewalAddsTermsKeepsCredits() public {
+    _registerDefaultPlan();
+    address randomUser = _signer("randomUser");
+    address randomConsumer = _signer("randomConsumer");
+    uint256 timestamp = block.timestamp;
+    _mintAndApprove(randomUser, 200, 200);
+    vm.prank(OWNER);
+    subscription.allocateCreditConsumer(randomConsumer, 20);
+
+    vm.prank(randomUser);
+    subscription.purchaseMembership(1, 1);
+    vm.prank(randomConsumer);
+    subscription.useMembershipCredits(randomUser, 4);
+    vm.prank(randomUser);
+    subscription.purchaseMembership(1, 1);
+
+    Subscription.Membership memory membership = subscription.getMembership(randomUser);
+    assertEq(membership.planId, 1);
+    assertEq(membership.activeFrom, timestamp);
+    assertEq(membership.activeUntil, timestamp + 86400 * 2);
+    assertEq(membership.availableCredits, 6);
+    assertEq(token.balanceOf(OWNER), 200);
+  }
+
+  function test_Membership_RenewalRevertsOnOtherPlan() public {
+    _registerDefaultPlan();
+    address randomUser = _signer("randomUser");
+    vm.prank(OWNER);
+    subscription.setCustomPlans(randomUser, _plans1(2));
+    _mintAndApprove(randomUser, 200, 200);
+    vm.startPrank(randomUser);
+    subscription.purchaseMembership(1, 1);
+    vm.expectRevert(abi.encodeWithSelector(Subscription.InvalidPlanId.selector, 1));
+    subscription.purchaseMembership(2, 1);
+    vm.stopPrank();
+  }
+
+  function test_Membership_RenewalRevertsAboveMaxTerms() public {
+    _registerDefaultPlan();
+    address randomUser = _signer("randomUser");
+    _mintAndApprove(randomUser, 3100, 3100);
+    vm.startPrank(randomUser);
+    // plan 1 allows 30 terms in advance
+    subscription.purchaseMembership(1, 30);
+    vm.expectRevert(abi.encodeWithSelector(Subscription.InvalidAmountOfTerms.selector, 1));
+    subscription.purchaseMembership(1, 1);
+    vm.stopPrank();
+  }
+
+  function test_Membership_ExpiresAtActiveUntil() public {
+    _registerDefaultPlan();
+    address randomUser = _signer("randomUser");
+    _mintAndApprove(randomUser, 100, 100);
+    vm.prank(randomUser);
+    subscription.purchaseMembership(1, 1);
+    assertTrue(subscription.hasActiveMembership(randomUser));
+
+    vm.warp(subscription.getMembership(randomUser).activeUntil - 1);
+    assertTrue(subscription.hasActiveMembership(randomUser));
+    vm.warp(subscription.getMembership(randomUser).activeUntil);
+    assertFalse(subscription.hasActiveMembership(randomUser));
+  }
+
+  function test_Membership_CreditsResetMovesActiveFrom() public {
+    _registerDefaultPlan();
+    address randomUser = _signer("randomUser");
+    address randomConsumer = _signer("randomConsumer");
+    uint256 timestamp = block.timestamp;
+    _mintAndApprove(randomUser, 300, 300);
+    vm.prank(OWNER);
+    subscription.allocateCreditConsumer(randomConsumer, 20);
+    vm.prank(randomUser);
+    subscription.purchaseMembership(1, 3);
+
+    // into the second term: the credits of the first one are gone, the term start moves forward
+    vm.warp(timestamp + 86450);
+    vm.prank(randomConsumer);
+    subscription.useMembershipCredits(randomUser, 4);
+
+    Subscription.Membership memory membership = subscription.getMembership(randomUser);
+    assertEq(membership.activeFrom, timestamp + 86400);
+    assertEq(membership.activeUntil, timestamp + 86400 * 3);
+    assertEq(membership.availableCredits, 6);
+  }
+
+  function test_Membership_UseCreditsRevertsWhenExpired() public {
+    _registerDefaultPlan();
+    address randomUser = _signer("randomUser");
+    address randomConsumer = _signer("randomConsumer");
+    _mintAndApprove(randomUser, 100, 100);
+    vm.prank(OWNER);
+    subscription.allocateCreditConsumer(randomConsumer, 20);
+    vm.prank(randomUser);
+    subscription.purchaseMembership(1, 1);
+
+    vm.warp(subscription.getMembership(randomUser).activeUntil);
+    vm.expectRevert(Subscription.MembershipNotActive.selector);
+    vm.prank(randomConsumer);
+    subscription.useMembershipCredits(randomUser, 1);
+  }
+
+  function test_Membership_ConsumerAllowanceIsSpent() public {
+    _registerDefaultPlan();
+    address randomUser = _signer("randomUser");
+    address randomConsumer = _signer("randomConsumer");
+    _mintAndApprove(randomUser, 100, 100);
+    vm.prank(randomUser);
+    subscription.purchaseMembership(1, 1);
+
+    vm.prank(OWNER);
+    assertEq(subscription.allocateCreditConsumer(randomConsumer, 3), 3);
+    vm.startPrank(randomConsumer);
+    subscription.useMembershipCredits(randomUser, 3);
+    vm.expectRevert(abi.encodeWithSelector(CannonSubscription.CreditConsumerExhausted.selector, randomConsumer, 1, 0));
+    subscription.useMembershipCredits(randomUser, 1);
+    vm.stopPrank();
+  }
+
+  function test_Membership_CancelRevertsWithoutMembership() public {
+    _registerDefaultPlan();
+    address randomUser = _signer("randomUser");
+    vm.expectRevert(abi.encodeWithSelector(CannonSubscription.MembershipNotActive.selector, randomUser));
+    vm.prank(randomUser);
+    subscription.cancelMembership();
+  }
+
+  function test_Membership_CancelNonRefundablePlanPaysNothing() public {
+    _registerDefaultPlan();
+    address randomUser = _signer("randomUser");
+    _mintAndApprove(randomUser, 200, 200);
+    vm.startPrank(randomUser);
+    subscription.purchaseMembership(1, 2);
+    vm.warp(block.timestamp + 10);
+
+    vm.expectEmit(address(subscription));
+    emit CannonSubscription.MembershipCancelled(randomUser, 1, 0);
+    subscription.cancelMembership();
+    vm.stopPrank();
+
+    assertEq(token.balanceOf(randomUser), 0);
+    assertEq(token.balanceOf(OWNER), 200);
+  }
+
+  function test_Membership_CancelRefundsEveryPendingTerm() public {
+    address randomUser = _signer("randomUser");
+    vm.startPrank(OWNER);
+    subscription.setAvailablePlans(_plans1(2));
+    vm.stopPrank();
+    _mintAndApprove(randomUser, 150, 150);
+    vm.startPrank(randomUser);
+    // plan 2: 50 per term, refundable
+    subscription.purchaseMembership(2, 3);
+    vm.warp(block.timestamp + 10);
+
+    vm.expectEmit(address(subscription));
+    emit CannonSubscription.MembershipCancelled(randomUser, 2, 100);
+    subscription.cancelMembership();
+    vm.stopPrank();
+
+    assertEq(token.balanceOf(randomUser), 100);
+    assertEq(token.balanceOf(OWNER), 50);
+  }
 }
