@@ -142,6 +142,25 @@ describe('deployViaArachnid()', () => {
     expect(confirmed!.block.timestamp).toEqual(BigInt(BLOCK_TIMESTAMP));
   });
 
+  it('deploys a missing proxy before the create2 send', async () => {
+    const { h, runtime, signer } = setup();
+    h.code.delete(DEFAULT_ARACHNID_ADDRESS);
+
+    const { address } = await deployViaArachnid(runtime, {
+      create2: true,
+      salt: SALT,
+      initcode: INITCODE,
+      signer,
+      ifExists: 'fail',
+    });
+
+    expect(address).toEqual(EXPECTED);
+    const txns = h.signedTxns();
+    expect(txns).toHaveLength(2);
+    expect(txns[0].to).toBeUndefined();
+    expect(txns[1].to?.toLowerCase()).toEqual(DEFAULT_ARACHNID_ADDRESS.toLowerCase());
+  });
+
   it('uses the proxy of a custom deployer', async () => {
     const { h, runtime, signer } = setup();
     const deployer = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
