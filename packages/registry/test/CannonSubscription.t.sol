@@ -20,7 +20,7 @@ contract CannonSubscriptionTest is RegistryFixture {
     plans[0] = a;
   }
 
-  // fixtureSigner(): a fresh wallet with 100 ETH
+  // a fresh funded signer: 100 ETH
   function _signer(string memory name) internal returns (address who) {
     who = makeAddr(name);
     vm.deal(who, 100 ether);
@@ -287,7 +287,7 @@ contract CannonSubscriptionTest is RegistryFixture {
     assertEq(cancelledMembership.activeUntil, 0);
   }
 
-  // --- guards the mocha suite did not pin; each one kills a mutant that survived the ported tests ---
+  // --- guards the mocha suite did not pin ---
 
   function _registerPlan(uint32 duration, uint32 quota, uint16 minTerms, uint16 maxTerms, uint256 price, bool refundable)
     internal
@@ -429,6 +429,8 @@ contract CannonSubscriptionTest is RegistryFixture {
 
     // into the second term: the credits of the first one are gone, the term start moves forward
     vm.warp(timestamp + 86450);
+    vm.expectEmit(address(subscription));
+    emit CannonSubscription.CreditsUsed(randomUser, 4, 6);
     vm.prank(randomConsumer);
     subscription.useMembershipCredits(randomUser, 4);
 
@@ -436,6 +438,30 @@ contract CannonSubscriptionTest is RegistryFixture {
     assertEq(membership.activeFrom, timestamp + 86400);
     assertEq(membership.activeUntil, timestamp + 86400 * 3);
     assertEq(membership.availableCredits, 6);
+  }
+
+  // pins the audited behaviour at the exact term boundary: at activeFrom + duration the term has not ended yet,
+  // so the credits are not reset and activeFrom stays
+  function test_Membership_NoCreditsResetAtExactTermBoundary() public {
+    _registerDefaultPlan();
+    address randomUser = _signer("randomUser");
+    address randomConsumer = _signer("randomConsumer");
+    uint256 timestamp = block.timestamp;
+    _mintAndApprove(randomUser, 200, 200);
+    vm.prank(OWNER);
+    subscription.allocateCreditConsumer(randomConsumer, 20);
+    vm.prank(randomUser);
+    subscription.purchaseMembership(1, 2);
+
+    vm.prank(randomConsumer);
+    subscription.useMembershipCredits(randomUser, 4);
+    vm.warp(timestamp + 86400);
+    vm.prank(randomConsumer);
+    subscription.useMembershipCredits(randomUser, 1);
+
+    Subscription.Membership memory membership = subscription.getMembership(randomUser);
+    assertEq(membership.availableCredits, 5);
+    assertEq(membership.activeFrom, timestamp);
   }
 
   function test_Membership_UseCreditsRevertsWhenExpired() public {

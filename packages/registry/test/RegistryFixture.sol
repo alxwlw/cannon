@@ -42,7 +42,7 @@ abstract contract RegistryFixture is Test {
     subscription.registerPlan(43200, 5, 1, 90, 50, true);
 
     implementation = new CannonRegistry(address(sendBridge), address(recvBridge), 1);
-    // set on the implementation, not on the proxy: as in bootstrap.ts
+    // set on the implementation, not through the proxy, as the hardhat fixture did
     implementation.setSubscriptionAddress(address(subscription));
 
     // Proxy.sol is pinned to solc 0.8.17, so it cannot be imported into a 0.8.24 file
