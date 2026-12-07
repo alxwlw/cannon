@@ -114,6 +114,12 @@ describe('send.ts chooseSigner()', () => {
     expect(getDefaultSigner).not.toHaveBeenCalled();
   });
 
+  it('seeds the default signer with an empty transaction and no salt without a seed', async () => {
+    const { runtime, getDefaultSigner } = setup();
+    await chooseSigner(runtime, {});
+    expect(getDefaultSigner).toHaveBeenCalledWith({}, undefined);
+  });
+
   it('falls back to the default signer seeded by the transaction and salt', async () => {
     const { runtime, getSigner, getDefaultSigner } = setup();
     await chooseSigner(runtime, { seed: { txn: { data: '0x01' }, salt: 's' } });
@@ -123,6 +129,16 @@ describe('send.ts chooseSigner()', () => {
 });
 
 describe('send.ts sendConfirmed()', () => {
+  it('parses the gas limit before it chooses the signer', async () => {
+    const h = makeHarness();
+    const getDefaultSigner = jest.fn(async () => h.signer);
+    const runtime = runtimeFor(h, false, { getDefaultSigner });
+    await expect(sendConfirmed(runtime, { seed: { txn: {} } }, { to: TARGET, data: '0x' }, '12k')).rejects.toThrow(
+      'overrides.gasLimit must be a non-negative integer string'
+    );
+    expect(getDefaultSigner).not.toHaveBeenCalled();
+  });
+
   const req = { to: TARGET, data: '0x' as const };
 
   it('parses the gas limit of the step', async () => {
