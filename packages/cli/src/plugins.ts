@@ -53,6 +53,7 @@ export async function loadPlugin(name: string) {
 
   const pluginFile = pkg.cannon || pkg.main || '';
 
+  // oxlint-disable-next-line typescript/no-var-requires -- dynamic require of a plugin path known only at run time; the eslint v5 rule set did not flag it
   return require(path.join(pluginFolder, pluginFile));
 }
 

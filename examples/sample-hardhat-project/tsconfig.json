@@ -5,6 +5,7 @@
     "strict": true,
     "esModuleInterop": true,
     "outDir": "dist",
+    "rootDir": "../..",
     "declaration": true
   },
   "include": ["./scripts", "./test", "./typechain"],

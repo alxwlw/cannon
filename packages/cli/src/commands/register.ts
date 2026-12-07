@@ -221,6 +221,7 @@ export async function register({ cliSettings, options, packageRefs, fromPublish 
       })(),
     ]);
 
+    // oxlint-disable-next-line typescript/no-floating-promises -- array of promises, which the eslint v5 rule did not check; kept as is, to be fixed separately
     packageRefs.map(async (pkg) => {
       logSpinner(green(`Success - Package "${pkg.name}" has been registered.`));
     });
