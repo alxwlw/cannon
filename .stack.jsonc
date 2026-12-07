@@ -4,16 +4,8 @@
 	"with": ["peers", "repo-rules", "guardrails"],
 	"exceptions": [
 		{
-			"file": ".oxfmtrc.jsonc",
-			"reason": "Formatting stays on prettier 2 until the move to oxfmt, which removes this exception."
-		},
-		{
 			"file": ".oxlintrc.json",
 			"reason": "The config carries the former eslint rules over one for one, and extending the preset of @alxwlw/oxlint-config/node would add 1586 findings."
-		},
-		{
-			"file": ".editorconfig",
-			"reason": "Sources keep upstream's 2-space indentation, and the canon's tab indentation would put editors at odds with prettier until the formatter moves to oxfmt."
 		},
 		{
 			"file": "tsconfig.options.json",

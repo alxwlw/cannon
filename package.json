@@ -5,8 +5,8 @@
     "preinstall": "npx only-allow pnpm",
     "lint:js": "oxlint --type-aware --deny-warnings",
     "lint:sol": "solhint '{packages,examples}/*/{contracts,src}/**/*.sol'",
-    "format:check": "prettier --check --plugin=prettier-plugin-solidity '{packages,examples}/*/{contracts,src}/**/*.sol'",
-    "format": "prettier --write --plugin=prettier-plugin-solidity '{packages,examples}/*/{contracts,src}/**/*.sol'",
+    "format:check": "oxfmt --check . && prettier --check --plugin=prettier-plugin-solidity '{packages,examples}/*/{contracts,src}/**/*.sol'",
+    "format": "oxfmt . && prettier --write --plugin=prettier-plugin-solidity '{packages,examples}/*/{contracts,src}/**/*.sol'",
     "lint": "pnpm lint:js && pnpm lint:sol && pnpm format:check",
     "lint:fix": "oxlint --type-aware --fix && pnpm format",
     "clean": "pnpm -r --if-present run clean",
@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@alxwlw/stack": "catalog:dev",
+    "oxfmt": "catalog:dev",
     "oxlint": "catalog:dev",
     "oxlint-tsgolint": "catalog:dev",
     "prettier": "^3.10.2",
