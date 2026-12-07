@@ -3,7 +3,12 @@ import Debug from 'debug';
 import * as viem from 'viem';
 import prompts from 'prompts';
 import { blueBright, gray, green, bold } from 'chalk';
-import { OnChainRegistry, prepareMulticall, PackageReference, DEFAULT_REGISTRY_CONFIG } from '@usecannon/builder';
+import {
+	OnChainRegistry,
+	prepareMulticall,
+	PackageReference,
+	DEFAULT_REGISTRY_CONFIG,
+} from '@usecannon/builder';
 
 import { CliSettings } from '../settings';
 import { printBroadcastRetry } from '../util/broadcast-retry';
@@ -15,224 +20,231 @@ import { isPackageRegistered } from '../util/register';
 const debug = Debug('cannon:cli:register');
 
 interface Params {
-  cliSettings: CliSettings;
-  options: any;
-  packageRefs: PackageReference[];
-  fromPublish: boolean;
+	cliSettings: CliSettings;
+	options: any;
+	packageRefs: PackageReference[];
+	fromPublish: boolean;
 }
 
 export async function register({ cliSettings, options, packageRefs, fromPublish }: Params) {
-  const isDefaultSettings = _.isEqual(cliSettings.registries, DEFAULT_REGISTRY_CONFIG);
-  if (!isDefaultSettings) throw new Error('Only default registries are supported for now');
+	const isDefaultSettings = _.isEqual(cliSettings.registries, DEFAULT_REGISTRY_CONFIG);
+	if (!isDefaultSettings) throw new Error('Only default registries are supported for now');
 
-  // mock provider urls when the execution comes from e2e tests
-  if (cliSettings.isE2E) {
-    // anvil optimism fork
-    cliSettings.registries[0].rpcUrl = ['http://127.0.0.1:9546'];
-    // anvil mainnet fork
-    cliSettings.registries[1].rpcUrl = ['http://127.0.0.1:9545'];
-  }
+	// mock provider urls when the execution comes from e2e tests
+	if (cliSettings.isE2E) {
+		// anvil optimism fork
+		cliSettings.registries[0].rpcUrl = ['http://127.0.0.1:9546'];
+		// anvil mainnet fork
+		cliSettings.registries[1].rpcUrl = ['http://127.0.0.1:9545'];
+	}
 
-  debug('Registries list: ', cliSettings.registries);
+	debug('Registries list: ', cliSettings.registries);
 
-  // [optimism registry, mainnet registry]
-  const [readRegistry, writeRegistry] = cliSettings.registries;
+	// [optimism registry, mainnet registry]
+	const [readRegistry, writeRegistry] = cliSettings.registries;
 
-  logSpinner(bold(`Resolving connection to ${writeRegistry.name} (Chain ID: ${writeRegistry.chainId})...`));
+	logSpinner(
+		bold(`Resolving connection to ${writeRegistry.name} (Chain ID: ${writeRegistry.chainId})...`),
+	);
 
-  const registryProviders = await Promise.all([
-    resolveProviderAndSigners({
-      chainId: readRegistry.chainId!,
-      checkProviders: readRegistry.rpcUrl,
-      action: ProviderAction.ReadProvider,
-    }),
-    resolveProviderAndSigners({
-      chainId: writeRegistry.chainId!,
-      privateKey: cliSettings.privateKey!,
-      checkProviders: writeRegistry.rpcUrl,
-      action: ProviderAction.WriteProvider,
-    }),
-  ]);
+	const registryProviders = await Promise.all([
+		resolveProviderAndSigners({
+			chainId: readRegistry.chainId!,
+			checkProviders: readRegistry.rpcUrl,
+			action: ProviderAction.ReadProvider,
+		}),
+		resolveProviderAndSigners({
+			chainId: writeRegistry.chainId!,
+			privateKey: cliSettings.privateKey!,
+			checkProviders: writeRegistry.rpcUrl,
+			action: ProviderAction.WriteProvider,
+		}),
+	]);
 
-  const [optimismRegistryConfig, mainnetRegistryConfig] = cliSettings.registries;
-  const [optimismRegistryProvider, mainnetRegistryProvider] = registryProviders;
+	const [optimismRegistryConfig, mainnetRegistryConfig] = cliSettings.registries;
+	const [optimismRegistryProvider, mainnetRegistryProvider] = registryProviders;
 
-  // if any of the packages are registered, throw an error
-  const isRegistered = await Promise.all(
-    packageRefs.map(async (pkg: PackageReference) => {
-      // Run the two registry checks in parallel
-      const [isRegisteredOnOptimism, isRegisteredOnMainnet] = await Promise.all([
-        isPackageRegistered([optimismRegistryProvider], pkg.name, [optimismRegistryConfig.address]),
-        isPackageRegistered([mainnetRegistryProvider], pkg.name, [mainnetRegistryConfig.address]),
-      ]);
+	// if any of the packages are registered, throw an error
+	const isRegistered = await Promise.all(
+		packageRefs.map(async (pkg: PackageReference) => {
+			// Run the two registry checks in parallel
+			const [isRegisteredOnOptimism, isRegisteredOnMainnet] = await Promise.all([
+				isPackageRegistered([optimismRegistryProvider], pkg.name, [optimismRegistryConfig.address]),
+				isPackageRegistered([mainnetRegistryProvider], pkg.name, [mainnetRegistryConfig.address]),
+			]);
 
-      debug(
-        'Package name: ' +
-          pkg.name +
-          ' isRegisteredOnOptimism: ' +
-          isRegisteredOnOptimism +
-          ' isRegisteredOnMainnet: ' +
-          isRegisteredOnMainnet
-      );
+			debug(
+				'Package name: ' +
+					pkg.name +
+					' isRegisteredOnOptimism: ' +
+					isRegisteredOnOptimism +
+					' isRegisteredOnMainnet: ' +
+					isRegisteredOnMainnet,
+			);
 
-      // Throw an error if the package is registered on both
-      if (isRegisteredOnMainnet && isRegisteredOnOptimism) {
-        throw new Error(`The package "${pkg.name}" is already registered.`);
-      }
+			// Throw an error if the package is registered on both
+			if (isRegisteredOnMainnet && isRegisteredOnOptimism) {
+				throw new Error(`The package "${pkg.name}" is already registered.`);
+			}
 
-      return [isRegisteredOnOptimism, isRegisteredOnMainnet];
-    })
-  );
+			return [isRegisteredOnOptimism, isRegisteredOnMainnet];
+		}),
+	);
 
-  const overrides: any = {};
+	const overrides: any = {};
 
-  if (options.maxFeePerGas) {
-    overrides.maxFeePerGas = viem.parseGwei(options.maxFeePerGas);
-  }
+	if (options.maxFeePerGas) {
+		overrides.maxFeePerGas = viem.parseGwei(options.maxFeePerGas);
+	}
 
-  if (options.gasLimit) {
-    overrides.gasLimit = options.gasLimit;
-  }
+	if (options.gasLimit) {
+		overrides.gasLimit = options.gasLimit;
+	}
 
-  if (options.value) {
-    overrides.value = options.value;
-  }
+	if (options.value) {
+		overrides.value = options.value;
+	}
 
-  const mainnetRegistry = new OnChainRegistry({
-    signer: mainnetRegistryProvider.signers[0],
-    provider: mainnetRegistryProvider.provider,
-    address: mainnetRegistryConfig.address,
-    overrides,
-    onRetry: printBroadcastRetry,
-  });
+	const mainnetRegistry = new OnChainRegistry({
+		signer: mainnetRegistryProvider.signers[0],
+		provider: mainnetRegistryProvider.provider,
+		address: mainnetRegistryConfig.address,
+		overrides,
+		onRetry: printBroadcastRetry,
+	});
 
-  const userAddress = mainnetRegistryProvider.signers[0].address;
+	const userAddress = mainnetRegistryProvider.signers[0].address;
 
-  debug('Address that will send the transaction: ', userAddress);
+	debug('Address that will send the transaction: ', userAddress);
 
-  const userBalance = await mainnetRegistryProvider.provider.getBalance({ address: userAddress });
+	const userBalance = await mainnetRegistryProvider.provider.getBalance({ address: userAddress });
 
-  if (userBalance === BigInt(0)) {
-    throw new Error(`Account "${userAddress}" does not have any funds to pay for gas.`);
-  }
+	if (userBalance === BigInt(0)) {
+		throw new Error(`Account "${userAddress}" does not have any funds to pay for gas.`);
+	}
 
-  const registerFee = await mainnetRegistry.getRegisterFee();
+	const registerFee = await mainnetRegistry.getRegisterFee();
 
-  debug('Register fee: ', viem.formatEther(registerFee));
+	debug('Register fee: ', viem.formatEther(registerFee));
 
-  const transactions = await Promise.all(
-    packageRefs.map((pkg: PackageReference, index: number) => {
-      const [isRegisteredOnOptimism, isRegisteredOnMainnet] = isRegistered[index];
+	const transactions = await Promise.all(
+		packageRefs.map((pkg: PackageReference, index: number) => {
+			const [isRegisteredOnOptimism, isRegisteredOnMainnet] = isRegistered[index];
 
-      const shouldNominateOwner = isRegisteredOnMainnet && !isRegisteredOnOptimism;
+			const shouldNominateOwner = isRegisteredOnMainnet && !isRegisteredOnOptimism;
 
-      debug('Should nominate owner for package: ', pkg.name, ' - ', shouldNominateOwner ? 'yes' : 'no');
+			debug(
+				'Should nominate owner for package: ',
+				pkg.name,
+				' - ',
+				shouldNominateOwner ? 'yes' : 'no',
+			);
 
-      return mainnetRegistry.prepareSetPackageOwnership(pkg.name, undefined, shouldNominateOwner);
-    })
-  );
+			return mainnetRegistry.prepareSetPackageOwnership(pkg.name, undefined, shouldNominateOwner);
+		}),
+	);
 
-  const multicallTx = prepareMulticall(transactions.flat());
+	const multicallTx = prepareMulticall(transactions.flat());
 
-  // Note: for some reason, estimate gas is not accurate
-  // Note: if the user does not have enough gas, the estimateGasForSetPackageOwnership will throw an error
-  const estimateGas = await mainnetRegistry.estimateGasForSetPackageOwnership(multicallTx);
+	// Note: for some reason, estimate gas is not accurate
+	// Note: if the user does not have enough gas, the estimateGasForSetPackageOwnership will throw an error
+	const estimateGas = await mainnetRegistry.estimateGasForSetPackageOwnership(multicallTx);
 
-  const cost = estimateGas + registerFee;
-  if (cost > userBalance) {
-    throw new Error(
-      `Account "${userAddress}" does not have the required ${viem.formatEther(cost)} ETH for gas and registration fee`
-    );
-  }
+	const cost = estimateGas + registerFee;
+	if (cost > userBalance) {
+		throw new Error(
+			`Account "${userAddress}" does not have the required ${viem.formatEther(cost)} ETH for gas and registration fee`,
+		);
+	}
 
-  const currentGasPrice = await mainnetRegistryProvider.provider.getGasPrice();
+	const currentGasPrice = await mainnetRegistryProvider.provider.getGasPrice();
 
-  logSpinner('');
-  logSpinner('You are about to register the following packages:');
-  packageRefs.forEach((pkg: PackageReference) => logSpinner(' - Package:', blueBright(pkg.name)));
-  logSpinner();
-  logSpinner(
-    `The transaction will cost ~${viem.formatEther(estimateGas * currentGasPrice)} ETH on ${mainnetRegistryConfig.name}.`
-  );
-  logSpinner('');
+	logSpinner('');
+	logSpinner('You are about to register the following packages:');
+	packageRefs.forEach((pkg: PackageReference) => logSpinner(' - Package:', blueBright(pkg.name)));
+	logSpinner();
+	logSpinner(
+		`The transaction will cost ~${viem.formatEther(estimateGas * currentGasPrice)} ETH on ${mainnetRegistryConfig.name}.`,
+	);
+	logSpinner('');
 
-  if (!options.skipConfirm) {
-    logSpinnerEnd();
-    const confirm = await prompts({
-      type: 'confirm',
-      name: 'confirmation',
-      message: 'Proceed?',
-    });
-    logSpinnerStart();
+	if (!options.skipConfirm) {
+		logSpinnerEnd();
+		const confirm = await prompts({
+			type: 'confirm',
+			name: 'confirmation',
+			message: 'Proceed?',
+		});
+		logSpinnerStart();
 
-    if (!confirm.confirmation) {
-      logSpinner('Cancelled');
-      process.exit(1);
-    }
-  }
+		if (!confirm.confirmation) {
+			logSpinner('Cancelled');
+			process.exit(1);
+		}
+	}
 
-  logSpinner('Submitting transaction, waiting for transaction to succeed...');
-  logSpinner();
+	logSpinner('Submitting transaction, waiting for transaction to succeed...');
+	logSpinner();
 
-  try {
-    const [hash] = await Promise.all([
-      (async () => {
-        const hash = await mainnetRegistry.setPackageOwnership(multicallTx);
+	try {
+		const [hash] = await Promise.all([
+			(async () => {
+				const hash = await mainnetRegistry.setPackageOwnership(multicallTx);
 
-        logSpinner(`${green('Success!')} (${blueBright('Transaction Hash')}: ${hash})`);
-        logSpinner('');
-        logSpinner(
-          gray(
-            `Waiting for the transaction to propagate to ${optimismRegistryConfig.name}... It may take approximately 1-3 minutes.`
-          )
-        );
-        logSpinner('');
+				logSpinner(`${green('Success!')} (${blueBright('Transaction Hash')}: ${hash})`);
+				logSpinner('');
+				logSpinner(
+					gray(
+						`Waiting for the transaction to propagate to ${optimismRegistryConfig.name}... It may take approximately 1-3 minutes.`,
+					),
+				);
+				logSpinner('');
 
-        return hash;
-      })(),
-      (async () => {
-        // this should always resolve after the first promise but we want to make sure it runs at the same time
-        return Promise.all(
-          packageRefs.map((pkg: PackageReference) => {
-            const packageNameHex = viem.stringToHex(pkg.name, { size: 32 });
+				return hash;
+			})(),
+			(async () => {
+				// this should always resolve after the first promise but we want to make sure it runs at the same time
+				return Promise.all(
+					packageRefs.map((pkg: PackageReference) => {
+						const packageNameHex = viem.stringToHex(pkg.name, { size: 32 });
 
-            return Promise.all([
-              waitForEvent({
-                eventName: 'PackageOwnerChanged',
-                abi: mainnetRegistry.contract.abi,
-                rpcUrl: _.last(optimismRegistryConfig.rpcUrl)!,
-                expectedArgs: {
-                  name: packageNameHex,
-                  owner: userAddress,
-                },
-              }),
-              waitForEvent({
-                eventName: 'PackagePublishersChanged',
-                abi: mainnetRegistry.contract.abi,
-                rpcUrl: _.last(optimismRegistryConfig.rpcUrl)!,
-                expectedArgs: {
-                  name: packageNameHex,
-                  publisher: [userAddress],
-                },
-              }),
-            ]);
-          })
-        );
-      })(),
-    ]);
+						return Promise.all([
+							waitForEvent({
+								eventName: 'PackageOwnerChanged',
+								abi: mainnetRegistry.contract.abi,
+								rpcUrl: _.last(optimismRegistryConfig.rpcUrl)!,
+								expectedArgs: {
+									name: packageNameHex,
+									owner: userAddress,
+								},
+							}),
+							waitForEvent({
+								eventName: 'PackagePublishersChanged',
+								abi: mainnetRegistry.contract.abi,
+								rpcUrl: _.last(optimismRegistryConfig.rpcUrl)!,
+								expectedArgs: {
+									name: packageNameHex,
+									publisher: [userAddress],
+								},
+							}),
+						]);
+					}),
+				);
+			})(),
+		]);
 
-    // oxlint-disable-next-line typescript/no-floating-promises -- array of promises, which the eslint v5 rule did not check; kept as is, to be fixed separately
-    packageRefs.map(async (pkg) => {
-      logSpinner(green(`Success - Package "${pkg.name}" has been registered.`));
-    });
+		// oxlint-disable-next-line typescript/no-floating-promises -- array of promises, which the eslint v5 rule did not check; kept as is, to be fixed separately
+		packageRefs.map(async (pkg) => {
+			logSpinner(green(`Success - Package "${pkg.name}" has been registered.`));
+		});
 
-    if (fromPublish) {
-      logSpinner('');
-      logSpinner(gray('We will continue with the publishing process.'));
-    }
+		if (fromPublish) {
+			logSpinner('');
+			logSpinner(gray('We will continue with the publishing process.'));
+		}
 
-    return hash;
-  } catch (e) {
-    throw new Error(`Failed to register package: ${(e as Error).message}`);
-  }
+		return hash;
+	} catch (e) {
+		throw new Error(`Failed to register package: ${(e as Error).message}`);
+	}
 }

@@ -1,33 +1,33 @@
 {
-  "name": "@usecannon/registry",
-  "version": "0.0.1",
-  "private": true,
-  "description": "Contract registry for Cannon images",
-  "scripts": {
-    "clean": "rm -rf ./cache ./out",
-    "build": "forge build",
-    "test": "forge test"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/usecannon/cannon.git",
-    "directory": "packages/registry"
-  },
-  "author": "",
-  "license": "MIT",
-  "bugs": {
-    "url": "https://github.com/Synthetixio/cannon/issues"
-  },
-  "homepage": "https://github.com/Synthetixio/cannon#readme",
-  "devDependencies": {
-    "@openzeppelin/contracts": "^5.2.0",
-    "@synthetixio/core-contracts": "1.1.1",
-    "@types/node": "^22.14.0",
-    "@usecannon/builder": "workspace:*",
-    "dotenv": "16.0.1",
-    "forge-std": "github:foundry-rs/forge-std#v1.17.0",
-    "ts-node": "^10.9.2",
-    "typescript": "^5.8.3",
-    "viem": "^2.25.1"
-  }
+	"name": "@usecannon/registry",
+	"version": "0.0.1",
+	"private": true,
+	"description": "Contract registry for Cannon images",
+	"scripts": {
+		"clean": "rm -rf ./cache ./out",
+		"build": "forge build",
+		"test": "forge test"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/usecannon/cannon.git",
+		"directory": "packages/registry"
+	},
+	"author": "",
+	"license": "MIT",
+	"bugs": {
+		"url": "https://github.com/Synthetixio/cannon/issues"
+	},
+	"homepage": "https://github.com/Synthetixio/cannon#readme",
+	"devDependencies": {
+		"@openzeppelin/contracts": "^5.2.0",
+		"@synthetixio/core-contracts": "1.1.1",
+		"@types/node": "^22.14.0",
+		"@usecannon/builder": "workspace:*",
+		"dotenv": "16.0.1",
+		"forge-std": "github:foundry-rs/forge-std#v1.17.0",
+		"ts-node": "^10.9.2",
+		"typescript": "^5.8.3",
+		"viem": "^2.25.1"
+	}
 }

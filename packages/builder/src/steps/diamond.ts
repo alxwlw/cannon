@@ -8,7 +8,11 @@ import { ChainBuilderRuntime } from '../runtime';
 import { diamondSchema } from '../schemas';
 import { chooseSigner, sendConfirmed } from '../send';
 import { ContractArtifact, ContractMap, PackageState } from '../types';
-import { encodeDeployData, getContractDefinitionFromPath, getMergedAbiFromContractPaths } from '../util';
+import {
+	encodeDeployData,
+	getContractDefinitionFromPath,
+	getMergedAbiFromContractPaths,
+} from '../util';
 import { template } from '../utils/template';
 import { CannonAction } from '../actions';
 
@@ -23,23 +27,23 @@ export type Config = z.infer<typeof diamondSchema>;
 
 // get function selectors from ABI
 function getFacetSelectors(abi: viem.Abi): viem.Hex[] {
-  const selectors = abi
-    .map((item: viem.AbiItem) => {
-      if (item.type === 'function') {
-        return viem.toFunctionSelector(item);
-      }
+	const selectors = abi
+		.map((item: viem.AbiItem) => {
+			if (item.type === 'function') {
+				return viem.toFunctionSelector(item);
+			}
 
-      return null;
-    })
-    .filter((v): v is viem.Hex => v !== null);
-  return selectors;
+			return null;
+		})
+		.filter((v): v is viem.Hex => v !== null);
+	return selectors;
 }
 
 // a single entry of the facet cut list passed to diamondCut/diamondWipeAndPave
 type FacetCut = {
-  action: number;
-  facetAddress: viem.Address;
-  functionSelectors: viem.Hex[];
+	action: number;
+	facetAddress: viem.Address;
+	functionSelectors: viem.Hex[];
 };
 
 // ensure the specified contract is already deployed
@@ -47,315 +51,332 @@ type FacetCut = {
 // address, abi, etc.
 // if already deployed, reexport deployment options for usage downstream and exit with no changes
 const diamondStep = {
-  label: 'diamond',
+	label: 'diamond',
 
-  validate: diamondSchema,
+	validate: diamondSchema,
 
-  async getState(runtime, ctx, config, packageState) {
-    const newConfig = this.configInject(ctx, config, packageState);
+	async getState(runtime, ctx, config, packageState) {
+		const newConfig = this.configInject(ctx, config, packageState);
 
-    const contractAbis: { [contractName: string]: viem.Abi } = {};
-    const contractAddresses: { [contractName: string]: string } = {};
+		const contractAbis: { [contractName: string]: viem.Abi } = {};
+		const contractAddresses: { [contractName: string]: string } = {};
 
-    for (const n of newConfig.contracts) {
-      const contract = getContractDefinitionFromPath(ctx, n);
-      if (!contract) {
-        throw new Error(`contract not found: ${n}`);
-      }
+		for (const n of newConfig.contracts) {
+			const contract = getContractDefinitionFromPath(ctx, n);
+			if (!contract) {
+				throw new Error(`contract not found: ${n}`);
+			}
 
-      contractAbis[n] = contract.abi;
-      contractAddresses[n] = contract.address;
-    }
+			contractAbis[n] = contract.abi;
+			contractAddresses[n] = contract.address;
+		}
 
-    return [
-      {
-        contractAbis,
-        contractAddresses,
-        config: newConfig,
-      },
-    ];
-  },
+		return [
+			{
+				contractAbis,
+				contractAddresses,
+				config: newConfig,
+			},
+		];
+	},
 
-  configInject(ctx, config) {
-    config = _.cloneDeep(config);
+	configInject(ctx, config) {
+		config = _.cloneDeep(config);
 
-    config.contracts = _.map(config.contracts, (n) => template(n, ctx));
+		config.contracts = _.map(config.contracts, (n) => template(n, ctx));
 
-    config.diamondArgs.owner = template(config.diamondArgs.owner, ctx);
-    if (config.diamondArgs.init) {
-      config.diamondArgs.init = template(config.diamondArgs.init, ctx);
-    } else {
-      config.diamondArgs.init = viem.zeroAddress;
-    }
-    if (config.diamondArgs.initCalldata) {
-      config.diamondArgs.initCalldata = template(config.diamondArgs.initCalldata, ctx);
-    } else {
-      config.diamondArgs.initCalldata = '0x';
-    }
+		config.diamondArgs.owner = template(config.diamondArgs.owner, ctx);
+		if (config.diamondArgs.init) {
+			config.diamondArgs.init = template(config.diamondArgs.init, ctx);
+		} else {
+			config.diamondArgs.init = viem.zeroAddress;
+		}
+		if (config.diamondArgs.initCalldata) {
+			config.diamondArgs.initCalldata = template(config.diamondArgs.initCalldata, ctx);
+		} else {
+			config.diamondArgs.initCalldata = '0x';
+		}
 
-    config.salt = template(config.salt, ctx);
+		config.salt = template(config.salt, ctx);
 
-    if (config?.overrides?.gasLimit) {
-      config.overrides.gasLimit = template(config.overrides.gasLimit, ctx);
-    }
+		if (config?.overrides?.gasLimit) {
+			config.overrides.gasLimit = template(config.overrides.gasLimit, ctx);
+		}
 
-    return config;
-  },
+		return config;
+	},
 
-  getInputs(config, engine) {
-    let accesses = engine.computeTemplateAccesses(config.diamondArgs.owner);
-    if (config.diamondArgs.init) {
-      accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.diamondArgs.init));
-    }
+	getInputs(config, engine) {
+		let accesses = engine.computeTemplateAccesses(config.diamondArgs.owner);
+		if (config.diamondArgs.init) {
+			accesses = mergeTemplateAccesses(
+				accesses,
+				engine.computeTemplateAccesses(config.diamondArgs.init),
+			);
+		}
 
-    if (config.diamondArgs.initCalldata) {
-      accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.diamondArgs.initCalldata));
-    }
+		if (config.diamondArgs.initCalldata) {
+			accesses = mergeTemplateAccesses(
+				accesses,
+				engine.computeTemplateAccesses(config.diamondArgs.initCalldata),
+			);
+		}
 
-    accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.salt));
-    accesses.accesses.push(
-      ...config.contracts.map((c) => (c.includes('.') ? `imports.${c.split('.')[0]}` : `contracts.${c}`))
-    );
+		accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.salt));
+		accesses.accesses.push(
+			...config.contracts.map((c) =>
+				c.includes('.') ? `imports.${c.split('.')[0]}` : `contracts.${c}`,
+			),
+		);
 
-    if (config?.overrides) {
-      accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.overrides.gasLimit));
-    }
+		if (config?.overrides) {
+			accesses = mergeTemplateAccesses(
+				accesses,
+				engine.computeTemplateAccesses(config.overrides.gasLimit),
+			);
+		}
 
-    return accesses;
-  },
+		return accesses;
+	},
 
-  getOutputs(_, packageState) {
-    const name = packageState.currentLabel.split('.')[1];
-    return [`contracts.${name}`, name];
-  },
+	getOutputs(_, packageState) {
+		const name = packageState.currentLabel.split('.')[1];
+		return [`contracts.${name}`, name];
+	},
 
-  async exec(runtime, ctx, config, packageState) {
-    debug('exec', config);
+	async exec(runtime, ctx, config, packageState) {
+		debug('exec', config);
 
-    const stepName = packageState.currentLabel.split('.')[1];
+		const stepName = packageState.currentLabel.split('.')[1];
 
-    const contracts = config.contracts.map((n) => {
-      const contract = getContractDefinitionFromPath(ctx, n);
-      if (!contract) {
-        throw new Error(`contract not found: ${n}`);
-      }
+		const contracts = config.contracts.map((n) => {
+			const contract = getContractDefinitionFromPath(ctx, n);
+			if (!contract) {
+				throw new Error(`contract not found: ${n}`);
+			}
 
-      return {
-        constructorArgs: contract.constructorArgs,
-        abi: contract.abi,
-        deployedAddress: contract.address ? viem.getAddress(contract.address) : contract.address, // Make sure address is checksum encoded
-        deployTxnHash: contract.deployTxnHash,
-        deployTxnBlockNumber: '',
-        deployTimestamp: '',
-        contractName: contract.contractName,
-        sourceName: contract.sourceName,
-        contractFullyQualifiedName: `${contract.sourceName}:${contract.contractName}`,
-      };
-    });
+			return {
+				constructorArgs: contract.constructorArgs,
+				abi: contract.abi,
+				deployedAddress: contract.address ? viem.getAddress(contract.address) : contract.address, // Make sure address is checksum encoded
+				deployTxnHash: contract.deployTxnHash,
+				deployTxnBlockNumber: '',
+				deployTimestamp: '',
+				contractName: contract.contractName,
+				sourceName: contract.sourceName,
+				contractFullyQualifiedName: `${contract.sourceName}:${contract.contractName}`,
+			};
+		});
 
-    debug('first time deploy? ', !!ctx.contracts[stepName]);
-    let outputContracts = ctx.contracts[stepName] ? ctx.contracts : await firstTimeDeploy(runtime, config, packageState);
-    const deployedContracts = config.immutable
-      ? [stepName + 'DiamondLoupeFacet']
-      : [
-          stepName + 'OwnershipFacet',
-          stepName + 'DiamondLoupeFacet',
-          stepName + 'DiamondCutFacet',
-          stepName + 'DiamondWipeAndPaveFacet',
-        ];
-    outputContracts = _.pick(outputContracts, [stepName, ...deployedContracts]);
-    debug('output contracts', [stepName, ...deployedContracts]);
+		debug('first time deploy? ', !!ctx.contracts[stepName]);
+		let outputContracts = ctx.contracts[stepName]
+			? ctx.contracts
+			: await firstTimeDeploy(runtime, config, packageState);
+		const deployedContracts = config.immutable
+			? [stepName + 'DiamondLoupeFacet']
+			: [
+					stepName + 'OwnershipFacet',
+					stepName + 'DiamondLoupeFacet',
+					stepName + 'DiamondCutFacet',
+					stepName + 'DiamondWipeAndPaveFacet',
+				];
+		outputContracts = _.pick(outputContracts, [stepName, ...deployedContracts]);
+		debug('output contracts', [stepName, ...deployedContracts]);
 
-    // ensure that diamond errors can be decoded if we run into an error on the next step(s)
-    runtime.updateProviderArtifacts({ contracts: outputContracts });
+		// ensure that diamond errors can be decoded if we run into an error on the next step(s)
+		runtime.updateProviderArtifacts({ contracts: outputContracts });
 
-    const proxyAddress = outputContracts[stepName].address;
+		const proxyAddress = outputContracts[stepName].address;
 
-    // put the abis together
-    outputContracts[stepName as any].abi = getMergedAbiFromContractPaths(_.merge({}, ctx, { contracts: outputContracts }), [
-      ...deployedContracts,
-      ...config.contracts,
-    ]);
+		// put the abis together
+		outputContracts[stepName as any].abi = getMergedAbiFromContractPaths(
+			_.merge({}, ctx, { contracts: outputContracts }),
+			[...deployedContracts, ...config.contracts],
+		);
 
-    // finally, do the cut operation
-    const updateFacets: FacetCut[] = [];
+		// finally, do the cut operation
+		const updateFacets: FacetCut[] = [];
 
-    for (const facetName of deployedContracts) {
-      updateFacets.push({
-        action: 0,
-        facetAddress: outputContracts[facetName].address,
-        functionSelectors: getFacetSelectors(outputContracts[facetName].abi as viem.Abi),
-      });
-    }
+		for (const facetName of deployedContracts) {
+			updateFacets.push({
+				action: 0,
+				facetAddress: outputContracts[facetName].address,
+				functionSelectors: getFacetSelectors(outputContracts[facetName].abi as viem.Abi),
+			});
+		}
 
-    for (const contract of contracts) {
-      updateFacets.push({
-        action: 0,
-        facetAddress: contract.deployedAddress,
-        functionSelectors: getFacetSelectors(contract.abi),
-      });
-    }
+		for (const contract of contracts) {
+			updateFacets.push({
+				action: 0,
+				facetAddress: contract.deployedAddress,
+				functionSelectors: getFacetSelectors(contract.abi),
+			});
+		}
 
-    debug('the new facets', updateFacets);
+		debug('the new facets', updateFacets);
 
-    // todo: what to do about the owner of the proxy changing unexpectedly?
-    try {
-      const { receipt } = await sendConfirmed(
-        runtime,
-        { from: config.diamondArgs.owner },
-        {
-          to: proxyAddress,
-          data: viem.encodeFunctionData({
-            abi: (await import('../abis/diamond/DiamondWipeAndPaveFacet.json')).abi,
-            functionName: 'diamondWipeAndPave',
-            args: [updateFacets, config.diamondArgs.init, config.diamondArgs.initCalldata],
-          }),
-        },
-        config.overrides?.gasLimit
-      );
-      debug('got receipt', receipt);
+		// todo: what to do about the owner of the proxy changing unexpectedly?
+		try {
+			const { receipt } = await sendConfirmed(
+				runtime,
+				{ from: config.diamondArgs.owner },
+				{
+					to: proxyAddress,
+					data: viem.encodeFunctionData({
+						abi: (await import('../abis/diamond/DiamondWipeAndPaveFacet.json')).abi,
+						functionName: 'diamondWipeAndPave',
+						args: [updateFacets, config.diamondArgs.init, config.diamondArgs.initCalldata],
+					}),
+				},
+				config.overrides?.gasLimit,
+			);
+			debug('got receipt', receipt);
 
-      return {
-        contracts: outputContracts,
-        txns: {
-          [`${stepName}_diamondCut`]: {
-            hash: receipt.transactionHash,
-            events: {},
-            deployedOn: packageState.currentLabel,
-            gasUsed: Number(receipt.gasUsed),
-            gasCost: receipt.effectiveGasPrice.toString(),
-            signer: viem.getAddress(receipt.from),
-          },
-        },
-      };
-    } catch (err) {
-      throw new Error(
-        `failed to cut (upgrade) the diamond which is already deployed. This could happen for a few reasons:\n* the diamond owner has been changed and is now incorrect.\n* the diamond was previously made immutable and can no longer can be upgraded.\noriginal error: ${err}`
-      );
-    }
-  },
+			return {
+				contracts: outputContracts,
+				txns: {
+					[`${stepName}_diamondCut`]: {
+						hash: receipt.transactionHash,
+						events: {},
+						deployedOn: packageState.currentLabel,
+						gasUsed: Number(receipt.gasUsed),
+						gasCost: receipt.effectiveGasPrice.toString(),
+						signer: viem.getAddress(receipt.from),
+					},
+				},
+			};
+		} catch (err) {
+			throw new Error(
+				`failed to cut (upgrade) the diamond which is already deployed. This could happen for a few reasons:\n* the diamond owner has been changed and is now incorrect.\n* the diamond was previously made immutable and can no longer can be upgraded.\noriginal error: ${err}`,
+			);
+		}
+	},
 } satisfies CannonAction<Config>;
 
 async function firstTimeDeploy(
-  runtime: ChainBuilderRuntime,
-  config: Config,
-  packageState: PackageState
+	runtime: ChainBuilderRuntime,
+	config: Config,
+	packageState: PackageState,
 ): Promise<ContractMap> {
-  const stepName = packageState.currentLabel.split('.')[1];
+	const stepName = packageState.currentLabel.split('.')[1];
 
-  const signer = await chooseSigner(runtime, {
-    seed: {
-      txn: { data: viem.keccak256(viem.encodePacked(['string'], [config.salt])) as viem.Hex },
-      salt: config.salt,
-    },
-  });
+	const signer = await chooseSigner(runtime, {
+		seed: {
+			txn: { data: viem.keccak256(viem.encodePacked(['string'], [config.salt])) as viem.Hex },
+			salt: config.salt,
+		},
+	});
 
-  debug('using deploy signer with address', signer.address);
+	debug('using deploy signer with address', signer.address);
 
-  const outputContracts: ContractMap = {};
-  // first, deploy the basic facets
+	const outputContracts: ContractMap = {};
+	// first, deploy the basic facets
 
-  const deployContract = async function (
-    contract: ContractArtifact,
-    deployedContractLabel: string,
-    constructorArgs: any[],
-    salt = ''
-  ) {
-    debug('deploy contract', contract.contractName, deployedContractLabel, constructorArgs, salt);
-    runtime.reportContractArtifact(`${contract.sourceName}:${contract.contractName}`, {
-      contractName: contract.contractName,
-      sourceName: contract.sourceName,
-      abi: contract.abi as any,
-      bytecode: contract.bytecode as viem.Hex,
-      deployedBytecode: contract.deployedBytecode,
-      linkReferences: {},
-      source: contract.source,
-    });
+	const deployContract = async function (
+		contract: ContractArtifact,
+		deployedContractLabel: string,
+		constructorArgs: any[],
+		salt = '',
+	) {
+		debug('deploy contract', contract.contractName, deployedContractLabel, constructorArgs, salt);
+		runtime.reportContractArtifact(`${contract.sourceName}:${contract.contractName}`, {
+			contractName: contract.contractName,
+			sourceName: contract.sourceName,
+			abi: contract.abi as any,
+			bytecode: contract.bytecode as viem.Hex,
+			deployedBytecode: contract.deployedBytecode,
+			linkReferences: {},
+			source: contract.source,
+		});
 
-    const deployData = encodeDeployData({
-      abi: contract.abi,
-      bytecode: contract.bytecode as viem.Hash,
-      args: constructorArgs,
-    });
+		const deployData = encodeDeployData({
+			abi: contract.abi,
+			bytecode: contract.bytecode as viem.Hash,
+			args: constructorArgs,
+		});
 
-    // pre-flight the plain deployment so a reverting constructor surfaces with its reason;
-    // the arachnid proxy would swallow it
-    await signer.wallet.prepareTransactionRequest({
-      account: signer.wallet.account || signer.address,
-      data: deployData,
-      chain: undefined,
-    });
+		// pre-flight the plain deployment so a reverting constructor surfaces with its reason;
+		// the arachnid proxy would swallow it
+		await signer.wallet.prepareTransactionRequest({
+			account: signer.wallet.account || signer.address,
+			data: deployData,
+			chain: undefined,
+		});
 
-    const { address: addr, confirmed } = await deployViaArachnid(runtime, {
-      create2: true,
-      salt,
-      initcode: deployData,
-      signer,
-      gasLimit: config.overrides?.gasLimit,
-      ifExists: 'continue',
-    });
+		const { address: addr, confirmed } = await deployViaArachnid(runtime, {
+			create2: true,
+			salt,
+			initcode: deployData,
+			signer,
+			gasLimit: config.overrides?.gasLimit,
+			ifExists: 'continue',
+		});
 
-    if (confirmed) {
-      const { receipt, block } = confirmed;
-      outputContracts[deployedContractLabel] = {
-        address: addr,
-        abi: contract.abi,
-        deployedOn: packageState.currentLabel,
-        deployTxnHash: receipt.transactionHash,
-        deployTxnBlockNumber: receipt.blockNumber.toString(),
-        deployTimestamp: block.timestamp.toString(),
-        contractName: contract.contractName,
-        sourceName: contract.sourceName,
-        highlight: deployedContractLabel === stepName ? config.highlight : false,
-        gasUsed: Number(receipt.gasUsed),
-        gasCost: receipt.effectiveGasPrice.toString(),
-      };
-    } else {
-      outputContracts[deployedContractLabel] = {
-        address: addr,
-        abi: contract.abi,
-        deployedOn: packageState.currentLabel,
-        deployTxnHash: '',
-        deployTxnBlockNumber: '',
-        deployTimestamp: '',
-        contractName: contract.contractName,
-        sourceName: contract.sourceName,
-        highlight: deployedContractLabel === stepName ? config.highlight : false,
-        gasUsed: Number(0),
-        gasCost: '0',
-      };
-    }
+		if (confirmed) {
+			const { receipt, block } = confirmed;
+			outputContracts[deployedContractLabel] = {
+				address: addr,
+				abi: contract.abi,
+				deployedOn: packageState.currentLabel,
+				deployTxnHash: receipt.transactionHash,
+				deployTxnBlockNumber: receipt.blockNumber.toString(),
+				deployTimestamp: block.timestamp.toString(),
+				contractName: contract.contractName,
+				sourceName: contract.sourceName,
+				highlight: deployedContractLabel === stepName ? config.highlight : false,
+				gasUsed: Number(receipt.gasUsed),
+				gasCost: receipt.effectiveGasPrice.toString(),
+			};
+		} else {
+			outputContracts[deployedContractLabel] = {
+				address: addr,
+				abi: contract.abi,
+				deployedOn: packageState.currentLabel,
+				deployTxnHash: '',
+				deployTxnBlockNumber: '',
+				deployTimestamp: '',
+				contractName: contract.contractName,
+				sourceName: contract.sourceName,
+				highlight: deployedContractLabel === stepName ? config.highlight : false,
+				gasUsed: Number(0),
+				gasCost: '0',
+			};
+		}
 
-    return addr;
-  };
+		return addr;
+	};
 
-  const baseFacets = await Promise.all([
-    import('../abis/diamond/OwnershipFacet.json'),
-    import('../abis/diamond/DiamondLoupeFacet.json'),
-  ]);
+	const baseFacets = await Promise.all([
+		import('../abis/diamond/OwnershipFacet.json'),
+		import('../abis/diamond/DiamondLoupeFacet.json'),
+	]);
 
-  const mutabilityFacets = await Promise.all([
-    import('../abis/diamond/DiamondCutFacet.json'),
-    import('../abis/diamond/DiamondWipeAndPaveFacet.json'),
-  ]);
+	const mutabilityFacets = await Promise.all([
+		import('../abis/diamond/DiamondCutFacet.json'),
+		import('../abis/diamond/DiamondWipeAndPaveFacet.json'),
+	]);
 
-  const addFacets: FacetCut[] = [];
-  for (const facet of [...baseFacets, ...mutabilityFacets]) {
-    // load the diamond proxy contracts which may need to be deployed:
-    const deployedAddr = await deployContract(facet as any, stepName + facet.contractName, []);
-    addFacets.push({ action: 0, facetAddress: deployedAddr, functionSelectors: getFacetSelectors(facet.abi as viem.Abi) });
-  }
+	const addFacets: FacetCut[] = [];
+	for (const facet of [...baseFacets, ...mutabilityFacets]) {
+		// load the diamond proxy contracts which may need to be deployed:
+		const deployedAddr = await deployContract(facet as any, stepName + facet.contractName, []);
+		addFacets.push({
+			action: 0,
+			facetAddress: deployedAddr,
+			functionSelectors: getFacetSelectors(facet.abi as viem.Abi),
+		});
+	}
 
-  // then, deploy the proxy
-  debug('deploying', addFacets);
-  await deployContract(
-    (await import('../abis/diamond/Diamond.json')) as any,
-    stepName,
-    [addFacets, config.diamondArgs],
-    config.salt || ''
-  );
+	// then, deploy the proxy
+	debug('deploying', addFacets);
+	await deployContract(
+		(await import('../abis/diamond/Diamond.json')) as any,
+		stepName,
+		[addFacets, config.diamondArgs],
+		config.salt || '',
+	);
 
-  return outputContracts;
+	return outputContracts;
 }
 
 export default diamondStep;

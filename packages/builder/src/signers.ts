@@ -23,20 +23,32 @@ import type { CannonSigner } from './types';
 export type SignerConnection = { chain?: viem.Chain; transport: viem.Transport };
 
 export function createPrivateKeySigner(privateKey: viem.Hex, via: SignerConnection): CannonSigner {
-  const account = privateKeyToAccount(privateKey, { nonceManager: createNonceManager({ source: jsonRpc() }) });
-  const wallet = viem.createWalletClient({ account, chain: via.chain, transport: via.transport });
-  return { wallet, address: account.address };
+	const account = privateKeyToAccount(privateKey, {
+		nonceManager: createNonceManager({ source: jsonRpc() }),
+	});
+	const wallet = viem.createWalletClient({ account, chain: via.chain, transport: via.transport });
+	return { wallet, address: account.address };
 }
 
 export function createJsonRpcSigner(address: viem.Address, via: SignerConnection): CannonSigner {
-  const wallet = viem.createWalletClient({ account: address, chain: via.chain, transport: via.transport });
-  return { wallet, address };
+	const wallet = viem.createWalletClient({
+		account: address,
+		chain: via.chain,
+		transport: via.transport,
+	});
+	return { wallet, address };
 }
 
-export async function impersonateSigner(client: viem.TestClient, address: viem.Address): Promise<CannonSigner> {
-  await client.impersonateAccount({ address });
-  await client.setBalance({ address, value: viem.parseEther('10000') });
-  return createJsonRpcSigner(address, { chain: client.chain, transport: viem.custom(client.transport) });
+export async function impersonateSigner(
+	client: viem.TestClient,
+	address: viem.Address,
+): Promise<CannonSigner> {
+	await client.impersonateAccount({ address });
+	await client.setBalance({ address, value: viem.parseEther('10000') });
+	return createJsonRpcSigner(address, {
+		chain: client.chain,
+		transport: viem.custom(client.transport),
+	});
 }
 
 /**
@@ -45,15 +57,15 @@ export async function impersonateSigner(client: viem.TestClient, address: viem.A
  * manager, comes back as the same signer.
  */
 export function withNonceManager(signer: CannonSigner, manager: viem.NonceManager): CannonSigner {
-  const account = signer.wallet.account;
-  if (!account || account.type !== 'local' || account.nonceManager) return signer;
-  const managed = { ...account, nonceManager: manager };
-  const wallet = viem.createWalletClient({
-    account: managed,
-    chain: signer.wallet.chain,
-    transport: viem.custom(signer.wallet.transport),
-  });
-  return { wallet, address: signer.address };
+	const account = signer.wallet.account;
+	if (!account || account.type !== 'local' || account.nonceManager) return signer;
+	const managed = { ...account, nonceManager: manager };
+	const wallet = viem.createWalletClient({
+		account: managed,
+		chain: signer.wallet.chain,
+		transport: viem.custom(signer.wallet.transport),
+	});
+	return { wallet, address: signer.address };
 }
 
 /**
@@ -62,14 +74,14 @@ export function withNonceManager(signer: CannonSigner, manager: viem.NonceManage
  * not changed. A json-rpc account, no account, or a local account without a manager comes back as the same signer.
  */
 export function withoutNonceManager(signer: CannonSigner): CannonSigner {
-  const account = signer.wallet.account;
-  if (!account || account.type !== 'local' || !account.nonceManager) return signer;
-  const unmanaged = { ...account };
-  delete unmanaged.nonceManager;
-  const wallet = viem.createWalletClient({
-    account: unmanaged,
-    chain: signer.wallet.chain,
-    transport: viem.custom(signer.wallet.transport),
-  });
-  return { wallet, address: signer.address };
+	const account = signer.wallet.account;
+	if (!account || account.type !== 'local' || !account.nonceManager) return signer;
+	const unmanaged = { ...account };
+	delete unmanaged.nonceManager;
+	const wallet = viem.createWalletClient({
+		account: unmanaged,
+		chain: signer.wallet.chain,
+		transport: viem.custom(signer.wallet.transport),
+	});
+	return { wallet, address: signer.address };
 }

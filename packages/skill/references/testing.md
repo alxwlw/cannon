@@ -8,7 +8,7 @@ Cannon integrates with Foundry for testing. Use `cannon-std` library to access d
 
 ```toml
 [profile.default]
-fs_permissions = [{ access = "read", path = "./"}]
+fs_permissions = [{ access = "read", path = "./" }]
 ```
 
 ## Basic Test Structure
@@ -24,7 +24,7 @@ contract MyContractTest is Test {
     using Cannon for Vm;
 
     address myContract;
-    
+
     function setUp() public {
         // Load deployed contract from cannon build
         myContract = vm.getAddress("MyContract");
@@ -67,11 +67,11 @@ contract TokenTest is Test {
     using Cannon for Vm;
 
     address token;
-    
+
     function setUp() public {
         token = vm.getAddress("Token");
     }
-    
+
     function test_InitialState() public view {
         assertEq(Token(token).name(), "My Token");
         assertEq(Token(token).symbol(), "MTK");
@@ -88,12 +88,12 @@ contract RouterTest is Test {
 
     address router;
     address token;
-    
+
     function setUp() public {
         router = vm.getAddress("Router");
         token = vm.getAddress("Token");
     }
-    
+
     function test_Route() public {
         vm.prank(owner);
         Router(router).route(token, 1000);
@@ -107,7 +107,7 @@ contract RouterTest is Test {
 function test_OwnerAction() public {
     address owner = vm.getAddress("Owner");
     address myContract = vm.getAddress("MyContract");
-    
+
     vm.prank(owner);
     MyContract(myContract).ownerOnlyFunction();
 }
@@ -119,7 +119,7 @@ function test_OwnerAction() public {
 function test_Upgrade() public {
     address proxy = vm.getAddress("Proxy");
     address newImpl = vm.getAddress("NewImplementation");
-    
+
     vm.prank(owner);
     Proxy(proxy).upgradeTo(newImpl);
 }

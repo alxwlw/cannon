@@ -244,35 +244,40 @@ Hints module:
 ```js
 // hints.cjs
 module.exports = {
-  // keyed by setter function name; return null and the automatic rule runs
-  checks: {
-    async setThreshold({ step, setter, args, address, abi, events, read }) {
-      // args are ABI-decoded: bigint, checksummed address, boolean, tuple object
-      const live = await read(address, 'function threshold() view returns (uint256)', []);
-      return {
-        status: live === args[0] ? 'in-sync' : 'drift',
-        getter: 'threshold',
-        expected: args[0],
-        actual: live,
-        slot: { address, getter: 'threshold', keys: '[]' },
-      };
-    },
-  },
-  // steps never checked: names or RegExps
-  skip: ['invoke.initialize', /^invoke\.legacy/],
-  // each sees the walked rows, linked as the report will have them (`superseded`, `explainedBy`,
-  // `orphan.conflicting`, the `(enumeration)` rows of lists; their `order` may differ in the report), and the same
-  // pinned `read`, and returns more report rows
-  enumerations: [
-    async ({ results, read }) => [
-      {
-        step: 'enum.members',
-        status: 'drift',
-        check: { rule: 'enum:members', getter: 'getMembers', expected: ['0x…'], actual: ['0x…', '0x…'] },
-        detail: 'members on chain not declared: 0x…',
-      },
-    ],
-  ],
+	// keyed by setter function name; return null and the automatic rule runs
+	checks: {
+		async setThreshold({ step, setter, args, address, abi, events, read }) {
+			// args are ABI-decoded: bigint, checksummed address, boolean, tuple object
+			const live = await read(address, 'function threshold() view returns (uint256)', []);
+			return {
+				status: live === args[0] ? 'in-sync' : 'drift',
+				getter: 'threshold',
+				expected: args[0],
+				actual: live,
+				slot: { address, getter: 'threshold', keys: '[]' },
+			};
+		},
+	},
+	// steps never checked: names or RegExps
+	skip: ['invoke.initialize', /^invoke\.legacy/],
+	// each sees the walked rows, linked as the report will have them (`superseded`, `explainedBy`,
+	// `orphan.conflicting`, the `(enumeration)` rows of lists; their `order` may differ in the report), and the same
+	// pinned `read`, and returns more report rows
+	enumerations: [
+		async ({ results, read }) => [
+			{
+				step: 'enum.members',
+				status: 'drift',
+				check: {
+					rule: 'enum:members',
+					getter: 'getMembers',
+					expected: ['0x…'],
+					actual: ['0x…', '0x…'],
+				},
+				detail: 'members on chain not declared: 0x…',
+			},
+		],
+	],
 };
 ```
 

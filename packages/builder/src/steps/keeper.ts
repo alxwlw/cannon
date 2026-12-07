@@ -9,23 +9,23 @@ import { CannonAction } from '../actions';
  *  @group Keeper
  */
 export const keeperSchema = z
-  .object({
-    exec: z.string(),
-  })
-  .merge(
-    z
-      .object({
-        description: z.string().describe('Description of the operation'),
-        args: z.array(z.string()),
-        env: z.array(z.string()),
-        depends: z
-          .array(z.string())
-          .describe(
-            'List of operations that this operation depends on, which Cannon will execute first. If unspecified, Cannon automatically detects dependencies.'
-          ),
-      })
-      .deepPartial()
-  );
+	.object({
+		exec: z.string(),
+	})
+	.merge(
+		z
+			.object({
+				description: z.string().describe('Description of the operation'),
+				args: z.array(z.string()),
+				env: z.array(z.string()),
+				depends: z
+					.array(z.string())
+					.describe(
+						'List of operations that this operation depends on, which Cannon will execute first. If unspecified, Cannon automatically detects dependencies.',
+					),
+			})
+			.deepPartial(),
+	);
 
 export type Config = z.infer<typeof keeperSchema>;
 
@@ -33,35 +33,35 @@ export type Config = z.infer<typeof keeperSchema>;
 // if not deployed, deploy the specified hardhat contract with specfied options, export address, abi, etc.
 // if already deployed, reexport deployment options for usage downstream and exit with no changes
 export default {
-  label: 'keeper',
+	label: 'keeper',
 
-  validate: keeperSchema,
+	validate: keeperSchema,
 
-  async getState(_runtime, ctx, config, packageState) {
-    return [this.configInject(ctx, config, packageState)];
-  },
+	async getState(_runtime, ctx, config, packageState) {
+		return [this.configInject(ctx, config, packageState)];
+	},
 
-  configInject(ctx, config) {
-    config = _.cloneDeep(config);
+	configInject(ctx, config) {
+		config = _.cloneDeep(config);
 
-    config.exec = template(config.exec, ctx);
+		config.exec = template(config.exec, ctx);
 
-    if (config.args) {
-      config.args = _.map(config.args, (v) => {
-        return template(v, ctx);
-      });
-    }
+		if (config.args) {
+			config.args = _.map(config.args, (v) => {
+				return template(v, ctx);
+			});
+		}
 
-    if (config.env) {
-      config.env = _.map(config.env, (v) => {
-        return template(v, ctx);
-      });
-    }
+		if (config.env) {
+			config.env = _.map(config.env, (v) => {
+				return template(v, ctx);
+			});
+		}
 
-    return config;
-  },
+		return config;
+	},
 
-  async exec() {
-    return {};
-  },
+	async exec() {
+		return {};
+	},
 } satisfies CannonAction<Config>;

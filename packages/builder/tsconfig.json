@@ -1,27 +1,18 @@
 {
-  "compilerOptions": {
-    "noEmit": true,
-    "target": "ES2021",
-    "module": "CommonJS",
-    "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
-    "strict": true,
-    "allowSyntheticDefaultImports": true,
-    "esModuleInterop": true,
-    "resolveJsonModule": true,
-    "rootDirs": [
-      "./src"
-    ],
-    "skipLibCheck": true
-  },
-  "include": [
-    "./src",
-    "../cli/run.ts",
-    "../cli/import-from.ts"
-  ],
-  "exclude": [
-    "dist",
-    "node_modules"
-  ]
+	"compilerOptions": {
+		"noEmit": true,
+		"target": "ES2021",
+		"module": "CommonJS",
+		"declaration": true,
+		"declarationMap": true,
+		"sourceMap": true,
+		"strict": true,
+		"allowSyntheticDefaultImports": true,
+		"esModuleInterop": true,
+		"resolveJsonModule": true,
+		"rootDirs": ["./src"],
+		"skipLibCheck": true
+	},
+	"include": ["./src", "../cli/run.ts", "../cli/import-from.ts"],
+	"exclude": ["dist", "node_modules"]
 }

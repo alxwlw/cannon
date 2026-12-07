@@ -114,7 +114,7 @@ Example of correct `[var.]` syntax:
 ```toml
 [var.protocol_config]
 min_deposit_amount = "100000000000000000000"
-protocol_fee_percentage = "250" 
+protocol_fee_percentage = "250"
 admin_address = "0x1234..."
 ```
 
@@ -125,7 +125,7 @@ Variables are still referenced using the same template syntax: `<%= settings.min
 The following action steps have been renamed (functionality remains identical):
 
 - **`[contract.]` → `[deploy.]`**: Deploy smart contracts
-- **`[provision.]` → `[clone.]`**: Clone/provision packages from the registry  
+- **`[provision.]` → `[clone.]`**: Clone/provision packages from the registry
 - **`[import.]` → `[pull.]`**: Pull external package data
 
 Example of modern action syntax:
@@ -135,7 +135,7 @@ Example of modern action syntax:
 artifact = "MyContract"
 args = ["<%= settings.admin_address %>"]
 
-[clone.oracle_manager] 
+[clone.oracle_manager]
 source = "oracle-manager:1.0.0"
 target = "oracle-manager:1.0.0@main"
 
@@ -206,7 +206,7 @@ description = "My protocol description"
 [var.Settings]
 initialValue = "42"
 
-[deploy.MyContract] 
+[deploy.MyContract]
 artifact = "MyContract"
 args = ["<%= settings.initialValue %>"]
 

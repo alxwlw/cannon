@@ -8,52 +8,52 @@ jest.mock('./settings');
 jest.mock('./loader');
 
 describe('readDeploy', () => {
-  it('should call the _readDeploy function', async () => {
-    const packageRef = 'name:version@preset';
-    const chainId = 1;
+	it('should call the _readDeploy function', async () => {
+		const packageRef = 'name:version@preset';
+		const chainId = 1;
 
-    const deployInfo: DeploymentInfo = {
-      generator: 'cannon test',
-      timestamp: 0,
-      def: { name: 'mockName', version: '1.0.0' }, // Add properties based on your DeploymentInfo type
-      options: {},
-      state: {},
-      meta: {},
-      miscUrl: 'http://mock.url',
-      chainId,
-    };
+		const deployInfo: DeploymentInfo = {
+			generator: 'cannon test',
+			timestamp: 0,
+			def: { name: 'mockName', version: '1.0.0' }, // Add properties based on your DeploymentInfo type
+			options: {},
+			state: {},
+			meta: {},
+			miscUrl: 'http://mock.url',
+			chainId,
+		};
 
-    jest.spyOn(CannonStorage.prototype, 'readDeploy').mockResolvedValueOnce(deployInfo);
+		jest.spyOn(CannonStorage.prototype, 'readDeploy').mockResolvedValueOnce(deployInfo);
 
-    const result = await readDeploy(packageRef, chainId);
+		const result = await readDeploy(packageRef, chainId);
 
-    expect(CannonStorage.prototype.readDeploy).toHaveBeenCalledWith(packageRef, chainId);
-    expect(result).toEqual(deployInfo);
-  });
+		expect(CannonStorage.prototype.readDeploy).toHaveBeenCalledWith(packageRef, chainId);
+		expect(result).toEqual(deployInfo);
+	});
 });
 
 describe('readDeployRecursive', () => {
-  it('should return a list of deployments', async () => {
-    const packageRef = 'name:version@preset';
-    const chainId = 1;
+	it('should return a list of deployments', async () => {
+		const packageRef = 'name:version@preset';
+		const chainId = 1;
 
-    const deployInfo: DeploymentInfo = {
-      generator: 'cannon test',
-      timestamp: 0,
-      def: { name: 'mockName', version: '1.0.0' }, // Add properties based on your DeploymentInfo type
-      options: {},
-      state: {},
-      meta: {},
-      miscUrl: 'http://mock.url',
-      chainId,
-    };
+		const deployInfo: DeploymentInfo = {
+			generator: 'cannon test',
+			timestamp: 0,
+			def: { name: 'mockName', version: '1.0.0' }, // Add properties based on your DeploymentInfo type
+			options: {},
+			state: {},
+			meta: {},
+			miscUrl: 'http://mock.url',
+			chainId,
+		};
 
-    jest.spyOn(CannonStorage.prototype, 'readBlob').mockResolvedValueOnce(deployInfo);
-    jest.spyOn(CannonStorage.prototype, 'readDeploy').mockResolvedValueOnce(deployInfo);
-    jest.spyOn(Promise, 'all').mockResolvedValueOnce([]);
+		jest.spyOn(CannonStorage.prototype, 'readBlob').mockResolvedValueOnce(deployInfo);
+		jest.spyOn(CannonStorage.prototype, 'readDeploy').mockResolvedValueOnce(deployInfo);
+		jest.spyOn(Promise, 'all').mockResolvedValueOnce([]);
 
-    const result = await readDeployRecursive(packageRef, chainId);
+		const result = await readDeployRecursive(packageRef, chainId);
 
-    expect(result).toContain(deployInfo);
-  });
+		expect(result).toContain(deployInfo);
+	});
 });

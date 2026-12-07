@@ -36,38 +36,44 @@ export async function build(signer) {
 `;
 
 export const createRenderer: DumpRenderer = () =>
-  new Transform({
-    objectMode: true,
-    construct(cb) {
-      this.push(header);
-      return cb();
-    },
-    transform(line: DumpLine, _, cb) {
-      const title = `[${line.type}.${line.label}]`;
+	new Transform({
+		objectMode: true,
+		construct(cb) {
+			this.push(header);
+			return cb();
+		},
+		transform(line: DumpLine, _, cb) {
+			const title = `[${line.type}.${line.label}]`;
 
-      // provision and import steps don't execute txs, but we want to log them
-      if (!line.result) {
-        this.push(`  ${JSON.stringify({ title, depth: line.depth })},${EOL}`);
-      }
+			// provision and import steps don't execute txs, but we want to log them
+			if (!line.result) {
+				this.push(`  ${JSON.stringify({ title, depth: line.depth })},${EOL}`);
+			}
 
-      for (const { to, input, value } of line.txns) {
-        const params: { title: string; depth: number; data: string; to?: string; value?: any /** BigNumberish */ } = {
-          title,
-          depth: line.depth,
-          data: input,
-        };
+			for (const { to, input, value } of line.txns) {
+				const params: {
+					title: string;
+					depth: number;
+					data: string;
+					to?: string;
+					value?: any /** BigNumberish */;
+				} = {
+					title,
+					depth: line.depth,
+					data: input,
+				};
 
-        // contract deployments doesn't have a "to" or "value"
-        if (to) params.to = to;
-        if (value) params.value = value;
+				// contract deployments doesn't have a "to" or "value"
+				if (to) params.to = to;
+				if (value) params.value = value;
 
-        this.push(`  ${JSON.stringify(params)},${EOL}`);
-      }
+				this.push(`  ${JSON.stringify(params)},${EOL}`);
+			}
 
-      return cb();
-    },
-    flush(cb) {
-      this.push(footer);
-      return cb();
-    },
-  });
+			return cb();
+		},
+		flush(cb) {
+			this.push(footer);
+			return cb();
+		},
+	});

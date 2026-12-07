@@ -8,11 +8,11 @@ const mode = process.argv[3];
 const chunk = 'x'.repeat(16);
 
 for (let written = 0; written < total; written += chunk.length) {
-  process.stdout.write(chunk);
+	process.stdout.write(chunk);
 }
 
 if (mode === 'exit') {
-  process.exit();
+	process.exit();
 } else {
-  exitAfterFlush(7);
+	exitAfterFlush(7);
 }

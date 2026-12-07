@@ -7,10 +7,10 @@ import type { Config as StepClone } from '@usecannon/builder/dist/src/steps/clon
 import * as viem from 'viem';
 
 type BaseDumpLine = {
-  label: string;
-  depth: number;
-  result?: ChainArtifacts; // Step is called pre step execution if missing result
-  txns: viem.Transaction[]; // Executed transactions
+	label: string;
+	depth: number;
+	result?: ChainArtifacts; // Step is called pre step execution if missing result
+	txns: viem.Transaction[]; // Executed transactions
 };
 
 /**
@@ -18,33 +18,33 @@ type BaseDumpLine = {
  * the required information so it can be safely streamed during usage.
  */
 export type DumpLine =
-  | (BaseDumpLine & {
-      type: 'deploy';
-      step: StepDeploy;
-    })
-  | (BaseDumpLine & {
-      type: 'invoke';
-      step: StepInvoke;
-    })
-  | (BaseDumpLine & {
-      type: 'router';
-      step: StepRouter;
-    })
-  | (BaseDumpLine & {
-      type: 'pull';
-      step: StepPull;
-    })
-  | (BaseDumpLine & {
-      type: 'clone';
-      step: StepClone;
-    })
-  | (BaseDumpLine & {
-      type: 'import';
-      step: StepPull;
-    })
-  | (BaseDumpLine & {
-      type: 'provision';
-      step: StepClone;
-    });
+	| (BaseDumpLine & {
+			type: 'deploy';
+			step: StepDeploy;
+	  })
+	| (BaseDumpLine & {
+			type: 'invoke';
+			step: StepInvoke;
+	  })
+	| (BaseDumpLine & {
+			type: 'router';
+			step: StepRouter;
+	  })
+	| (BaseDumpLine & {
+			type: 'pull';
+			step: StepPull;
+	  })
+	| (BaseDumpLine & {
+			type: 'clone';
+			step: StepClone;
+	  })
+	| (BaseDumpLine & {
+			type: 'import';
+			step: StepPull;
+	  })
+	| (BaseDumpLine & {
+			type: 'provision';
+			step: StepClone;
+	  });
 
 export type DumpRenderer = (forkBlockNumber: number) => any;

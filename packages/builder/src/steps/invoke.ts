@@ -5,20 +5,20 @@ import { z } from 'zod';
 import { mergeTemplateAccesses } from '../access-recorder';
 import { invokeSchema } from '../schemas';
 import {
-  CannonSigner,
-  ChainArtifacts,
-  ChainBuilderContext,
-  ChainBuilderRuntimeInfo,
-  Contract,
-  PackageState,
-  TransactionMap,
+	CannonSigner,
+	ChainArtifacts,
+	ChainBuilderContext,
+	ChainBuilderRuntimeInfo,
+	Contract,
+	PackageState,
+	TransactionMap,
 } from '../types';
 import {
-  encodeFunctionData,
-  getAllContractPaths,
-  getContractDefinitionFromPath,
-  getContractFromPath,
-  getMergedAbiFromContractPaths,
+	encodeFunctionData,
+	getAllContractPaths,
+	getContractDefinitionFromPath,
+	getContractFromPath,
+	getMergedAbiFromContractPaths,
 } from '../util';
 import { template, getTemplateMatches, isTemplateString } from '../utils/template';
 import { chooseSigner, ConfirmedTransaction, sendConfirmed } from '../send';
@@ -38,596 +38,646 @@ export type Config = z.infer<typeof invokeSchema>;
 export type EncodedTxnEvents = { [name: string]: { args: any[] }[] };
 
 export interface InvokeOutputs {
-  hashes: string[];
-  events?: EncodedTxnEvents[];
+	hashes: string[];
+	events?: EncodedTxnEvents[];
 }
 
 export function formatAbiFunction(v: viem.AbiFunction) {
-  return `${v.name}(${v.inputs.map((i) => i.type).join(',')})`;
+	return `${v.name}(${v.inputs.map((i) => i.type).join(',')})`;
 }
 
 // we need this function because viem does not seem to have the ability to distinguish between overloaded functions the way ethers can
 function assembleFunctionSignatures(abi: viem.Abi): [viem.AbiFunction, string][] {
-  const abiFunctions = abi.filter((v) => v.type === 'function') as viem.AbiFunction[];
+	const abiFunctions = abi.filter((v) => v.type === 'function') as viem.AbiFunction[];
 
-  const prettyNames = abiFunctions.map(formatAbiFunction) as string[];
+	const prettyNames = abiFunctions.map(formatAbiFunction) as string[];
 
-  // type detection is bad here
-  return _.zip(abiFunctions, prettyNames) as any;
+	// type detection is bad here
+	return _.zip(abiFunctions, prettyNames) as any;
 }
 
 async function runTxn(
-  runtime: ChainBuilderRuntime,
-  config: Config,
-  contract: Contract,
-  signer: CannonSigner,
-  packageState: PackageState
+	runtime: ChainBuilderRuntime,
+	config: Config,
+	contract: Contract,
+	signer: CannonSigner,
+	packageState: PackageState,
 ): Promise<[ConfirmedTransaction, EncodedTxnEvents]> {
-  let confirmed: ConfirmedTransaction;
+	let confirmed: ConfirmedTransaction;
 
-  // sanity check the contract we are calling has code defined
-  // we check here because a missing contract will not revert when provided with data, leading to confusing situations
-  // if invoke calls succeeding when no action was actually performed.
-  if ((await runtime.provider.getCode({ address: contract.address })) === '0x') {
-    throw new Error(
-      `contract ${contract.address} for ${packageState.currentLabel} has no bytecode. This is most likely a missing dependency or bad state.`
-    );
-  }
+	// sanity check the contract we are calling has code defined
+	// we check here because a missing contract will not revert when provided with data, leading to confusing situations
+	// if invoke calls succeeding when no action was actually performed.
+	if ((await runtime.provider.getCode({ address: contract.address })) === '0x') {
+		throw new Error(
+			`contract ${contract.address} for ${packageState.currentLabel} has no bytecode. This is most likely a missing dependency or bad state.`,
+		);
+	}
 
-  // Attempt to encode data so that if any arguments have any type mismatches, we can catch them and present them to the user.
-  const functionList = assembleFunctionSignatures(contract.abi);
-  const neededFuncAbi = functionList.find(
-    (f) => config.func == f[1] || config.func == f[1].split('(')[0]
-  )?.[0] as viem.AbiFunction;
-  if (!neededFuncAbi) {
-    throw new Error(
-      `contract ${contract.address} for ${packageState.currentLabel} does not contain the function "${
-        config.func
-      }". List of recognized functions is:\n${functionList
-        .map((v) => v[1])
-        .join(
-          '\n'
-        )}\n\nIf this is a proxy contract, make sure you've specified abiOf for the contract action in the cannonfile that deploys it. If you’re calling an overloaded function, update func to include parentheses.`
-    );
-  }
+	// Attempt to encode data so that if any arguments have any type mismatches, we can catch them and present them to the user.
+	const functionList = assembleFunctionSignatures(contract.abi);
+	const neededFuncAbi = functionList.find(
+		(f) => config.func == f[1] || config.func == f[1].split('(')[0],
+	)?.[0] as viem.AbiFunction;
+	if (!neededFuncAbi) {
+		throw new Error(
+			`contract ${contract.address} for ${packageState.currentLabel} does not contain the function "${
+				config.func
+			}". List of recognized functions is:\n${functionList
+				.map((v) => v[1])
+				.join(
+					'\n',
+				)}\n\nIf this is a proxy contract, make sure you've specified abiOf for the contract action in the cannonfile that deploys it. If you’re calling an overloaded function, update func to include parentheses.`,
+		);
+	}
 
-  const request = {
-    to: contract.address,
-    data: encodeFunctionData({ abi: [neededFuncAbi], functionName: neededFuncAbi.name, args: config.args }),
-    value: config.value ? BigInt(config.value) : undefined,
-  };
+	const request = {
+		to: contract.address,
+		data: encodeFunctionData({
+			abi: [neededFuncAbi],
+			functionName: neededFuncAbi.name,
+			args: config.args,
+		}),
+		value: config.value ? BigInt(config.value) : undefined,
+	};
 
-  if (config.fromCall && config.fromCall.func) {
-    debug('resolve from address', contract.address);
+	if (config.fromCall && config.fromCall.func) {
+		debug('resolve from address', contract.address);
 
-    const neededOwnerFuncAbi = functionList.find(
-      (f) => config.fromCall!.func == f[1] || config.fromCall!.func == f[1].split('(')[0]
-    )?.[0] as viem.AbiFunction;
-    if (!neededOwnerFuncAbi) {
-      throw new Error(
-        `contract ${contract.address} for ${packageState.currentLabel} does not contain the function "${
-          config.fromCall.func
-        }" to determine owner. List of recognized functions is:\n${Object.keys(
-          contract.abi.filter((v) => v.type === 'function').map((v) => (v as viem.AbiFunction).name)
-        ).join(
-          '\n'
-        )}\n\nIf this is a proxy contract, make sure you’ve specified abiOf for the contract action in the cannonfile that deploys it.`
-      );
-    }
-    const addressCall = await runtime.provider.simulateContract({
-      address: contract.address,
-      abi: [neededOwnerFuncAbi],
-      functionName: neededOwnerFuncAbi.name,
-      args: config.fromCall.args,
-    });
+		const neededOwnerFuncAbi = functionList.find(
+			(f) => config.fromCall!.func == f[1] || config.fromCall!.func == f[1].split('(')[0],
+		)?.[0] as viem.AbiFunction;
+		if (!neededOwnerFuncAbi) {
+			throw new Error(
+				`contract ${contract.address} for ${packageState.currentLabel} does not contain the function "${
+					config.fromCall.func
+				}" to determine owner. List of recognized functions is:\n${Object.keys(
+					contract.abi
+						.filter((v) => v.type === 'function')
+						.map((v) => (v as viem.AbiFunction).name),
+				).join(
+					'\n',
+				)}\n\nIf this is a proxy contract, make sure you’ve specified abiOf for the contract action in the cannonfile that deploys it.`,
+			);
+		}
+		const addressCall = await runtime.provider.simulateContract({
+			address: contract.address,
+			abi: [neededOwnerFuncAbi],
+			functionName: neededOwnerFuncAbi.name,
+			args: config.fromCall.args,
+		});
 
-    const address = addressCall.result as viem.Address;
+		const address = addressCall.result as viem.Address;
 
-    debug('owner for call', address);
+		debug('owner for call', address);
 
-    confirmed = await sendConfirmed(runtime, { from: address }, request, config.overrides?.gasLimit);
-  } else {
-    confirmed = await sendConfirmed(runtime, signer, request, config.overrides?.gasLimit);
-  }
+		confirmed = await sendConfirmed(
+			runtime,
+			{ from: address },
+			request,
+			config.overrides?.gasLimit,
+		);
+	} else {
+		confirmed = await sendConfirmed(runtime, signer, request, config.overrides?.gasLimit);
+	}
 
-  const receipt = confirmed.receipt;
-  debug('got receipt', receipt);
+	const receipt = confirmed.receipt;
+	debug('got receipt', receipt);
 
-  // get events
-  const txnEvents: EncodedTxnEvents = _.groupBy(
-    viem.parseEventLogs({ ...contract, logs: receipt.logs }).map((l) => {
-      const eventAbi = viem.getAbiItem({ abi: contract!.abi, name: l.eventName }) as any;
-      return {
-        name: l.eventName,
-        args: _.isArray(l.args) ? l.args : eventAbi.inputs.map((i: any) => (l.args as any)[i.name]),
-      };
-    }),
-    'name'
-  );
+	// get events
+	const txnEvents: EncodedTxnEvents = _.groupBy(
+		viem.parseEventLogs({ ...contract, logs: receipt.logs }).map((l) => {
+			const eventAbi = viem.getAbiItem({ abi: contract!.abi, name: l.eventName }) as any;
+			return {
+				name: l.eventName,
+				args: _.isArray(l.args) ? l.args : eventAbi.inputs.map((i: any) => (l.args as any)[i.name]),
+			};
+		}),
+		'name',
+	);
 
-  debug('decoded events', txnEvents);
+	debug('decoded events', txnEvents);
 
-  return [confirmed, txnEvents];
+	return [confirmed, txnEvents];
 }
 
-function parseEventOutputs(config: Config['var'], txnEvents: EncodedTxnEvents[]): { [label: string]: string } {
-  const vals: { [label: string]: string } = {};
-  let expectedEvent = '';
+function parseEventOutputs(
+	config: Config['var'],
+	txnEvents: EncodedTxnEvents[],
+): { [label: string]: string } {
+	const vals: { [label: string]: string } = {};
+	let expectedEvent = '';
 
-  if (config) {
-    for (const n in txnEvents) {
-      for (const [name, varData] of Object.entries(config)) {
-        const events = _.entries(txnEvents[n][varData.event]);
+	if (config) {
+		for (const n in txnEvents) {
+			for (const [name, varData] of Object.entries(config)) {
+				const events = _.entries(txnEvents[n][varData.event]);
 
-        // Check for an event defined in the cannonfile
-        if (
-          Object.prototype.hasOwnProperty.call(config, name) &&
-          Object.prototype.hasOwnProperty.call(config[name], 'event')
-        ) {
-          expectedEvent = config[name].event;
-        }
+				// Check for an event defined in the cannonfile
+				if (
+					Object.prototype.hasOwnProperty.call(config, name) &&
+					Object.prototype.hasOwnProperty.call(config[name], 'event')
+				) {
+					expectedEvent = config[name].event;
+				}
 
-        if (!config[name].allowEmptyEvents) {
-          if (events.length === 0) {
-            throw new Error(
-              `Event specified in cannonfile:\n\n ${expectedEvent} \n\ndoesn't exist or match an event emitted by the invoked function of the contract.`
-            );
-          }
-        }
+				if (!config[name].allowEmptyEvents) {
+					if (events.length === 0) {
+						throw new Error(
+							`Event specified in cannonfile:\n\n ${expectedEvent} \n\ndoesn't exist or match an event emitted by the invoked function of the contract.`,
+						);
+					}
+				}
 
-        for (const [i, e] of events) {
-          let label = name;
+				for (const [i, e] of events) {
+					let label = name;
 
-          if (txnEvents.length > 1) {
-            label += '_' + n;
-          }
+					if (txnEvents.length > 1) {
+						label += '_' + n;
+					}
 
-          if (events.length > 1) {
-            label += '_' + i;
-          }
+					if (events.length > 1) {
+						label += '_' + i;
+					}
 
-          const v = e.args[varData.arg];
+					const v = e.args[varData.arg];
 
-          vals[label] = typeof v == 'bigint' ? v.toString() : v;
-        }
-      }
-    }
-  }
+					vals[label] = typeof v == 'bigint' ? v.toString() : v;
+				}
+			}
+		}
+	}
 
-  return vals;
+	return vals;
 }
 
 async function importTxnData(
-  runtime: ChainBuilderRuntimeInfo,
-  ctx: ChainBuilderContext,
-  config: Config,
-  packageState: PackageState,
-  txns: TransactionMap
+	runtime: ChainBuilderRuntimeInfo,
+	ctx: ChainBuilderContext,
+	config: Config,
+	packageState: PackageState,
+	txns: TransactionMap,
 ) {
-  const contracts: ChainArtifacts['contracts'] = {};
+	const contracts: ChainArtifacts['contracts'] = {};
 
-  if (config.factory) {
-    for (const [k, contractAddress] of _.entries(parseEventOutputs(config.factory, _.map(txns, 'events')))) {
-      const topLabel = k.split('_')[0];
-      const factoryInfo = config.factory[topLabel];
+	if (config.factory) {
+		for (const [k, contractAddress] of _.entries(
+			parseEventOutputs(config.factory, _.map(txns, 'events')),
+		)) {
+			const topLabel = k.split('_')[0];
+			const factoryInfo = config.factory[topLabel];
 
-      if (!contractAddress || !viem.isAddress(contractAddress)) {
-        throw new Error(
-          `Address for factory could not be resolved from the event for ${k}. Ensure "arg" parameter is correct. Found args: ${JSON.stringify(
-            _.map(txns, 'events')
-          )}`
-        );
-      }
+			if (!contractAddress || !viem.isAddress(contractAddress)) {
+				throw new Error(
+					`Address for factory could not be resolved from the event for ${k}. Ensure "arg" parameter is correct. Found args: ${JSON.stringify(
+						_.map(txns, 'events'),
+					)}`,
+				);
+			}
 
-      let abi: viem.Abi | null = null;
-      let sourceName = '';
-      let contractName = '';
+			let abi: viem.Abi | null = null;
+			let sourceName = '';
+			let contractName = '';
 
-      if (factoryInfo.artifact) {
-        const artifact = await runtime.getArtifact!(factoryInfo.artifact);
-        // only apply the abi from the contract if we haven't already resolved it previously
-        abi = artifact.abi;
-        sourceName = artifact.sourceName;
-        contractName = artifact.contractName;
-      }
+			if (factoryInfo.artifact) {
+				const artifact = await runtime.getArtifact!(factoryInfo.artifact);
+				// only apply the abi from the contract if we haven't already resolved it previously
+				abi = artifact.abi;
+				sourceName = artifact.sourceName;
+				contractName = artifact.contractName;
+			}
 
-      if (factoryInfo.abi) {
-        if (factoryInfo.abi.trimStart().startsWith('[')) {
-          // Allow to pass in a literal abi string
-          abi = JSON.parse(factoryInfo.abi);
-        } else {
-          // Load the abi from another contract
-          const implContract = getContractDefinitionFromPath(ctx, factoryInfo.abi);
+			if (factoryInfo.abi) {
+				if (factoryInfo.abi.trimStart().startsWith('[')) {
+					// Allow to pass in a literal abi string
+					abi = JSON.parse(factoryInfo.abi);
+				} else {
+					// Load the abi from another contract
+					const implContract = getContractDefinitionFromPath(ctx, factoryInfo.abi);
 
-          if (!implContract) {
-            throw new Error(`previously deployed contract with name ${factoryInfo.abi} for abi not found`);
-          }
+					if (!implContract) {
+						throw new Error(
+							`previously deployed contract with name ${factoryInfo.abi} for abi not found`,
+						);
+					}
 
-          abi = implContract.abi;
-        }
-      } else if (factoryInfo.abiOf) {
-        abi = getMergedAbiFromContractPaths(ctx, factoryInfo.abiOf);
-      }
+					abi = implContract.abi;
+				}
+			} else if (factoryInfo.abiOf) {
+				abi = getMergedAbiFromContractPaths(ctx, factoryInfo.abiOf);
+			}
 
-      if (!abi) {
-        throw new Error(
-          `factory."${topLabel}": must specify at least one of "artifact", "abi", or "abiOf" to resolve the contract ABI for the created contract.`
-        );
-      }
+			if (!abi) {
+				throw new Error(
+					`factory."${topLabel}": must specify at least one of "artifact", "abi", or "abiOf" to resolve the contract ABI for the created contract.`,
+				);
+			}
 
-      contracts[k] = {
-        address: contractAddress,
-        abi,
-        //deployTxnHash: txns[0].hash, // TODO: find the hash for the actual txn we are reading?
-        deployTxnHash: '',
-        deployTxnBlockNumber: '',
-        deployTimestamp: '',
-        constructorArgs: factoryInfo.constructorArgs,
-        sourceName: sourceName,
-        contractName: contractName,
-        deployedOn: packageState.currentLabel,
+			contracts[k] = {
+				address: contractAddress,
+				abi,
+				//deployTxnHash: txns[0].hash, // TODO: find the hash for the actual txn we are reading?
+				deployTxnHash: '',
+				deployTxnBlockNumber: '',
+				deployTimestamp: '',
+				constructorArgs: factoryInfo.constructorArgs,
+				sourceName: sourceName,
+				contractName: contractName,
+				deployedOn: packageState.currentLabel,
 
-        // contract was deployed as part of another transaction that was alreayd counted for gas usage, so we mark gas cost/usage as 0 here
-        gasUsed: 0,
-        gasCost: '0',
-      };
+				// contract was deployed as part of another transaction that was alreayd counted for gas usage, so we mark gas cost/usage as 0 here
+				gasUsed: 0,
+				gasCost: '0',
+			};
 
-      if (factoryInfo.highlight) {
-        contracts[k].highlight = true;
-      }
-    }
-  }
+			if (factoryInfo.highlight) {
+				contracts[k].highlight = true;
+			}
+		}
+	}
 
-  const settings: ChainArtifacts['settings'] = parseEventOutputs(config.var || config.extra, _.map(txns, 'events'));
+	const settings: ChainArtifacts['settings'] = parseEventOutputs(
+		config.var || config.extra,
+		_.map(txns, 'events'),
+	);
 
-  return {
-    contracts,
-    txns,
-    settings,
-  };
+	return {
+		contracts,
+		txns,
+		settings,
+	};
 }
 
 // ensure the specified contract is already deployed
 // if not deployed, deploy the specified hardhat contract with specfied options, export address, abi, etc.
 // if already deployed, reexport deployment options for usage downstream and exit with no changes
 const invokeSpec = {
-  label: 'invoke',
+	label: 'invoke',
 
-  validate: invokeSchema,
+	validate: invokeSchema,
 
-  async getState(_runtime, ctx, config, packageState) {
-    const cfg = this.configInject(ctx, config, packageState);
+	async getState(_runtime, ctx, config, packageState) {
+		const cfg = this.configInject(ctx, config, packageState);
 
-    if (typeof cfg.target === 'string') {
-      cfg.target = [cfg.target as string];
-    }
+		if (typeof cfg.target === 'string') {
+			cfg.target = [cfg.target as string];
+		}
 
-    return [
-      [
-        cfg.target?.map((t) => getContractFromPath(ctx, t)?.address), // to
-        cfg.func, // func
-        cfg.args ? JSON.stringify(cfg.args) : null, // args
-        cfg.value || '0', // value
-        cfg.factory, // factory
-        cfg.var || cfg.extra, // var
-      ],
-      {
-        to: cfg.target?.map((t) => getContractFromPath(ctx, t)?.address),
-        func: cfg.func,
-        args: cfg.args?.map((v) => JSON.stringify(v)),
-        value: cfg.value || '0',
-        factory: cfg.factory,
-        var: cfg.var || cfg.extra,
-      },
-      {
-        to: cfg.target?.map((t) => getContractFromPath(ctx, t)?.address),
-        func: cfg.func,
-        args: cfg.args?.map((v) => JSON.stringify(v)),
-        value: cfg.value || '0',
-        factory: cfg.factory,
-        extra: cfg.var || cfg.extra,
-      },
-      {
-        to: cfg.target?.map((t) => getContractFromPath(ctx, t)?.address),
-        func: cfg.func,
-        args: cfg.args?.map((v) => JSON.stringify(v)),
-        value: cfg.value || '0',
-      },
-    ];
-  },
+		return [
+			[
+				cfg.target?.map((t) => getContractFromPath(ctx, t)?.address), // to
+				cfg.func, // func
+				cfg.args ? JSON.stringify(cfg.args) : null, // args
+				cfg.value || '0', // value
+				cfg.factory, // factory
+				cfg.var || cfg.extra, // var
+			],
+			{
+				to: cfg.target?.map((t) => getContractFromPath(ctx, t)?.address),
+				func: cfg.func,
+				args: cfg.args?.map((v) => JSON.stringify(v)),
+				value: cfg.value || '0',
+				factory: cfg.factory,
+				var: cfg.var || cfg.extra,
+			},
+			{
+				to: cfg.target?.map((t) => getContractFromPath(ctx, t)?.address),
+				func: cfg.func,
+				args: cfg.args?.map((v) => JSON.stringify(v)),
+				value: cfg.value || '0',
+				factory: cfg.factory,
+				extra: cfg.var || cfg.extra,
+			},
+			{
+				to: cfg.target?.map((t) => getContractFromPath(ctx, t)?.address),
+				func: cfg.func,
+				args: cfg.args?.map((v) => JSON.stringify(v)),
+				value: cfg.value || '0',
+			},
+		];
+	},
 
-  configInject(ctx, config) {
-    config = _.cloneDeep(config);
+	configInject(ctx, config) {
+		config = _.cloneDeep(config);
 
-    if (typeof config.target === 'string') {
-      config.target = [config.target as string];
-    }
+		if (typeof config.target === 'string') {
+			config.target = [config.target as string];
+		}
 
-    if (config.target) {
-      // [string, ...string[]] refers to a nonempty array
-      config.target = config.target.map((v) => template(v, ctx)) as [string, ...string[]];
-    }
+		if (config.target) {
+			// [string, ...string[]] refers to a nonempty array
+			config.target = config.target.map((v) => template(v, ctx)) as [string, ...string[]];
+		}
 
-    if (config.abi) {
-      config.abi = template(config.abi, ctx);
-    }
+		if (config.abi) {
+			config.abi = template(config.abi, ctx);
+		}
 
-    config.func = template(config.func, ctx);
+		config.func = template(config.func, ctx);
 
-    if (config.args) {
-      debug('rendering invoke args with settings: ', ctx.settings);
-      config.args = _.map(config.args, (arg) => {
-        return JSON.parse(template(JSON.stringify(arg), ctx));
-      });
-    }
+		if (config.args) {
+			debug('rendering invoke args with settings: ', ctx.settings);
+			config.args = _.map(config.args, (arg) => {
+				return JSON.parse(template(JSON.stringify(arg), ctx));
+			});
+		}
 
-    if (config.from) {
-      config.from = template(config.from, ctx);
-    }
+		if (config.from) {
+			config.from = template(config.from, ctx);
+		}
 
-    if (config.fromCall) {
-      config.fromCall.func = template(config.fromCall.func, ctx);
-      config.fromCall.args = _.map(config.fromCall.args, (arg) => {
-        // just convert it to a JSON string when. This will allow parsing of complicated nested structures
-        return JSON.parse(template(JSON.stringify(arg), ctx));
-      });
-    }
+		if (config.fromCall) {
+			config.fromCall.func = template(config.fromCall.func, ctx);
+			config.fromCall.args = _.map(config.fromCall.args, (arg) => {
+				// just convert it to a JSON string when. This will allow parsing of complicated nested structures
+				return JSON.parse(template(JSON.stringify(arg), ctx));
+			});
+		}
 
-    if (config.value) {
-      config.value = template(config.value, ctx);
-    }
+		if (config.value) {
+			config.value = template(config.value, ctx);
+		}
 
-    if (config?.overrides?.gasLimit) {
-      config.overrides.gasLimit = template(config.overrides.gasLimit, ctx);
-    }
+		if (config?.overrides?.gasLimit) {
+			config.overrides.gasLimit = template(config.overrides.gasLimit, ctx);
+		}
 
-    for (const name in config.factory) {
-      const f = config.factory[name];
+		for (const name in config.factory) {
+			const f = config.factory[name];
 
-      f.event = template(f.event, ctx);
+			f.event = template(f.event, ctx);
 
-      if (f.artifact) {
-        f.artifact = template(f.artifact, ctx);
-      }
+			if (f.artifact) {
+				f.artifact = template(f.artifact, ctx);
+			}
 
-      if (f.abiOf) {
-        f.abiOf = _.map(f.abiOf, (v) => template(v, ctx));
-      }
+			if (f.abiOf) {
+				f.abiOf = _.map(f.abiOf, (v) => template(v, ctx));
+			}
 
-      if (f.abi) {
-        f.abi = template(f.abi || '', ctx);
-      }
-    }
+			if (f.abi) {
+				f.abi = template(f.abi || '', ctx);
+			}
+		}
 
-    const varsConfig = config.var || config.extra;
+		const varsConfig = config.var || config.extra;
 
-    for (const name in varsConfig) {
-      const f = varsConfig[name];
-      f.event = template(f.event, ctx);
-    }
+		for (const name in varsConfig) {
+			const f = varsConfig[name];
+			f.event = template(f.event, ctx);
+		}
 
-    return config;
-  },
+		return config;
+	},
 
-  getInputs(config, engine) {
-    let accesses = engine.computeTemplateAccesses(config.abi);
-    accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.func));
-    accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.from));
-    accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.value));
+	getInputs(config, engine) {
+		let accesses = engine.computeTemplateAccesses(config.abi);
+		accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.func));
+		accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.from));
+		accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.value));
 
-    if (typeof config.target === 'string') {
-      config.target = [config.target as string];
-    }
+		if (typeof config.target === 'string') {
+			config.target = [config.target as string];
+		}
 
-    for (const target of config.target) {
-      if (viem.isAddress(target)) continue;
+		for (const target of config.target) {
+			if (viem.isAddress(target)) continue;
 
-      if (isStepName(target)) {
-        accesses.accesses.push(`contracts.${target}`);
-      } else if (isStepPath(target)) {
-        // TODO: for some reason the website is freaking out and failing type here
-        accesses.accesses.push(`imports.${(target as string).split('.')[0]}`);
-      } else if (isTemplateString(target)) {
-        for (const match of getTemplateMatches(target)) {
-          accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(match));
-        }
-      }
-    }
+			if (isStepName(target)) {
+				accesses.accesses.push(`contracts.${target}`);
+			} else if (isStepPath(target)) {
+				// TODO: for some reason the website is freaking out and failing type here
+				accesses.accesses.push(`imports.${(target as string).split('.')[0]}`);
+			} else if (isTemplateString(target)) {
+				for (const match of getTemplateMatches(target)) {
+					accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(match));
+				}
+			}
+		}
 
-    if (config.args) {
-      _.forEach(
-        config.args,
-        (a) => (accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(JSON.stringify(a))))
-      );
-    }
+		if (config.args) {
+			_.forEach(
+				config.args,
+				(a) =>
+					(accesses = mergeTemplateAccesses(
+						accesses,
+						engine.computeTemplateAccesses(JSON.stringify(a)),
+					)),
+			);
+		}
 
-    if (config.fromCall) {
-      accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.fromCall.func));
+		if (config.fromCall) {
+			accesses = mergeTemplateAccesses(
+				accesses,
+				engine.computeTemplateAccesses(config.fromCall.func),
+			);
 
-      _.forEach(
-        config.fromCall.args,
-        (a) => (accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(JSON.stringify(a))))
-      );
-    }
+			_.forEach(
+				config.fromCall.args,
+				(a) =>
+					(accesses = mergeTemplateAccesses(
+						accesses,
+						engine.computeTemplateAccesses(JSON.stringify(a)),
+					)),
+			);
+		}
 
-    if (config?.overrides) {
-      accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(config.overrides.gasLimit));
-    }
+		if (config?.overrides) {
+			accesses = mergeTemplateAccesses(
+				accesses,
+				engine.computeTemplateAccesses(config.overrides.gasLimit),
+			);
+		}
 
-    for (const name in config.factory) {
-      const f = config.factory[name];
+		for (const name in config.factory) {
+			const f = config.factory[name];
 
-      accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(f.event));
-      accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(f.artifact));
-      accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(f.abi));
+			accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(f.event));
+			accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(f.artifact));
+			accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(f.abi));
 
-      _.forEach(f.abiOf, (a) => (accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(a))));
-    }
+			_.forEach(
+				f.abiOf,
+				(a) => (accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(a))),
+			);
+		}
 
-    const varsConfig = config.var || config.extra;
-    for (const name in varsConfig) {
-      const f = varsConfig[name];
-      accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(f.event));
-    }
+		const varsConfig = config.var || config.extra;
+		for (const name in varsConfig) {
+			const f = varsConfig[name];
+			accesses = mergeTemplateAccesses(accesses, engine.computeTemplateAccesses(f.event));
+		}
 
-    return accesses;
-  },
+		return accesses;
+	},
 
-  getOutputs(config, packageState) {
-    const outputs = [`txns.${packageState.currentLabel.split('.')[1]}`];
+	getOutputs(config, packageState) {
+		const outputs = [`txns.${packageState.currentLabel.split('.')[1]}`];
 
-    // factories can output contracts, and var can output vars
-    if (config.factory) {
-      for (const k in config.factory) {
-        if ((config.factory[k].expectCount || 1) > 1) {
-          for (let i = 0; i < config.factory[k].expectCount!; i++) {
-            outputs.push(`contracts.${k}_${i}`);
-            outputs.push(`${k}_${i}`);
-          }
-        } else {
-          outputs.push(`contracts.${k}`);
-          outputs.push(k);
-        }
-      }
-    }
+		// factories can output contracts, and var can output vars
+		if (config.factory) {
+			for (const k in config.factory) {
+				if ((config.factory[k].expectCount || 1) > 1) {
+					for (let i = 0; i < config.factory[k].expectCount!; i++) {
+						outputs.push(`contracts.${k}_${i}`);
+						outputs.push(`${k}_${i}`);
+					}
+				} else {
+					outputs.push(`contracts.${k}`);
+					outputs.push(k);
+				}
+			}
+		}
 
-    const varsConfig = config.var || config.extra;
-    if (varsConfig) {
-      for (const k in varsConfig) {
-        if ((varsConfig[k].expectCount || 1) > 1) {
-          for (let i = 0; i < varsConfig[k].expectCount!; i++) {
-            outputs.push(`settings.${k}_${i}`);
-            // backwards compatibility
-            outputs.push(`extras.${k}_${i}`);
-          }
-        } else {
-          outputs.push(`settings.${k}`);
-          //backwards compatibility
-          outputs.push(`extras.${k}`);
-        }
-      }
-    }
+		const varsConfig = config.var || config.extra;
+		if (varsConfig) {
+			for (const k in varsConfig) {
+				if ((varsConfig[k].expectCount || 1) > 1) {
+					for (let i = 0; i < varsConfig[k].expectCount!; i++) {
+						outputs.push(`settings.${k}_${i}`);
+						// backwards compatibility
+						outputs.push(`extras.${k}_${i}`);
+					}
+				} else {
+					outputs.push(`settings.${k}`);
+					//backwards compatibility
+					outputs.push(`extras.${k}`);
+				}
+			}
+		}
 
-    return outputs;
-  },
+		return outputs;
+	},
 
-  async exec(runtime, ctx, config, packageState) {
-    debug('exec', config);
+	async exec(runtime, ctx, config, packageState) {
+		debug('exec', config);
 
-    const txns: TransactionMap = {};
+		const txns: TransactionMap = {};
 
-    const mainSigner = await chooseSigner(runtime, { from: config.from, seed: { txn: {}, salt: '' } });
+		const mainSigner = await chooseSigner(runtime, {
+			from: config.from,
+			seed: { txn: {}, salt: '' },
+		});
 
-    const customAbi =
-      typeof config.abi === 'string'
-        ? config.abi.startsWith('[')
-          ? JSON.parse(config.abi)
-          : getContractDefinitionFromPath(ctx, config.abi)?.abi
-        : null;
+		const customAbi =
+			typeof config.abi === 'string'
+				? config.abi.startsWith('[')
+					? JSON.parse(config.abi)
+					: getContractDefinitionFromPath(ctx, config.abi)?.abi
+				: null;
 
-    for (const t of config.target || []) {
-      let contract: Contract | null;
+		for (const t of config.target || []) {
+			let contract: Contract | null;
 
-      debug('get contract for target: ', t);
-      if (viem.isAddress(t)) {
-        if (!customAbi) {
-          throw new Error('abi must be defined if addresses is used for target');
-        }
+			debug('get contract for target: ', t);
+			if (viem.isAddress(t)) {
+				if (!customAbi) {
+					throw new Error('abi must be defined if addresses is used for target');
+				}
 
-        contract = { address: t, abi: customAbi };
-      } else {
-        contract = getContractFromPath(ctx, t);
+				contract = { address: t, abi: customAbi };
+			} else {
+				contract = getContractFromPath(ctx, t);
 
-        if (contract && customAbi) {
-          contract.abi = customAbi;
-        }
-      }
+				if (contract && customAbi) {
+					contract.abi = customAbi;
+				}
+			}
 
-      if (!contract) {
-        throw new Error(`field "target": contract with name '${t}' not found. The valid list of recognized contracts is:
+			if (!contract) {
+				throw new Error(`field "target": contract with name '${t}' not found. The valid list of recognized contracts is:
 ${getAllContractPaths(ctx).join('\n')}`);
-      }
+			}
 
-      const [{ receipt, block }, txnEvents] = await runTxn(runtime, config, contract, mainSigner, packageState);
+			const [{ receipt, block }, txnEvents] = await runTxn(
+				runtime,
+				config,
+				contract,
+				mainSigner,
+				packageState,
+			);
 
-      const splitLabel = packageState.currentLabel.split('.')[1];
+			const splitLabel = packageState.currentLabel.split('.')[1];
 
-      const label = config.target?.length === 1 ? splitLabel || '' : `${splitLabel}_${t}`;
+			const label = config.target?.length === 1 ? splitLabel || '' : `${splitLabel}_${t}`;
 
-      debug('ran txn', label);
-      debug('got events', txnEvents);
+			debug('ran txn', label);
+			debug('got events', txnEvents);
 
-      txns[label] = {
-        hash: receipt.transactionHash,
-        blockNumber: receipt.blockNumber.toString(),
-        timestamp: block.timestamp.toString(),
-        events: txnEvents,
-        deployedOn: packageState.currentLabel,
-        gasUsed: Number(receipt.gasUsed),
-        gasCost: receipt.effectiveGasPrice.toString(),
-        signer: viem.getAddress(receipt.from),
-      };
-    }
+			txns[label] = {
+				hash: receipt.transactionHash,
+				blockNumber: receipt.blockNumber.toString(),
+				timestamp: block.timestamp.toString(),
+				events: txnEvents,
+				deployedOn: packageState.currentLabel,
+				gasUsed: Number(receipt.gasUsed),
+				gasCost: receipt.effectiveGasPrice.toString(),
+				signer: viem.getAddress(receipt.from),
+			};
+		}
 
-    return importTxnData(runtime, ctx, config, packageState, txns);
-  },
+		return importTxnData(runtime, ctx, config, packageState, txns);
+	},
 
-  async importExisting(runtime, ctx, config, packageState, existingKeys) {
-    const txns: TransactionMap = {};
-    for (let i = 0; i < existingKeys.length; i++) {
-      const key = existingKeys[i] as viem.Hash;
-      const splitLabel = packageState.currentLabel.split('.')[1];
-      const label = config.target?.length === 1 ? splitLabel || '' : `${splitLabel}_${i}`;
+	async importExisting(runtime, ctx, config, packageState, existingKeys) {
+		const txns: TransactionMap = {};
+		for (let i = 0; i < existingKeys.length; i++) {
+			const key = existingKeys[i] as viem.Hash;
+			const splitLabel = packageState.currentLabel.split('.')[1];
+			const label = config.target?.length === 1 ? splitLabel || '' : `${splitLabel}_${i}`;
 
-      const customAbi =
-        typeof config.abi === 'string'
-          ? config.abi.startsWith('[')
-            ? JSON.parse(config.abi)
-            : getContractDefinitionFromPath(ctx, config.abi)?.abi
-          : null;
+			const customAbi =
+				typeof config.abi === 'string'
+					? config.abi.startsWith('[')
+						? JSON.parse(config.abi)
+						: getContractDefinitionFromPath(ctx, config.abi)?.abi
+					: null;
 
-      debug('resolved contract abi for txn decode', customAbi, config);
+			debug('resolved contract abi for txn decode', customAbi, config);
 
-      let contract: Contract | null;
-      if (viem.isAddress(config.target[i])) {
-        if (!customAbi) {
-          throw new Error('abi must be defined if addresses is used for target');
-        }
+			let contract: Contract | null;
+			if (viem.isAddress(config.target[i])) {
+				if (!customAbi) {
+					throw new Error('abi must be defined if addresses is used for target');
+				}
 
-        contract = { address: config.target[i] as viem.Address, abi: customAbi };
-      } else {
-        contract = getContractFromPath(ctx, config.target[i]);
+				contract = { address: config.target[i] as viem.Address, abi: customAbi };
+			} else {
+				contract = getContractFromPath(ctx, config.target[i]);
 
-        if (customAbi && contract) {
-          contract.abi = customAbi;
-        }
-      }
+				if (customAbi && contract) {
+					contract.abi = customAbi;
+				}
+			}
 
-      if (!contract) {
-        throw new Error('target contract not found');
-      }
+			if (!contract) {
+				throw new Error('target contract not found');
+			}
 
-      const receipt = await runtime.provider.getTransactionReceipt({ hash: key });
-      const txnEvents: EncodedTxnEvents = _.groupBy(
-        viem.parseEventLogs({ ...contract, logs: receipt.logs }).map((l) => {
-          const eventAbi = viem.getAbiItem({ abi: contract!.abi, name: l.eventName }) as any;
-          return { name: l.eventName, args: eventAbi.inputs.map((i: any) => (l.args as any)[i.name]) };
-        }),
-        'name'
-      );
+			const receipt = await runtime.provider.getTransactionReceipt({ hash: key });
+			const txnEvents: EncodedTxnEvents = _.groupBy(
+				viem.parseEventLogs({ ...contract, logs: receipt.logs }).map((l) => {
+					const eventAbi = viem.getAbiItem({ abi: contract!.abi, name: l.eventName }) as any;
+					return {
+						name: l.eventName,
+						args: eventAbi.inputs.map((i: any) => (l.args as any)[i.name]),
+					};
+				}),
+				'name',
+			);
 
-      txns[label] = {
-        hash: key,
-        events: txnEvents as EncodedTxnEvents,
-        deployedOn: packageState.currentLabel,
-        gasUsed: Number(receipt.gasUsed),
-        gasCost: receipt.effectiveGasPrice.toString(),
-        signer: viem.getAddress(receipt.from),
-      };
-    }
+			txns[label] = {
+				hash: key,
+				events: txnEvents as EncodedTxnEvents,
+				deployedOn: packageState.currentLabel,
+				gasUsed: Number(receipt.gasUsed),
+				gasCost: receipt.effectiveGasPrice.toString(),
+				signer: viem.getAddress(receipt.from),
+			};
+		}
 
-    return importTxnData(runtime, ctx, config, packageState, txns);
-  },
+		return importTxnData(runtime, ctx, config, packageState, txns);
+	},
 } satisfies CannonAction<Config>;
 
 export default invokeSpec;

@@ -15,56 +15,66 @@ const OP_START_BLOCK = 119000000;
 const ownerOrPublisher = process.argv[2] ? viem.getAddress(process.argv[2]) : undefined;
 
 async function main() {
-  const { ethClient, opClient } = getClients();
+	const { ethClient, opClient } = getClients();
 
-  const ethContract = viem.getContract({
-    address: DEFAULT_REGISTRY_ADDRESS,
-    abi: CannonRegistryAbi,
-    client: ethClient,
-  });
+	const ethContract = viem.getContract({
+		address: DEFAULT_REGISTRY_ADDRESS,
+		abi: CannonRegistryAbi,
+		client: ethClient,
+	});
 
-  const opContract = viem.getContract({
-    address: DEFAULT_REGISTRY_ADDRESS,
-    abi: CannonRegistryAbi,
-    client: opClient,
-  });
+	const opContract = viem.getContract({
+		address: DEFAULT_REGISTRY_ADDRESS,
+		abi: CannonRegistryAbi,
+		client: opClient,
+	});
 
-  const [ethPackageNames, opPackageNames] = await Promise.all([
-    _getPackageNames(ethClient as viem.PublicClient, ETH_START_BLOCK),
-    _getPackageNames(opClient as viem.PublicClient, OP_START_BLOCK),
-  ]);
+	const [ethPackageNames, opPackageNames] = await Promise.all([
+		_getPackageNames(ethClient as viem.PublicClient, ETH_START_BLOCK),
+		_getPackageNames(opClient as viem.PublicClient, OP_START_BLOCK),
+	]);
 
-  const packageNames = new Set([...Array.from(ethPackageNames), ...Array.from(opPackageNames)]);
+	const packageNames = new Set([...Array.from(ethPackageNames), ...Array.from(opPackageNames)]);
 
-  console.log('{');
-  for (const [i, bytes32name] of packageNames.entries()) {
-    const name = viem.hexToString(bytes32name, { size: 32 });
-    const [owner, ethPublishers, opPublishers] = await Promise.all([
-      ethContract.read.getPackageOwner([bytes32name]).then((o: any) => viem.getAddress(o)),
-      ethContract.read.getAdditionalPublishers([bytes32name]).then((p: any) => p.map((p: any) => viem.getAddress(p))),
-      opContract.read.getAdditionalPublishers([bytes32name]).then((p: any) => p.map((p: any) => viem.getAddress(p))),
-    ]);
+	console.log('{');
+	for (const [i, bytes32name] of packageNames.entries()) {
+		const name = viem.hexToString(bytes32name, { size: 32 });
+		const [owner, ethPublishers, opPublishers] = await Promise.all([
+			ethContract.read.getPackageOwner([bytes32name]).then((o: any) => viem.getAddress(o)),
+			ethContract.read
+				.getAdditionalPublishers([bytes32name])
+				.then((p: any) => p.map((p: any) => viem.getAddress(p))),
+			opContract.read
+				.getAdditionalPublishers([bytes32name])
+				.then((p: any) => p.map((p: any) => viem.getAddress(p))),
+		]);
 
-    const publishers = Array.from(new Set([...ethPublishers, ...opPublishers]));
+		const publishers = Array.from(new Set([...ethPublishers, ...opPublishers]));
 
-    if (ownerOrPublisher && !viem.isAddressEqual(owner, ownerOrPublisher) && !publishers.includes(ownerOrPublisher)) {
-      continue;
-    }
+		if (
+			ownerOrPublisher &&
+			!viem.isAddressEqual(owner, ownerOrPublisher) &&
+			!publishers.includes(ownerOrPublisher)
+		) {
+			continue;
+		}
 
-    const comma = Number.parseInt(i) === packageNames.size - 1 ? '' : ',';
-    console.log(`  "${name}": { "owner:": "${owner}", "publishers": ${JSON.stringify(publishers)} }${comma}`);
-  }
-  console.log('}');
+		const comma = Number.parseInt(i) === packageNames.size - 1 ? '' : ',';
+		console.log(
+			`  "${name}": { "owner:": "${owner}", "publishers": ${JSON.stringify(publishers)} }${comma}`,
+		);
+	}
+	console.log('}');
 
-  process.exit(0);
+	process.exit(0);
 }
 
 const _packagePublishEvents = viem.parseAbi([
-  'event PackagePublish(bytes32 indexed name, bytes32[] indexed tags, bytes32 variant, string url, address owner)',
-  'event PackagePublish(bytes32 indexed name, bytes32[] indexed tags, bytes32 variant, string deployUrl, string metaUrl, address owner)',
-  'event PackagePublish(bytes32 indexed name, bytes32[] indexed tag, bytes32 indexed variant, string deployUrl, string metaUrl, address owner)',
-  'event PackagePublishWithFee(bytes32 indexed name, bytes32 indexed tag, bytes32 indexed variant, string deployUrl, string metaUrl, address owner, uint256 feePaid)',
-  'event PackageRegistered(bytes32 indexed name, address registrant)',
+	'event PackagePublish(bytes32 indexed name, bytes32[] indexed tags, bytes32 variant, string url, address owner)',
+	'event PackagePublish(bytes32 indexed name, bytes32[] indexed tags, bytes32 variant, string deployUrl, string metaUrl, address owner)',
+	'event PackagePublish(bytes32 indexed name, bytes32[] indexed tag, bytes32 indexed variant, string deployUrl, string metaUrl, address owner)',
+	'event PackagePublishWithFee(bytes32 indexed name, bytes32 indexed tag, bytes32 indexed variant, string deployUrl, string metaUrl, address owner, uint256 feePaid)',
+	'event PackageRegistered(bytes32 indexed name, address registrant)',
 ]);
 
 /** All events emitted by the Registry historically:
@@ -95,32 +105,32 @@ const _packagePublishEvents = viem.parseAbi([
 */
 
 async function _getPackageNames(client: viem.PublicClient, startBlock: number) {
-  const names = new Set<viem.Hex>();
+	const names = new Set<viem.Hex>();
 
-  const latestBlock = Number((await client.getBlockNumber()).toString());
+	const latestBlock = Number((await client.getBlockNumber()).toString());
 
-  for (const [fromBlock, toBlock] of batches(startBlock, latestBlock, 50000)) {
-    const filter = await client.createEventFilter({
-      address: DEFAULT_REGISTRY_ADDRESS,
-      events: _packagePublishEvents,
-      fromBlock: BigInt(fromBlock),
-      toBlock: BigInt(toBlock),
-    });
+	for (const [fromBlock, toBlock] of batches(startBlock, latestBlock, 50000)) {
+		const filter = await client.createEventFilter({
+			address: DEFAULT_REGISTRY_ADDRESS,
+			events: _packagePublishEvents,
+			fromBlock: BigInt(fromBlock),
+			toBlock: BigInt(toBlock),
+		});
 
-    const logs = await client.getFilterLogs({ filter });
-    for (const log of logs) {
-      if (!log.args.name) {
-        console.error(log);
-        throw new Error('Invalid event');
-      }
-      names.add(log.args.name);
-    }
-  }
+		const logs = await client.getFilterLogs({ filter });
+		for (const log of logs) {
+			if (!log.args.name) {
+				console.error(log);
+				throw new Error('Invalid event');
+			}
+			names.add(log.args.name);
+		}
+	}
 
-  return names;
+	return names;
 }
 
 main().catch((err) => {
-  console.error(err);
-  process.exit(1);
+	console.error(err);
+	process.exit(1);
 });

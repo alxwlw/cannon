@@ -10,18 +10,18 @@ import { checkSetter } from './setter';
 
 type Found = { name: string; abi: viem.Abi };
 type ContractsOf = {
-  contracts?: Record<string, { address: viem.Address; abi: viem.Abi }>;
-  imports?: Record<string, ContractsOf>;
+	contracts?: Record<string, { address: viem.Address; abi: viem.Abi }>;
+	imports?: Record<string, ContractsOf>;
 };
 
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 function collect(node: ContractsOf, address: viem.Address, out: Found[]): Found[] {
-  for (const [name, c] of Object.entries(node.contracts || {})) {
-    if (sameAddress(c.address, address)) out.push({ name, abi: c.abi });
-  }
-  for (const child of Object.values(node.imports || {})) collect(child, address, out);
-  return out;
+	for (const [name, c] of Object.entries(node.contracts || {})) {
+		if (sameAddress(c.address, address)) out.push({ name, abi: c.abi });
+	}
+	for (const child of Object.values(node.imports || {})) collect(child, address, out);
+	return out;
 }
 
 /**
@@ -29,66 +29,75 @@ function collect(node: ContractsOf, address: viem.Address, out: Found[]): Found[
  * may carry several: a proxy is recorded bare and again under the ABI of the implementation it routes to.
  */
 export function findContractsByAddress(ctx: ChainBuilderContext, address: viem.Address): Found[] {
-  return collect(ctx as ContractsOf, address, []);
+	return collect(ctx as ContractsOf, address, []);
 }
 
 export async function checkOrphan(a: {
-  pkg: string;
-  step: string;
-  artifacts: ChainArtifacts;
-  ctx: ChainBuilderContext;
-  reader: ChainReader;
-  hints: HintsModule;
+	pkg: string;
+	step: string;
+	artifacts: ChainArtifacts;
+	ctx: ChainBuilderContext;
+	reader: ChainReader;
+	hints: HintsModule;
 }): Promise<Finding[]> {
-  const found = (verdict: OrphanVerdict): Finding => ({ of: 'orphan', pkg: a.pkg, step: a.step, verdict });
-  const unchecked = (detail?: string) => found({ status: 'unchecked', ...(detail ? { detail } : {}) });
+	const found = (verdict: OrphanVerdict): Finding => ({
+		of: 'orphan',
+		pkg: a.pkg,
+		step: a.step,
+		verdict,
+	});
+	const unchecked = (detail?: string) =>
+		found({ status: 'unchecked', ...(detail ? { detail } : {}) });
 
-  if (isSkipped(a.hints, a.step)) return [found({ status: 'skipped' })];
-  if (kindOf(a.step) !== 'invoke') return [unchecked()];
+	if (isSkipped(a.hints, a.step)) return [found({ status: 'skipped' })];
+	if (kindOf(a.step) !== 'invoke') return [unchecked()];
 
-  const txns = Object.values(a.artifacts.txns || {});
-  if (!txns.length) return [unchecked('no recorded transactions')];
+	const txns = Object.values(a.artifacts.txns || {});
+	if (!txns.length) return [unchecked('no recorded transactions')];
 
-  const rows: Finding[] = [];
-  for (const txn of txns) {
-    if (!txn.hash) {
-      rows.push(unchecked('transaction has no recorded hash'));
-      continue;
-    }
-    rows.push(await checkTxn(txn));
-  }
-  return rows;
+	const rows: Finding[] = [];
+	for (const txn of txns) {
+		if (!txn.hash) {
+			rows.push(unchecked('transaction has no recorded hash'));
+			continue;
+		}
+		rows.push(await checkTxn(txn));
+	}
+	return rows;
 
-  async function checkTxn(txn: { hash: string; events?: RecordedEvents }): Promise<Finding> {
-    const fail = (detail: string) => found({ status: 'error', detail });
-    try {
-      const tx = await a.reader.getTransaction(txn.hash as viem.Hex);
-      // a node may return `to` in lower case; the report carries checksummed addresses
-      const to = tx.to ? viem.getAddress(tx.to) : null;
-      const candidates = to ? findContractsByAddress(a.ctx, to) : [];
-      if (!to || !candidates.length) {
-        return fail(`target ${to ?? '(contract creation)'} is not a contract of this package`);
-      }
+	async function checkTxn(txn: { hash: string; events?: RecordedEvents }): Promise<Finding> {
+		const fail = (detail: string) => found({ status: 'error', detail });
+		try {
+			const tx = await a.reader.getTransaction(txn.hash as viem.Hex);
+			// a node may return `to` in lower case; the report carries checksummed addresses
+			const to = tx.to ? viem.getAddress(tx.to) : null;
+			const candidates = to ? findContractsByAddress(a.ctx, to) : [];
+			if (!to || !candidates.length) {
+				return fail(`target ${to ?? '(contract creation)'} is not a contract of this package`);
+			}
 
-      // the first contract at that address whose ABI has the called function
-      const selector = tx.input.slice(0, 10).toLowerCase();
-      const hasSelector = (f: viem.Abi[number]): f is viem.AbiFunction =>
-        f.type === 'function' && viem.toFunctionSelector(f) === selector;
-      const target = candidates.find((c) => c.abi.some(hasSelector));
-      if (!target) return fail(`cannot decode input ${selector} against ${candidates.map((c) => c.name).join(', ')}`);
+			// the first contract at that address whose ABI has the called function
+			const selector = tx.input.slice(0, 10).toLowerCase();
+			const hasSelector = (f: viem.Abi[number]): f is viem.AbiFunction =>
+				f.type === 'function' && viem.toFunctionSelector(f) === selector;
+			const target = candidates.find((c) => c.abi.some(hasSelector));
+			if (!target)
+				return fail(
+					`cannot decode input ${selector} against ${candidates.map((c) => c.name).join(', ')}`,
+				);
 
-      const finding = await checkSetter(
-        {
-          step: a.step,
-          target: { name: target.name, address: to, abi: target.abi },
-          call: { data: tx.input },
-          events: txn.events || {},
-        },
-        a
-      );
-      return { of: 'orphan', pkg: a.pkg, step: a.step, ...finding };
-    } catch (e) {
-      return fail(shortError(e));
-    }
-  }
+			const finding = await checkSetter(
+				{
+					step: a.step,
+					target: { name: target.name, address: to, abi: target.abi },
+					call: { data: tx.input },
+					events: txn.events || {},
+				},
+				a,
+			);
+			return { of: 'orphan', pkg: a.pkg, step: a.step, ...finding };
+		} catch (e) {
+			return fail(shortError(e));
+		}
+	}
 }

@@ -3,10 +3,10 @@ import * as viem from 'viem';
 import { DEFAULT_REGISTRY_ADDRESS } from '@usecannon/builder';
 
 type WaitForEventProps = {
-  eventName: string;
-  abi: viem.Abi;
-  rpcUrl: string;
-  expectedArgs: any;
+	eventName: string;
+	abi: viem.Abi;
+	rpcUrl: string;
+	expectedArgs: any;
 };
 
 /**
@@ -20,50 +20,50 @@ type WaitForEventProps = {
  */
 
 export const waitForEvent = ({ eventName, abi, rpcUrl, expectedArgs }: WaitForEventProps) => {
-  const event = viem.getAbiItem({ abi, name: eventName }) as viem.AbiEvent;
+	const event = viem.getAbiItem({ abi, name: eventName }) as viem.AbiEvent;
 
-  const client = viem.createPublicClient({
-    transport: viem.http(rpcUrl),
-  });
+	const client = viem.createPublicClient({
+		transport: viem.http(rpcUrl),
+	});
 
-  let timeoutId: ReturnType<typeof setTimeout>;
+	let timeoutId: ReturnType<typeof setTimeout>;
 
-  return new Promise((resolve, reject) => {
-    const onTimeout = () => reject(new Error(`Timed out waiting for ${eventName} event`));
+	return new Promise((resolve, reject) => {
+		const onTimeout = () => reject(new Error(`Timed out waiting for ${eventName} event`));
 
-    // start watching for the event
-    const unwatch = client.watchEvent({
-      address: DEFAULT_REGISTRY_ADDRESS,
-      event,
-      onLogs: async (logs) => {
-        const topics = viem.parseEventLogs({ abi, eventName, logs });
+		// start watching for the event
+		const unwatch = client.watchEvent({
+			address: DEFAULT_REGISTRY_ADDRESS,
+			event,
+			onLogs: async (logs) => {
+				const topics = viem.parseEventLogs({ abi, eventName, logs });
 
-        for (const topic of topics) {
-          // check event arguments, early return if they don't match
-          if (!_.isEqual(topic.args, expectedArgs)) continue;
+				for (const topic of topics) {
+					// check event arguments, early return if they don't match
+					if (!_.isEqual(topic.args, expectedArgs)) continue;
 
-          // unwatch the event
-          unwatch();
-          // clear the timeout
-          clearTimeout(timeoutId);
-          // resolve the promise
-          resolve(logs);
-        }
-      },
-      onError: (err) => {
-        // unwatch the event
-        unwatch();
-        // clear the timeout
-        clearTimeout(timeoutId);
-        // reject the promise
-        reject(new Error(`Error watching for ${eventName} event: ${err}`));
-      },
-    });
+					// unwatch the event
+					unwatch();
+					// clear the timeout
+					clearTimeout(timeoutId);
+					// resolve the promise
+					resolve(logs);
+				}
+			},
+			onError: (err) => {
+				// unwatch the event
+				unwatch();
+				// clear the timeout
+				clearTimeout(timeoutId);
+				// reject the promise
+				reject(new Error(`Error watching for ${eventName} event: ${err}`));
+			},
+		});
 
-    // Set the timeout and store its id for cancellation
-    // Docs say that the timeout should be max 3 minutes, but we add 2 extra minutes to be safe
-    // Ref: https://docs.optimism.io/builders/app-developers/bridging/messaging#for-l1-to-l2-transactions
-    const waitTime = 180000 + 120000; // 3 + 2 = 5 minutes
-    timeoutId = setTimeout(onTimeout, waitTime);
-  });
+		// Set the timeout and store its id for cancellation
+		// Docs say that the timeout should be max 3 minutes, but we add 2 extra minutes to be safe
+		// Ref: https://docs.optimism.io/builders/app-developers/bridging/messaging#for-l1-to-l2-transactions
+		const waitTime = 180000 + 120000; // 3 + 2 = 5 minutes
+		timeoutId = setTimeout(onTimeout, waitTime);
+	});
 };

@@ -200,7 +200,7 @@ Actions execute based on dependency order (resolved from template syntax), not f
 ```toml
 # These can be in any order - Cannon resolves dependencies from templates
 [invoke.init]
-target = ["<%= contracts.Token.address %>"]  # Depends on deploy.Token
+target = ["<%= contracts.Token.address %>"] # Depends on deploy.Token
 
 [deploy.Token]
 artifact = "Token"

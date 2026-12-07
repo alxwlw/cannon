@@ -21,54 +21,54 @@ echo "Transactions complete."
 `;
 
 export const createRenderer = () =>
-  new Transform({
-    objectMode: true,
-    construct(cb) {
-      this.push(header); // Bash script header
-      return cb();
-    },
-    transform(line, _, cb) {
-      const title = `[${line.type}.${line.label}]`;
+	new Transform({
+		objectMode: true,
+		construct(cb) {
+			this.push(header); // Bash script header
+			return cb();
+		},
+		transform(line, _, cb) {
+			const title = `[${line.type}.${line.label}]`;
 
-      if (!line.result) {
-        // Logging non-transaction steps
-        this.push(`# ${'  '.repeat(line.depth)}${title}${EOL}`);
-      }
+			if (!line.result) {
+				// Logging non-transaction steps
+				this.push(`# ${'  '.repeat(line.depth)}${title}${EOL}`);
+			}
 
-      for (const { to, input, value } of line.txns) {
-        // Start building the `cast send` command
-        let command = 'cast send';
+			for (const { to, input, value } of line.txns) {
+				// Start building the `cast send` command
+				let command = 'cast send';
 
-        // Add `--to` if present (for non-deployment transactions)
-        if (to) {
-          command += ` ${to}`;
-        }
+				// Add `--to` if present (for non-deployment transactions)
+				if (to) {
+					command += ` ${to}`;
+				}
 
-        // Add `--value` if a value is specified
-        if (value) {
-          command += ` --value ${value}`;
-        }
+				// Add `--value` if a value is specified
+				if (value) {
+					command += ` --value ${value}`;
+				}
 
-        // Add private key and RPC URL from environment variables
-        command += ' --private-key $PRIVATE_KEY --rpc-url $RPC_URL';
+				// Add private key and RPC URL from environment variables
+				command += ' --private-key $PRIVATE_KEY --rpc-url $RPC_URL';
 
-        if (!to) {
-          command += ' --create';
-        }
+				if (!to) {
+					command += ' --create';
+				}
 
-        // Add calldata
-        command += ` ${input}`;
+				// Add calldata
+				command += ` ${input}`;
 
-        // Log the title and command
-        const indent = '  '.repeat(line.depth);
-        this.push(`${indent}echo "Executing: ${title}"${EOL}`);
-        this.push(`${indent}${command}${EOL}${EOL}`);
-      }
+				// Log the title and command
+				const indent = '  '.repeat(line.depth);
+				this.push(`${indent}echo "Executing: ${title}"${EOL}`);
+				this.push(`${indent}${command}${EOL}${EOL}`);
+			}
 
-      return cb();
-    },
-    flush(cb) {
-      this.push(footer); // Bash script footer
-      return cb();
-    },
-  });
+			return cb();
+		},
+		flush(cb) {
+			this.push(footer); // Bash script footer
+			return cb();
+		},
+	});

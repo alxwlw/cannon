@@ -10,64 +10,73 @@ export const HASH = `0x${'11'.repeat(32)}`;
 export const OTHER_HASH = `0x${'22'.repeat(32)}`;
 
 export function signature(over: Partial<SignatureRow> = {}): SignatureRow {
-  return { safeTxHash: HASH, signer: OWNER_A, kind: 'ecdsa', owner: true, accepted: true, ...over };
+	return { safeTxHash: HASH, signer: OWNER_A, kind: 'ecdsa', owner: true, accepted: true, ...over };
 }
 
 export function batch(over: Partial<SafeBatchStage> = {}): SafeBatchStage {
-  return {
-    kind: 'batch',
-    safe: SAFE,
-    nonce: '7',
-    calls: [
-      {
-        step: 'invoke.setValue',
-        to: TARGET,
-        contract: 'fixture',
-        value: '5',
-        data: '0xdeadbeef',
-        func: 'setValue',
-        args: ['42'],
-      },
-    ],
-    tx: {
-      to: TARGET,
-      value: '5',
-      data: '0xdeadbeef',
-      operation: 0,
-      safeTxGas: '0',
-      baseGas: '0',
-      gasPrice: '0',
-      gasToken: '0x0000000000000000000000000000000000000000',
-      refundReceiver: '0x0000000000000000000000000000000000000000',
-      nonce: '7',
-    },
-    domainHash: `0x${'aa'.repeat(32)}`,
-    messageHash: `0x${'bb'.repeat(32)}`,
-    safeTxHash: HASH,
-    signatures: [signature(), signature({ signer: OWNER_B })],
-    approvedOnChain: [],
-    confirmations: 2,
-    threshold: 2,
-    propose: `cast safe propose ${SAFE} ${TARGET} --data 0xdeadbeef --value 5 --operation call --nonce 7 --rpc-url "$RPC_URL"`,
-    ...over,
-  };
+	return {
+		kind: 'batch',
+		safe: SAFE,
+		nonce: '7',
+		calls: [
+			{
+				step: 'invoke.setValue',
+				to: TARGET,
+				contract: 'fixture',
+				value: '5',
+				data: '0xdeadbeef',
+				func: 'setValue',
+				args: ['42'],
+			},
+		],
+		tx: {
+			to: TARGET,
+			value: '5',
+			data: '0xdeadbeef',
+			operation: 0,
+			safeTxGas: '0',
+			baseGas: '0',
+			gasPrice: '0',
+			gasToken: '0x0000000000000000000000000000000000000000',
+			refundReceiver: '0x0000000000000000000000000000000000000000',
+			nonce: '7',
+		},
+		domainHash: `0x${'aa'.repeat(32)}`,
+		messageHash: `0x${'bb'.repeat(32)}`,
+		safeTxHash: HASH,
+		signatures: [signature(), signature({ signer: OWNER_B })],
+		approvedOnChain: [],
+		confirmations: 2,
+		threshold: 2,
+		propose: `cast safe propose ${SAFE} ${TARGET} --data 0xdeadbeef --value 5 --operation call --nonce 7 --rpc-url "$RPC_URL"`,
+		...over,
+	};
 }
 
 export function signerStage(over: Partial<SignerStage> = {}): SignerStage {
-  return {
-    kind: 'signer',
-    signer: EOA,
-    calls: [{ step: 'invoke.fromEoa', to: TARGET, value: '0', data: '0xcafe' }],
-    ...over,
-  };
+	return {
+		kind: 'signer',
+		signer: EOA,
+		calls: [{ step: 'invoke.fromEoa', to: TARGET, value: '0', data: '0xcafe' }],
+		...over,
+	};
 }
 
 export function safeReport(over: Partial<SafeReport> = {}): SafeReport {
-  return {
-    safes: [{ address: SAFE, version: '1.4.1', threshold: 2, owners: [OWNER_A, OWNER_B, EOA], nonce: '7', multiSend: null }],
-    stages: [batch()],
-    unknownSignatures: [],
-    errors: [],
-    ...over,
-  };
+	return {
+		safes: [
+			{
+				address: SAFE,
+				version: '1.4.1',
+				threshold: 2,
+				owners: [OWNER_A, OWNER_B, EOA],
+				nonce: '7',
+				multiSend: null,
+			},
+		],
+		stages: [batch()],
+		unknownSignatures: [],
+		errors: [],
+		...over,
+	};
 }

@@ -1,11 +1,17 @@
 // prevent dumb bugs
 if (!Object.prototype.hasOwnProperty.call(BigInt.prototype, 'toJSON')) {
-  (BigInt.prototype as any).toJSON = function () {
-    return this.toString();
-  };
+	(BigInt.prototype as any).toJSON = function () {
+		return this.toString();
+	};
 }
 
-export { createInitialContext, build, getArtifacts, addOutputsToContext, getOutputs } from './builder';
+export {
+	createInitialContext,
+	build,
+	getArtifacts,
+	addOutputsToContext,
+	getOutputs,
+} from './builder';
 export { mergeTemplateAccesses } from './access-recorder';
 export { registerAction, ActionKinds } from './actions';
 export type { CannonAction, RawChainDefinition } from './actions';
@@ -21,11 +27,11 @@ export { CannonRegistry, OnChainRegistry, InMemoryRegistry, FallbackRegistry } f
 export { setBuilderLogger, type Logger } from './logger';
 export * from './package';
 export {
-  CANNON_CHAIN_ID,
-  getCannonRepoRegistryUrl,
-  BUILD_VERSION,
-  DEFAULT_REGISTRY_CONFIG,
-  DEFAULT_REGISTRY_ADDRESS,
+	CANNON_CHAIN_ID,
+	getCannonRepoRegistryUrl,
+	BUILD_VERSION,
+	DEFAULT_REGISTRY_CONFIG,
+	DEFAULT_REGISTRY_ADDRESS,
 } from './constants';
 export * from './ipfs';
 export * from './access-recorder';

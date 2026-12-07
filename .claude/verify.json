@@ -1,22 +1,22 @@
 {
-  "version": 1,
-  "base": "dev",
-  "push": "required",
-  "setup": "pnpm install --frozen-lockfile && git submodule update --init --recursive && pnpm --filter @usecannon/builder run build",
-  "projects": [
-    { "name": "@usecannon/builder", "path": "packages/builder" },
-    { "name": "@usecannon/cli", "path": "packages/cli" },
-    { "name": "@usecannon/registry", "path": "packages/registry" },
-    { "name": "hardhat-cannon", "path": "packages/hardhat-cannon" }
-  ],
-  "workspace": [
-    "NODE_OPTIONS=--max-old-space-size=8196 pnpm lint",
-    "PROTO_TRUSTED_PATHS=\"$PWD\" pnpm exec stack check",
-    "node --test scripts/check-pack.test.mjs",
-    "~/.claude/skills/review-task/scripts/cite-check \"$(git merge-base HEAD origin/dev)\""
-  ],
-  "project": {
-    "build": "pnpm --filter '{project}...' run --if-present build",
-    "test": "pnpm --filter '{project}' run --if-present test"
-  }
+	"version": 1,
+	"base": "dev",
+	"push": "required",
+	"setup": "pnpm install --frozen-lockfile && git submodule update --init --recursive && pnpm --filter @usecannon/builder run build",
+	"projects": [
+		{ "name": "@usecannon/builder", "path": "packages/builder" },
+		{ "name": "@usecannon/cli", "path": "packages/cli" },
+		{ "name": "@usecannon/registry", "path": "packages/registry" },
+		{ "name": "hardhat-cannon", "path": "packages/hardhat-cannon" }
+	],
+	"workspace": [
+		"NODE_OPTIONS=--max-old-space-size=8196 pnpm lint",
+		"PROTO_TRUSTED_PATHS=\"$PWD\" pnpm exec stack check",
+		"node --test scripts/check-pack.test.mjs",
+		"~/.claude/skills/review-task/scripts/cite-check \"$(git merge-base HEAD origin/dev)\""
+	],
+	"project": {
+		"build": "pnpm --filter '{project}...' run --if-present build",
+		"test": "pnpm --filter '{project}' run --if-present test"
+	}
 }
