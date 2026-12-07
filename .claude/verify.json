@@ -11,6 +11,7 @@
   ],
   "workspace": [
     "NODE_OPTIONS=--max-old-space-size=8196 pnpm lint",
+    "node --test scripts/check-pack.test.mjs",
     "~/.claude/skills/review-task/scripts/cite-check \"$(git merge-base HEAD origin/dev)\""
   ],
   "project": {
