@@ -9,10 +9,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   test-e2e:
     name: test-e2e (node ${{ matrix.node }})
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
     continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
@@ -41,13 +45,12 @@ jobs:
           version: v1.10.0
       - run: forge --version
 
-      - name: Cache used IPFS files
-        uses: actions/cache@v4
+      - name: Restore the cache of used IPFS files
+        uses: actions/cache/restore@v4
         with:
           key: cannon-ipfs-cache_${{ runner.os }}-${{ github.job }}-${{ matrix.node }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: cannon-ipfs-cache_
           path: ${{ env.CANNON_DIRECTORY }}/ipfs_cache
-          save-always: true
 
       - run: |
           pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon --filter './examples/*'
@@ -61,3 +64,10 @@ jobs:
           CANNON_E2E_RPC_URL_SEPOLIA: ${{ secrets.CANNON_E2E_RPC_URL_SEPOLIA }}
           CANNON_E2E_RPC_URL_BASE: ${{ secrets.CANNON_E2E_RPC_URL_BASE }}
           CANNON_ETHERSCAN_API_KEY: ${{ secrets.CANNON_ETHERSCAN_API_KEY }}
+
+      - name: Save the cache of used IPFS files
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          key: cannon-ipfs-cache_${{ runner.os }}-${{ github.job }}-${{ matrix.node }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.CANNON_DIRECTORY }}/ipfs_cache
