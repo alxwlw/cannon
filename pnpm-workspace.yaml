@@ -1,3 +1,24 @@
 packages:
   - 'packages/*'
   - 'examples/*'
+
+# pnpm 10 did not run dependency build scripts (no onlyBuiltDependencies); false keeps that on pnpm 12.
+allowBuilds:
+  '@parcel/watcher': false
+  '@sentry/cli': false
+  'bufferutil': false
+  'contentlayer': false
+  'cypress': false
+  'es5-ext': false
+  'esbuild': false
+  'keccak': false
+  'msgpackr-extract': false
+  'protobufjs': false
+  'redis-memory-server': false
+  'secp256k1': false
+  'sharp': false
+  'utf-8-validate': false
+  'web3': false
+  'web3-bzz': false
+  'web3-shh': false
+  'workerd': false
