@@ -38,15 +38,10 @@ jobs:
           version: v1.10.0
       - run: forge --version
 
-      # hardhat 2 in @usecannon/registry cannot download the solc list under Node 24+ (HH502); its tests run on Node 22 until they move to forge (#8)
       - run: |
           pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon --filter './examples/*'
           pnpm build
-          if [ "${{ matrix.node }}" = "22" ]; then
-            pnpm test
-          else
-            pnpm --filter @usecannon/builder --filter @usecannon/cli run test
-          fi
+          pnpm test
 
   e2e:
     name: e2e (node ${{ matrix.node }})
