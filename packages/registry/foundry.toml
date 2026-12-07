@@ -1,8 +1,27 @@
 [profile.default]
 src = 'contracts'
+test = 'test'
 out = 'out'
-libs = ['lib']
+libs = []
+auto_detect_remappings = false
 fs_permissions = [{ access = "read", path = "./"}]
 public_source_code = true
+# Byte-identical to the former hardhat build: same solc, optimizer and evmVersion, and no remappings.
+# Imports resolve through the @synthetixio, @openzeppelin and forge-std links in this directory,
+# so the metadata (source names, settings.remappings) matches too. test/Bytecode.t.sol pins it.
+optimizer = true
+optimizer_runs = 200
+evm_version = 'paris'
+bytecode_hash = 'ipfs'
+cbor_metadata = true
 
-# See more config options https://github.com/foundry-rs/foundry/tree/master/config
+additional_compiler_profiles = [
+  { name = "proxy", optimizer = false, evm_version = "london" },
+]
+compilation_restrictions = [
+  { paths = "contracts/Proxy.sol", version = "=0.8.17", evm_version = "london" },
+]
+
+[lint]
+# forge-lint warns on the audited contracts, which this package does not change
+lint_on_build = false

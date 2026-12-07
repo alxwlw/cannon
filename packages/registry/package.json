@@ -5,7 +5,8 @@
   "description": "Contract registry for Cannon images",
   "scripts": {
     "clean": "rm -rf ./cache ./artifacts ./typechain-types",
-    "test": "hardhat compile && hardhat --network hardhat test",
+    "build": "forge build",
+    "test": "forge test",
     "coverage": "hardhat coverage"
   },
   "repository": {
@@ -33,6 +34,7 @@
     "chai": "4.3.6",
     "dotenv": "16.0.1",
     "ethers": "5.7.1",
+    "forge-std": "github:foundry-rs/forge-std#v1.17.0",
     "hardhat": "^2.22.3",
     "hardhat-cannon": "2.21.0",
     "hardhat-contract-sizer": "^2.7.0",
