@@ -16,6 +16,10 @@ test('packRoots groups dist by two segments', () => {
   );
 });
 
+test('packRoots keeps a file directly under dist/ as the dist root', () => {
+  assert.deepEqual(packRoots(['dist/index.js', 'dist/src/a.js']), ['dist', 'dist/src']);
+});
+
 test('entry points present pass', () => {
   const r = checkPackage({
     manifest: { main: 'dist/src/index.js', types: 'dist/src/index.d.ts', bin: { cannon: 'bin/cannon.js' } },
@@ -52,8 +56,19 @@ test('bin as a string', () => {
 });
 
 test('workspace: dependency fails', () => {
-  const r = checkPackage({ manifest: { dependencies: { foo: 'workspace:*', bar: '^1.0.0' } }, files: [] });
-  assert.deepEqual(r.errors, ['dependency foo: workspace:* is a workspace: specifier']);
+  const r = checkPackage({
+    manifest: {
+      dependencies: { foo: 'workspace:*', bar: '^1.0.0' },
+      optionalDependencies: { qux: 'workspace:~' },
+      peerDependencies: { baz: 'workspace:^' },
+    },
+    files: [],
+  });
+  assert.deepEqual(r.errors, [
+    'dependency foo: workspace:* is a workspace: specifier',
+    'dependency qux: workspace:~ is a workspace: specifier',
+    'dependency baz: workspace:^ is a workspace: specifier',
+  ]);
 });
 
 test('missing reference root fails', () => {
@@ -198,6 +213,60 @@ test('a cli depending on another builder version exits 1 with a pair error', () 
     const r = run([pack, ref]);
     assert.equal(r.status, 1);
     assert.match(r.stdout, /error: pair: cli depends on npm:@alxwlw\/cannon-builder@0\.0\.0-x/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a reference with an error instead of a pack list fails', () => {
+  const { tmp, pack, ref } = makeDirs();
+  try {
+    fs.writeFileSync(path.join(ref, 'builder.pack.json'), JSON.stringify({ error: { code: 'ETARGET' } }));
+    const r = run([pack, ref]);
+    assert.equal(r.status, 1);
+    assert.match(r.stdout + r.stderr, /cannot read .*builder\.pack\.json: no files in the pack list/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a pack dir with an empty pack list fails', () => {
+  const { tmp, pack, ref } = makeDirs();
+  try {
+    fs.writeFileSync(path.join(pack, 'cli.pack.json'), '[]');
+    const r = run([pack, ref]);
+    assert.equal(r.status, 1);
+    assert.match(r.stdout + r.stderr, /cannot read .*cli\.pack\.json: no files in the pack list/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('the report line counts added before removed', () => {
+  const { tmp, pack, ref } = makeDirs();
+  try {
+    // pack has 4 cli files; the reference shares package.json and drops the rest, adds two of its own
+    fs.writeFileSync(
+      path.join(ref, 'cli.pack.json'),
+      packJson('@alxwlw/cannon-cli', '2.26.1-nonce.4', ['package.json', 'dist/src/index.js', 'dist/src/old1.js', 'dist/src/old2.js'])
+    );
+    const r = run([pack, ref]);
+    assert.match(r.stdout, /@alxwlw\/cannon-cli@0\.0\.0-pack: 4 files; reference 2\.26\.1-nonce\.4: \+2 -2/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('errors appear in the step summary', () => {
+  const { tmp, pack, ref } = makeDirs({ cliFiles: ['package.json', 'dist/src/index.js', 'dist/src/index.d.ts'] });
+  try {
+    const summary = path.join(tmp, 'summary.md');
+    const r = run([pack, ref], { GITHUB_STEP_SUMMARY: summary });
+    assert.equal(r.status, 1);
+    assert.match(
+      fs.readFileSync(summary, 'utf8'),
+      /- error: @alxwlw\/cannon-cli: bin\.cannon bin\/cannon\.js is not in the tarball/
+    );
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
