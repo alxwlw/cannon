@@ -5,6 +5,7 @@
     "strict": true,
     "esModuleInterop": true,
     "outDir": "dist",
+    "rootDir": "./scripts",
     "declaration": true
   },
   "include": [

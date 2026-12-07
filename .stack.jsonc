@@ -9,7 +9,7 @@
 		},
 		{
 			"file": ".oxlintrc.json",
-			"reason": "Linting stays on eslint 8 until the move to oxlint, which removes this exception."
+			"reason": "The config carries the former eslint rules over one for one, and extending the preset of @alxwlw/oxlint-config/node would add 1586 findings."
 		},
 		{
 			"file": ".editorconfig",

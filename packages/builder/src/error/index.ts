@@ -61,6 +61,7 @@ export async function handleTxnError(
   err: any,
   txnData?: viem.PrepareTransactionRequestParameters
 ): Promise<any> {
+  // oxlint-disable-next-line no-unsafe-optional-chaining -- the `as` cast hid the optional chain from eslint; kept as is, to be fixed separately
   if (err instanceof CannonTraceError || (err?.toString() as string).includes('CannonTraceError')) {
     // error already parsed
     debug('skipping trace of error because already processed', err.toString());

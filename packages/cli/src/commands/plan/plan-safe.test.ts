@@ -139,6 +139,7 @@ describe('plan() on a Safe of the chain', () => {
       },
     ]);
     expect(report.safe?.stages).toHaveLength(1);
+    // oxlint-disable-next-line no-unsafe-optional-chaining -- the `as` cast hid the optional chain from eslint; kept as is, to be fixed separately
     const [b] = report.safe?.stages as any[];
     expect(b.kind).toBe('batch');
     expect(b.nonce).toBe('4');
@@ -180,8 +181,10 @@ describe('plan() on a Safe of the chain', () => {
     );
     expect(fork).not.toHaveBeenCalled();
     const ok = await plan(options({ ...ref, safeNonce: 3n }), await fixtureSources(lurl, storage));
+    // oxlint-disable-next-line no-unsafe-optional-chaining -- the `as` cast hid the optional chain from eslint; kept as is, to be fixed separately
     expect((ok.safe?.stages[0] as any).nonce).toBe('3');
     const chainNonce = await plan(options(ref), await fixtureSources(lurl, storage));
+    // oxlint-disable-next-line no-unsafe-optional-chaining -- the `as` cast hid the optional chain from eslint; kept as is, to be fixed separately
     expect((chainNonce.safe?.stages[0] as any).nonce).toBe('3');
     expect(chainNonce.safe?.safes[0].nonce).toBe('3');
   }, 120_000);

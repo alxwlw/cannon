@@ -34,9 +34,9 @@ This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections 
 
 - `pnpm test` - Run the tests of the fork's packages (@usecannon/builder, @usecannon/cli, @usecannon/registry; lsp, skill and hardhat-cannon have none)
 - `pnpm lint` - Run both JavaScript and Solidity linting
-- `pnpm lint:js` - Lint TypeScript/JavaScript files with eslint
+- `pnpm lint:js` - Lint TypeScript/JavaScript files with oxlint (the eslint rules carried over, `--type-aware`)
 - `pnpm lint:sol` - Lint Solidity files with solhint
-- `pnpm lint:fix` - Auto-fix linting issues for both JS and Solidity
+- `pnpm lint:fix` - Auto-fix linting issues with oxlint and prettier
 
 ### Package Management
 
