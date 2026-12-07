@@ -40,9 +40,9 @@ export abstract class CannonRegistry {
 	}
 
 	// in general a "catchall" is that if the fullPackageRef is an ipfs url (ex. ipfs://Qm..) , then that is a direct service resolve.
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	async getUrl(
 		serviceRef: string,
+		// eslint-disable-next-line @typescript-eslint/no-unused-vars
 		chainId: number,
 	): Promise<{ url: string | null; mutability: 'version' | 'tag' | '' }> {
 		return { url: getIpfsUrl(serviceRef), mutability: '' };
