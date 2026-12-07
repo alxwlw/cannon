@@ -17,10 +17,10 @@ REPORT_GAS=true npx hardhat test
 npx hardhat coverage
 npx hardhat run scripts/deploy.ts
 TS_NODE_FILES=true npx ts-node scripts/deploy.ts
-npx oxlint
-npx oxlint --fix
-npx oxfmt --check .
-npx oxfmt .
+pnpm -w lint:js
+pnpm -w lint:fix
+pnpm -w format:check
+pnpm -w format
 npx solhint 'contracts/**/*.sol'
 npx solhint 'contracts/**/*.sol' --fix
 ```
