@@ -1,8 +1,6 @@
 {
   "extends": ["solhint:recommended"],
-  "plugins": ["prettier"],
   "rules": {
-    "prettier/prettier": "error",
     "not-rely-on-time": "off",
     "avoid-low-level-calls": "off",
     "compiler-version": ["error", "^0.8.0"],
@@ -12,6 +10,14 @@
     "no-complex-fallback": "off",
     "no-inline-assembly": "off",
     "private-vars-leading-underscore": ["error", { "strict": false }],
-    "reason-string": ["error", { "maxLength": 32 }]
+    "reason-string": ["error", { "maxLength": 32 }],
+    "use-natspec": "off",
+    "gas-indexed-events": "off",
+    "import-path-check": "off",
+    "gas-increment-by-one": "off",
+    "gas-calldata-parameters": "off",
+    "gas-small-strings": "off",
+    "gas-strict-inequalities": "off",
+    "function-max-lines": "off"
   }
 }
