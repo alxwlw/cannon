@@ -12,6 +12,10 @@
 			"reason": "Linting stays on eslint 8 until the move to oxlint, which removes this exception."
 		},
 		{
+			"file": ".editorconfig",
+			"reason": "Sources keep upstream's 2-space indentation, and the canon's tab indentation would put editors at odds with prettier until the formatter moves to oxfmt."
+		},
+		{
 			"file": "tsconfig.options.json",
 			"reason": "Packages keep their own tsconfig.json (ES2020/ES2021, commonjs) instead of the shared preset."
 		},

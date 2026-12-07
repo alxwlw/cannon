@@ -38,9 +38,7 @@
         "prettier/prettier": [
           "error",
           {
-            "singleQuote": true,
-            "useTabs": false,
-            "tabWidth": 2
+            "singleQuote": true
           }
         ],
         "no-mixed-spaces-and-tabs": [
