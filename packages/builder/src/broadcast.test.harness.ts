@@ -12,6 +12,7 @@ export const CHAIN: viem.Chain = { ...mainnet, id: 6343 };
 export const PRIVATE_KEY = '0x1111111111111111111111111111111111111111111111111111111111111111';
 export const TX_HASH = `0x${'ab'.repeat(32)}` as viem.Hash;
 export const TARGET = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as viem.Address;
+export const BLOCK_TIMESTAMP = '0x6553f100';
 export const REAL_BLOCK_HASH = `0x${'cd'.repeat(32)}` as viem.Hash;
 // what MegaETH reports on the receipt of a preconfirmed transaction whose block is not sealed yet
 export const PLACEHOLDER_BLOCK_HASH = `0x${'f'.repeat(64)}` as viem.Hash;
@@ -37,6 +38,11 @@ export type Harness = {
   // handed out by waitForTransactionReceipt, the rest by eth_getTransactionReceipt. The last entry is
   // repeated once the queue runs dry. Empty means a sealed receipt with REAL_BLOCK_HASH right away.
   blockHashes: viem.Hash[];
+  // fields merged over the default receipt, one element per receipt read (waitForTransactionReceipt and
+  // eth_getTransactionReceipt alike); the last one repeats once the queue runs dry, empty means the defaults
+  receiptFields: Partial<viem.TransactionReceipt>[];
+  // failures eth_getBlockByHash throws, one per read
+  blockErrors: Error[];
   rawSends: viem.Hex[];
   // the request objects json-rpc signers hand to eth_sendTransaction, as the node receives them
   walletSends: Record<string, unknown>[];
@@ -70,6 +76,8 @@ export function makeHarness(
   const prepareErrors: Error[] = [];
   const receipts: viem.Hash[] = [];
   const blockHashes: viem.Hash[] = [];
+  const receiptFields: Partial<viem.TransactionReceipt>[] = [];
+  const blockErrors: Error[] = [];
   const rawSends: viem.Hex[] = [];
   const walletSends: Record<string, unknown>[] = [];
   const known = new Set<viem.Hash>();
@@ -83,8 +91,24 @@ export function makeHarness(
     if (blockHashes.length === 0) return REAL_BLOCK_HASH;
     return blockHashes.length > 1 ? blockHashes.shift()! : blockHashes[0];
   };
+  const nextReceiptFields = (): Partial<viem.TransactionReceipt> => {
+    if (receiptFields.length === 0) return {};
+    return receiptFields.length > 1 ? receiptFields.shift()! : receiptFields[0];
+  };
   const fakeReceipt = (hash: viem.Hash, blockHash: viem.Hash) =>
-    ({ transactionHash: hash, blockHash, status: 'success' } as viem.TransactionReceipt);
+    ({
+      status: 'success',
+      blockNumber: 1n,
+      gasUsed: 21000n,
+      effectiveGasPrice: 1n,
+      from: TARGET,
+      to: TARGET,
+      contractAddress: null,
+      logs: [],
+      ...nextReceiptFields(),
+      transactionHash: hash,
+      blockHash,
+    } as viem.TransactionReceipt);
 
   // retryCount: 0 — viem's transport-level retry would otherwise swallow the injected failures
   const transport = viem.custom(
@@ -119,6 +143,35 @@ export function makeHarness(
               timestamp: '0x0',
               transactions: [],
             };
+          case 'eth_getBlockByHash': {
+            const [blockHash] = params as [viem.Hash];
+            const err = blockErrors.shift();
+            if (err) throw err;
+            const zero32 = `0x${'0'.repeat(64)}`;
+            return {
+              baseFeePerGas: '0x1',
+              difficulty: '0x0',
+              extraData: '0x',
+              gasLimit: '0x1',
+              gasUsed: '0x0',
+              hash: blockHash,
+              logsBloom: `0x${'0'.repeat(512)}`,
+              miner: TARGET,
+              mixHash: zero32,
+              nonce: '0x0000000000000000',
+              number: '0x1',
+              parentHash: zero32,
+              receiptsRoot: zero32,
+              sha3Uncles: zero32,
+              size: '0x1',
+              stateRoot: zero32,
+              timestamp: BLOCK_TIMESTAMP,
+              totalDifficulty: '0x0',
+              transactions: [],
+              transactionsRoot: zero32,
+              uncles: [],
+            };
+          }
           case 'eth_maxPriorityFeePerGas':
             return priorityFee;
           case 'eth_sendRawTransaction': {
@@ -142,20 +195,30 @@ export function makeHarness(
             const [hash] = params as [viem.Hash];
             const blockHash = nextBlockHash();
             if (blockHash === MISSING_RECEIPT) return null;
+            const f = nextReceiptFields();
+            const hex = (v: bigint) => viem.numberToHex(v);
             return {
               transactionHash: hash,
               blockHash,
-              blockNumber: '0x1',
+              blockNumber: hex(f.blockNumber ?? 1n),
               transactionIndex: '0x0',
-              from: TARGET,
-              to: TARGET,
+              from: f.from ?? TARGET,
+              to: f.to === undefined ? TARGET : f.to,
               cumulativeGasUsed: '0x5208',
-              gasUsed: '0x5208',
-              effectiveGasPrice: '0x1',
-              contractAddress: null,
-              logs: [],
+              gasUsed: hex(f.gasUsed ?? 21000n),
+              effectiveGasPrice: hex(f.effectiveGasPrice ?? 1n),
+              contractAddress: f.contractAddress ?? null,
+              logs: (f.logs ?? []).map((l, i) => ({
+                ...l,
+                blockNumber: hex(l.blockNumber ?? 1n),
+                blockHash: l.blockHash ?? blockHash,
+                transactionHash: l.transactionHash ?? hash,
+                transactionIndex: '0x0',
+                logIndex: hex(BigInt(l.logIndex ?? i)),
+                removed: false,
+              })),
               logsBloom: `0x${'0'.repeat(512)}`,
-              status: '0x1',
+              status: (f.status ?? 'success') === 'success' ? '0x1' : '0x0',
               type: '0x2',
             };
           }
@@ -225,6 +288,8 @@ export function makeHarness(
     signedTxns: () => signTransaction.mock.calls.map(([tx]) => tx as viem.TransactionSerializableGeneric),
     receipts,
     blockHashes,
+    receiptFields,
+    blockErrors,
     rawSends,
     walletSends,
     known,

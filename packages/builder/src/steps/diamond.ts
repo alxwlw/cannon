@@ -2,11 +2,11 @@ import Debug from 'debug';
 import _ from 'lodash';
 import * as viem from 'viem';
 import { z } from 'zod';
-import { ARACHNID_DEFAULT_DEPLOY_ADDR, ensureArachnidCreate2Exists, makeArachnidCreate2Txn } from '../create2';
+import { deployViaArachnid } from '../create2';
 import { mergeTemplateAccesses } from '../access-recorder';
-import { parseGasLimit } from '../broadcast';
 import { ChainBuilderRuntime } from '../runtime';
 import { diamondSchema } from '../schemas';
+import { chooseSigner, sendConfirmed } from '../send';
 import { ContractArtifact, ContractMap, PackageState } from '../types';
 import { encodeDeployData, getContractDefinitionFromPath, getMergedAbiFromContractPaths } from '../util';
 import { template } from '../utils/template';
@@ -198,19 +198,21 @@ const diamondStep = {
 
     debug('the new facets', updateFacets);
 
-    const ownerSigner = await runtime.getSigner(config.diamondArgs.owner as viem.Address);
-
     // todo: what to do about the owner of the proxy changing unexpectedly?
     try {
-      const receipt = await runtime.sendTransaction(ownerSigner, {
-        to: proxyAddress,
-        data: viem.encodeFunctionData({
-          abi: (await import('../abis/diamond/DiamondWipeAndPaveFacet.json')).abi,
-          functionName: 'diamondWipeAndPave',
-          args: [updateFacets, config.diamondArgs.init, config.diamondArgs.initCalldata],
-        }),
-        gas: parseGasLimit(config.overrides?.gasLimit),
-      });
+      const { receipt } = await sendConfirmed(
+        runtime,
+        { from: config.diamondArgs.owner },
+        {
+          to: proxyAddress,
+          data: viem.encodeFunctionData({
+            abi: (await import('../abis/diamond/DiamondWipeAndPaveFacet.json')).abi,
+            functionName: 'diamondWipeAndPave',
+            args: [updateFacets, config.diamondArgs.init, config.diamondArgs.initCalldata],
+          }),
+        },
+        config.overrides?.gasLimit
+      );
       debug('got receipt', receipt);
 
       return {
@@ -241,16 +243,17 @@ async function firstTimeDeploy(
 ): Promise<ContractMap> {
   const stepName = packageState.currentLabel.split('.')[1];
 
-  const signer = await runtime.getDefaultSigner(
-    { data: viem.keccak256(viem.encodePacked(['string'], [config.salt])) as viem.Hex },
-    config.salt
-  );
+  const signer = await chooseSigner(runtime, {
+    seed: {
+      txn: { data: viem.keccak256(viem.encodePacked(['string'], [config.salt])) as viem.Hex },
+      salt: config.salt,
+    },
+  });
 
   debug('using deploy signer with address', signer.address);
 
   const outputContracts: ContractMap = {};
   // first, deploy the basic facets
-  const arachnidDeployerAddress = await ensureArachnidCreate2Exists(runtime, ARACHNID_DEFAULT_DEPLOY_ADDR);
 
   const deployContract = async function (
     contract: ContractArtifact,
@@ -283,17 +286,17 @@ async function firstTimeDeploy(
       chain: undefined,
     });
 
-    const [create2Txn, addr] = makeArachnidCreate2Txn(salt, deployData, arachnidDeployerAddress);
-    debug(`create2: deploy ${addr} by ${arachnidDeployerAddress}`);
+    const { address: addr, confirmed } = await deployViaArachnid(runtime, {
+      create2: true,
+      salt,
+      initcode: deployData,
+      signer,
+      gasLimit: config.overrides?.gasLimit,
+      ifExists: 'continue',
+    });
 
-    const bytecode = await runtime.provider.getCode({ address: addr });
-
-    if (!bytecode) {
-      const receipt = await runtime.sendTransaction(signer, {
-        ...create2Txn,
-        gas: parseGasLimit(config.overrides?.gasLimit),
-      });
-      const block = await runtime.provider.getBlock({ blockHash: receipt.blockHash });
+    if (confirmed) {
+      const { receipt, block } = confirmed;
       outputContracts[deployedContractLabel] = {
         address: addr,
         abi: contract.abi,

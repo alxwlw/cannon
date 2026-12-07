@@ -2,7 +2,8 @@ import _ from 'lodash';
 import * as viem from 'viem';
 import { validateConfig } from '../actions';
 import action from './invoke';
-import { fakeCtx, fakeRuntime } from './utils.test.helper';
+import { makeHarness, BLOCK_TIMESTAMP } from '../broadcast.test.harness';
+import { fakeCtx, stepRuntime } from './step.test.harness';
 import { PackageReference } from '../package-reference';
 import { AccessRecorderEngine } from '..';
 
@@ -49,6 +50,13 @@ describe('steps/invoke.ts', () => {
             type: 'event',
           },
           {
+            inputs: [],
+            name: 'owner',
+            outputs: [{ internalType: 'address', name: '', type: 'address' }],
+            stateMutability: 'view',
+            type: 'function',
+          },
+          {
             inputs: [
               {
                 internalType: 'address',
@@ -76,6 +84,8 @@ describe('steps/invoke.ts', () => {
       },
     },
   };
+
+  const fakeRuntime = stepRuntime(makeHarness()).runtime;
 
   describe('validate', () => {
     it('fails when not setting values', () => {
@@ -211,84 +221,87 @@ describe('steps/invoke.ts', () => {
   });
 
   describe('exec()', () => {
-    beforeEach(() => {
-      jest.mocked(fakeRuntime.sendTransaction).mockClear();
+    const woot = fakeContractInfo.contracts.Woot;
+    const somethingAbi = woot.abi.find((v) => v.type === 'function' && v.name === 'something');
+    const somethingArgs = ['foo', { bar: 'baz' }, 'foobar'];
+    const stepInfo = { ref: new PackageReference('fun:1.0.0'), currentLabel: 'invoke.something' };
+    // distinct from the target of the harness, which is the default `from` of its receipts
+    const SENDER = '0x0987098709870987098709870987098709870978';
+    const OWNER = '0x1111222233334444555566667777888899990000';
+    const FROM = '0x2222333344445555666677778888999900001111';
+
+    function setup() {
+      const h = makeHarness();
+      h.code.set(woot.address as viem.Address, '0x01');
+      return { h, ...stepRuntime(h) };
+    }
+
+    const run = (runtime: ReturnType<typeof stepRuntime>['runtime'], config: Record<string, unknown> = {}) =>
+      action.exec(
+        runtime,
+        _.merge({}, fakeContractInfo, fakeCtx),
+        { target: ['Woot'], func: 'something', args: somethingArgs, ...config } as any,
+        stepInfo
+      );
+
+    it('sends the call with the value and gas limit of the step', async () => {
+      const { h, runtime } = setup();
+
+      await run(runtime, { value: '5', overrides: { gasLimit: '150000' } });
+
+      const signed = h.signedTxns();
+      expect(signed).toHaveLength(1);
+      expect(signed[0]).toMatchObject({
+        to: woot.address,
+        data: viem.encodeFunctionData({ abi: [somethingAbi], functionName: 'something', args: somethingArgs }),
+        value: 5n,
+        gas: 150000n,
+      });
     });
 
-    // TODO: reenable once I better understand transaction event parsing in viem
-    it('works and parses all information from transaction result', async () => {
-      jest.mocked(fakeRuntime.provider.simulateContract).mockResolvedValue({ request: {} } as any);
-      jest.mocked(fakeRuntime.provider.waitForTransactionReceipt).mockResolvedValue({
-        transactionHash: '0x1234',
-        gasUsed: BigInt(0),
-        effectiveGasPrice: 0,
-        blockNumber: 0,
-        from: '0x0987098709870987098709870987098709870978',
+    it('parses the events of the receipt and writes the transaction', async () => {
+      const { h, runtime } = setup();
+      h.receiptFields.push({
+        from: SENDER,
+        gasUsed: 33000n,
+        effectiveGasPrice: 7n,
         logs: [
           {
-            blockNumber: 0,
-            blockHash: '0x',
-            transactionIndex: 0,
-            removed: false,
-            address: fakeContractInfo.contracts.Woot.address,
+            address: woot.address,
             data: '0x00000000000000000000000012341234123412341234123412341234123412340000000000000000000000005678567856785678567856785678567856785678',
-
             topics: ['0x9b147922a677a436de7b494824cce084dbfaea7af985f77b90efbb838054176a'],
-
-            transactionHash: '0x1234',
-            logIndex: 0,
           },
           {
-            blockNumber: 0,
-            blockHash: '0x',
-            transactionIndex: 0,
-            removed: false,
-            address: fakeContractInfo.contracts.Woot.address,
+            address: woot.address,
             data: '0x00000000000000000000000012341234123412341234123412341234123412340000000000000000000000006678567856785678567856785678567856785678',
-
             topics: ['0x5982b9f44b13456ee27cfabc93fb4d6bbc63639124ec74a6debe6595a2076420'],
-
-            transactionHash: '0x1234',
-            logIndex: 0,
           },
-        ],
-      } as any);
+        ] as any,
+      });
 
-      jest.mocked(fakeRuntime.provider.getBlock).mockResolvedValue({
-        timestamp: 0n,
-      } as any);
-
-      const result = await action.exec(
-        fakeRuntime,
-        _.merge({}, fakeContractInfo, fakeCtx),
-        {
-          target: ['Woot'],
-          func: 'something',
-          args: ['foo', { bar: 'baz' }, 'foobar'],
-          overrides: { gasLimit: '150000' },
-          factory: {
-            Whoof: {
-              event: 'SomethingHappened',
-              arg: 1,
-              abiOf: ['Woot', 'What'],
-              constructorArgs: ['whoot'],
-            },
-            Whoofy: {
-              event: 'SomethingElseHappened',
-              arg: 1,
-              abiOf: ['Woot', 'What'],
-              constructorArgs: ['whoot'],
-            },
+      const result = await run(runtime, {
+        overrides: { gasLimit: '150000' },
+        factory: {
+          Whoof: {
+            event: 'SomethingHappened',
+            arg: 1,
+            abiOf: ['Woot', 'What'],
+            constructorArgs: ['whoot'],
+          },
+          Whoofy: {
+            event: 'SomethingElseHappened',
+            arg: 1,
+            abiOf: ['Woot', 'What'],
+            constructorArgs: ['whoot'],
           },
         },
-        { ref: new PackageReference('fun:1.0.0'), currentLabel: 'invoke.something' }
-      );
+      });
 
       expect(result.contracts).toStrictEqual({
         Whoof: {
           address: '0x5678567856785678567856785678567856785678',
           constructorArgs: ['whoot'],
-          abi: fakeContractInfo.contracts.Woot.abi,
+          abi: woot.abi,
           contractName: '',
           deployTimestamp: '',
           deployTxnBlockNumber: '',
@@ -301,7 +314,7 @@ describe('steps/invoke.ts', () => {
         Whoofy: {
           address: '0x6678567856785678567856785678567856785678',
           constructorArgs: ['whoot'],
-          abi: fakeContractInfo.contracts.Woot.abi,
+          abi: woot.abi,
           contractName: '',
           deployTimestamp: '',
           deployTxnBlockNumber: '',
@@ -313,36 +326,72 @@ describe('steps/invoke.ts', () => {
         },
       });
 
-      expect(result.txns!.something.events.SomethingHappened[0].args).toEqual([
+      const txn = result.txns!.something;
+      expect(txn.events.SomethingHappened[0].args).toEqual([
         '0x1234123412341234123412341234123412341234',
         '0x5678567856785678567856785678567856785678',
       ]);
-      expect(result.txns!.something.events.SomethingElseHappened[0].args).toEqual([
+      expect(txn.events.SomethingElseHappened[0].args).toEqual([
         '0x1234123412341234123412341234123412341234',
         '0x6678567856785678567856785678567856785678',
       ]);
-      expect(result.txns!.something.hash).toEqual('0x1234');
-      expect(result.txns!.something.deployedOn).toEqual('invoke.something');
-
-      // pin the request handed to the pipeline: target address, encoded call data and gas limit
-      const wootSomethingAbi = fakeContractInfo.contracts.Woot.abi.find(
-        (v) => v.type === 'function' && v.name === 'something'
-      );
-      const expectedData = viem.encodeFunctionData({
-        abi: [wootSomethingAbi],
-        functionName: 'something',
-        args: ['foo', { bar: 'baz' }, 'foobar'],
+      expect(txn).toMatchObject({
+        hash: viem.keccak256(h.rawSends[0]),
+        blockNumber: '1',
+        timestamp: BigInt(BLOCK_TIMESTAMP).toString(),
+        deployedOn: 'invoke.something',
+        gasUsed: 33000,
+        gasCost: '7',
+        signer: viem.getAddress(SENDER),
       });
-      expect(fakeRuntime.sendTransaction).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          to: fakeContractInfo.contracts.Woot.address,
-          data: expectedData,
-          gas: BigInt(150000),
-        })
-      );
+    });
 
-      // try again if one of the events is unnamed in the api (changes how viem handles it)
+    it('signs with the from address of the step', async () => {
+      const { runtime, getSigner, getDefaultSigner } = setup();
+
+      await run(runtime, { from: FROM });
+
+      expect(getSigner).toHaveBeenCalledTimes(1);
+      expect(getSigner).toHaveBeenCalledWith(FROM);
+      expect(getDefaultSigner).not.toHaveBeenCalled();
+    });
+
+    it('signs with the default signer seeded by an empty transaction', async () => {
+      const { runtime, getSigner, getDefaultSigner } = setup();
+
+      await run(runtime);
+
+      expect(getDefaultSigner).toHaveBeenCalledTimes(1);
+      expect(getDefaultSigner).toHaveBeenCalledWith({}, '');
+      expect(getSigner).not.toHaveBeenCalled();
+    });
+
+    it('signs a fromCall with the owner the contract returns', async () => {
+      const { h, runtime, getSigner } = setup();
+      h.callResults.push(viem.encodeAbiParameters([{ type: 'address' }], [OWNER]));
+
+      await run(runtime, { fromCall: { func: 'owner' } });
+
+      // the default signer is chosen for the step itself; only the owner of the call is looked up by address
+      expect(getSigner).toHaveBeenCalledTimes(1);
+      expect(getSigner).toHaveBeenCalledWith(viem.getAddress(OWNER));
+      expect(h.callRequests).toHaveLength(1);
+      expect(h.callRequests[0]).toMatchObject({
+        to: woot.address,
+        data: viem.encodeFunctionData({ abi: woot.abi, functionName: 'owner' }),
+      });
+      expect(h.signedTxns()).toHaveLength(1);
+    });
+
+    it('refuses a reverted call', async () => {
+      const { h, runtime } = setup();
+      h.receiptFields.push({ status: 'reverted' });
+
+      await expect(run(runtime)).rejects.toMatchObject({ code: 'TRANSACTION_REVERTED' });
+
+      // the call was sent once, and the refusal comes before the block is read
+      expect(h.rawSends).toHaveLength(1);
+      expect(h.calls.eth_getBlockByHash).toBeUndefined();
     });
   });
 });
