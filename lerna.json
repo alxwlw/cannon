@@ -1,8 +1,0 @@
-{
-  "npmClient": "pnpm",
-  "packages": [
-    "packages/*"
-  ],
-  "exact": true,
-  "version": "2.26.1"
-}
