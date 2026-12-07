@@ -3,21 +3,21 @@
 import hre from 'hardhat';
 
 export function createSnapshot() {
-  return (hre as any).ethers.provider.send('evm_snapshot', []) as unknown as string;
+	return (hre as any).ethers.provider.send('evm_snapshot', []) as unknown as string;
 }
 
 export function restoreSnapshot(snapshotId: string) {
-  return (hre as any).ethers.provider.send('evm_revert', [snapshotId]);
+	return (hre as any).ethers.provider.send('evm_revert', [snapshotId]);
 }
 
 export function snapshotCheckpoint() {
-  let snapshotId: string;
+	let snapshotId: string;
 
-  before('create snapshot', async function () {
-    snapshotId = await createSnapshot();
-  });
+	before('create snapshot', async function () {
+		snapshotId = await createSnapshot();
+	});
 
-  after('restore snapshot', async function () {
-    await restoreSnapshot(snapshotId);
-  });
+	after('restore snapshot', async function () {
+		await restoreSnapshot(snapshotId);
+	});
 }

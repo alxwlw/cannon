@@ -1,50 +1,50 @@
 {
-  "name": "root",
-  "private": true,
-  "scripts": {
-    "preinstall": "npx only-allow pnpm",
-    "lint:js": "oxlint --type-aware --deny-warnings",
-    "lint:sol": "solhint '{packages,examples}/*/{contracts,src}/**/*.sol'",
-    "lint": "pnpm run '/^lint:(js|sol)/'",
-    "lint:fix:js": "oxlint --type-aware --fix",
-    "lint:fix:sol": "prettier --write '{packages,examples}/*/{contracts,src}/**/*.sol' --plugin=prettier-plugin-solidity",
-    "lint:fix": "pnpm run '/^lint:fix:(js|sol)/'",
-    "clean": "pnpm -r --if-present run clean",
-    "build": "pnpm -r --filter @usecannon/builder --filter @usecannon/cli --filter hardhat-cannon run clean && pnpm -r --filter @usecannon/builder --filter @usecannon/cli --filter hardhat-cannon run build",
-    "build:website": "pnpm run clean && pnpm -r --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/api --filter @usecannon/website run build",
-    "watch": "pnpm -r --parallel --filter @usecannon/builder --filter @usecannon/cli run watch",
-    "test": "pnpm -r --if-present --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon run test",
-    "docgen-md": "pnpm -r --if-present run docgen"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/usecannon/cannon.git"
-  },
-  "devDependencies": {
-    "@alxwlw/stack": "catalog:dev",
-    "oxlint": "catalog:dev",
-    "oxlint-tsgolint": "catalog:dev",
-    "prettier": "^2.5.1",
-    "prettier-plugin-solidity": "^1.4.1",
-    "react": "^18.2.0",
-    "solhint": "^3.4.1",
-    "solhint-plugin-prettier": "^0.0.5",
-    "syncpack": "^13.0.4",
-    "ts-node": "^10.9.2",
-    "typescript": "^5.8.3",
-    "wrangler": "^4.98.0"
-  },
-  "license": "GNU GPL V3.0",
-  "dependencies": {
-    "concat-md": "^0.5.1",
-    "react-multi-ref": "^1.0.2",
-    "scroll-into-view-if-needed": "^3.1.0"
-  },
-  "engineStrict": true,
-  "engines": {
-    "node": ">=22",
-    "pnpm": ">=9"
-  },
-  "packageManager": "pnpm@12.23.0",
-  "version": "0.0.1"
+	"name": "root",
+	"private": true,
+	"scripts": {
+		"preinstall": "npx only-allow pnpm",
+		"lint:js": "oxlint --type-aware --deny-warnings",
+		"lint:sol": "solhint '{packages,examples}/*/{contracts,src}/**/*.sol'",
+		"format:check": "oxfmt --check . && prettier --check --plugin=prettier-plugin-solidity '{packages,examples}/*/{contracts,src}/**/*.sol'",
+		"format": "oxfmt . && prettier --write --plugin=prettier-plugin-solidity '{packages,examples}/*/{contracts,src}/**/*.sol'",
+		"lint": "pnpm lint:js && pnpm lint:sol && pnpm format:check",
+		"lint:fix": "oxlint --type-aware --fix && pnpm format",
+		"clean": "pnpm -r --if-present run clean",
+		"build": "pnpm -r --filter @usecannon/builder --filter @usecannon/cli --filter hardhat-cannon run clean && pnpm -r --filter @usecannon/builder --filter @usecannon/cli --filter hardhat-cannon run build",
+		"build:website": "pnpm run clean && pnpm -r --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/api --filter @usecannon/website run build",
+		"watch": "pnpm -r --parallel --filter @usecannon/builder --filter @usecannon/cli run watch",
+		"test": "pnpm -r --if-present --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon run test",
+		"docgen-md": "pnpm -r --if-present run docgen"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/usecannon/cannon.git"
+	},
+	"devDependencies": {
+		"@alxwlw/stack": "catalog:dev",
+		"oxfmt": "catalog:dev",
+		"oxlint": "catalog:dev",
+		"oxlint-tsgolint": "catalog:dev",
+		"prettier": "^3.10.2",
+		"prettier-plugin-solidity": "^1.4.3",
+		"react": "^18.2.0",
+		"solhint": "^6.2.5",
+		"syncpack": "^13.0.4",
+		"ts-node": "^10.9.2",
+		"typescript": "^5.8.3",
+		"wrangler": "^4.98.0"
+	},
+	"license": "GNU GPL V3.0",
+	"dependencies": {
+		"concat-md": "^0.5.1",
+		"react-multi-ref": "^1.0.2",
+		"scroll-into-view-if-needed": "^3.1.0"
+	},
+	"engineStrict": true,
+	"engines": {
+		"node": ">=22",
+		"pnpm": ">=9"
+	},
+	"packageManager": "pnpm@12.23.0",
+	"version": "0.0.1"
 }

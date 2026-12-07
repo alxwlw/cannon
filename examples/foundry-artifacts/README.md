@@ -10,7 +10,7 @@ The keypoints to take into account in this example are:
 4. After this, you can directly include the dependencies in your `cannonfile.toml` using the `artifact` field, e.g:
 
 ```toml
- [contract.AccessManager]
- artifact = "AccessManager"
- args = ["0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"]
+[contract.AccessManager]
+artifact = "AccessManager"
+args = ["0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"]
 ```

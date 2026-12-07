@@ -14,51 +14,55 @@ import varSpec from './steps/var';
 import { ChainArtifacts, ChainBuilderContext, PackageState } from './types';
 
 export interface RawConfig {
-  description?: string;
-  depends?: string[];
+	description?: string;
+	depends?: string[];
 }
 
 export interface CannonAction<Config extends RawConfig = any> {
-  label: string;
+	label: string;
 
-  configInject: (ctx: ChainBuilderContext, config: Config, packageState: PackageState) => Config;
+	configInject: (ctx: ChainBuilderContext, config: Config, packageState: PackageState) => Config;
 
-  getState: (
-    runtime: ChainBuilderRuntime,
-    ctx: ChainBuilderContext,
-    config: Config,
-    packageState: PackageState
-  ) => Promise<any[] | null>;
+	getState: (
+		runtime: ChainBuilderRuntime,
+		ctx: ChainBuilderContext,
+		config: Config,
+		packageState: PackageState,
+	) => Promise<any[] | null>;
 
-  /**
-   * Returns a list of state keys that this operation consumes (used for dependency inference)
-   */
-  getInputs?: (config: Config, engine: AccessRecorderEngine, packageState: PackageState) => AccessComputationResult;
+	/**
+	 * Returns a list of state keys that this operation consumes (used for dependency inference)
+	 */
+	getInputs?: (
+		config: Config,
+		engine: AccessRecorderEngine,
+		packageState: PackageState,
+	) => AccessComputationResult;
 
-  /**
-   * Returns a list of state keys this operation produces (used for dependency inference)
-   */
-  getOutputs?: (config: Config, packageState: PackageState) => string[];
+	/**
+	 * Returns a list of state keys this operation produces (used for dependency inference)
+	 */
+	getOutputs?: (config: Config, packageState: PackageState) => string[];
 
-  exec: (
-    runtime: ChainBuilderRuntime,
-    ctx: ChainBuilderContext,
-    config: Config,
-    packageState: PackageState
-  ) => Promise<ChainArtifacts>;
+	exec: (
+		runtime: ChainBuilderRuntime,
+		ctx: ChainBuilderContext,
+		config: Config,
+		packageState: PackageState,
+	) => Promise<ChainArtifacts>;
 
-  importExisting?: (
-    runtime: ChainBuilderRuntime,
-    ctx: ChainBuilderContext,
-    config: Config,
-    packageState: PackageState,
-    existingKeys: string[]
-  ) => Promise<ChainArtifacts>;
+	importExisting?: (
+		runtime: ChainBuilderRuntime,
+		ctx: ChainBuilderContext,
+		config: Config,
+		packageState: PackageState,
+		existingKeys: string[],
+	) => Promise<ChainArtifacts>;
 
-  // Takes in any schema as long as the base type is ZodSchema
-  validate: z.ZodSchema;
+	// Takes in any schema as long as the base type is ZodSchema
+	validate: z.ZodSchema;
 
-  timeout?: number;
+	timeout?: number;
 }
 
 /**
@@ -80,47 +84,47 @@ export type RawChainDefinition = z.infer<typeof chainDefinitionSchema>;
  *  parses the schema and performs zod validations safely with a custom error handler
  */
 export function validateConfig(schema: z.ZodSchema, config: any) {
-  const result = schema.safeParse(config);
+	const result = schema.safeParse(config);
 
-  if (!result.success) {
-    const errors = result.error.errors;
-    handleZodErrors(errors);
-  }
+	if (!result.success) {
+		const errors = result.error.errors;
+		handleZodErrors(errors);
+	}
 
-  return result;
+	return result;
 }
 
 export function checkConfig(schema: z.ZodSchema, config: any) {
-  const result = schema.safeParse(config);
+	const result = schema.safeParse(config);
 
-  if (!result.success) {
-    return result.error.errors;
-  }
+	if (!result.success) {
+		return result.error.errors;
+	}
 
-  return null;
+	return null;
 }
 
 export function registerAction(action: CannonAction) {
-  if (typeof action.label !== 'string') {
-    throw new Error(`missing "label" property on plugin definition ${JSON.stringify(action)}`);
-  }
+	if (typeof action.label !== 'string') {
+		throw new Error(`missing "label" property on plugin definition ${JSON.stringify(action)}`);
+	}
 
-  const { label } = action;
+	const { label } = action;
 
-  if (ActionKinds[action.label]) {
-    throw new Error('action kind already declared: ' + label);
-  }
+	if (ActionKinds[action.label]) {
+		throw new Error('action kind already declared: ' + label);
+	}
 
-  ActionKinds[label] = action;
+	ActionKinds[label] = action;
 
-  (
-    chainDefinitionSchema.pick({
-      description: true,
-      keywords: true,
-      setting: true,
-      import: true,
-    }) as any
-  )[label] = { values: action.validate };
+	(
+		chainDefinitionSchema.pick({
+			description: true,
+			keywords: true,
+			setting: true,
+			import: true,
+		}) as any
+	)[label] = { values: action.validate };
 }
 
 registerAction(deploySpec);

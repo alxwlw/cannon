@@ -71,12 +71,12 @@ cannon --version
 
 Cannon CLI recognizes the following environment variables. All Cannon-specific environment variables use the `CANNON_` prefix.
 
-| Variable | Description |
-|----------|------------|
-| `CANNON_PRIVATE_KEY` | Private key for signing on-chain transactions (deploy, publish, register). Required for non-dry-run operations on real networks. |
-| `CANNON_RPC_URL` | Ethereum RPC endpoint URL for target chain. Required for non-local deployments and publish operations. |
+| Variable                   | Description                                                                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `CANNON_PRIVATE_KEY`       | Private key for signing on-chain transactions (deploy, publish, register). Required for non-dry-run operations on real networks.        |
+| `CANNON_RPC_URL`           | Ethereum RPC endpoint URL for target chain. Required for non-local deployments and publish operations.                                  |
 | `CANNON_ETHERSCAN_API_KEY` | Etherscan API key for contract verification (`cannon verify`). Required for verifying deployed contracts on Etherscan-supported chains. |
-| `CANNON_DIRECTORY` | Custom directory for Cannon package storage and build artifacts. Defaults to `~/.local/share/cannon/` if not set. |
+| `CANNON_DIRECTORY`         | Custom directory for Cannon package storage and build artifacts. Defaults to `~/.local/share/cannon/` if not set.                       |
 
 ## Quick Reference
 
@@ -185,16 +185,16 @@ Use ERB-style templates to reference values:
 
 ## Actions
 
-| Action | Description |
-|--------|-------------|
-| `deploy` | Deploy a contract |
-| `invoke` | Call a contract function |
-| `clone` | Deploy another package as a blueprint |
-| `import` | Pull data from an already-deployed package |
-| `pull` | (deprecated) Alias for import |
-| `var` | Define computed variables |
-| `router` | Create a router contract to bypass size limits (pairs well with UUPS proxy) |
-| `diamond` | Create an EIP-2535 Diamond with facets |
+| Action    | Description                                                                 |
+| --------- | --------------------------------------------------------------------------- |
+| `deploy`  | Deploy a contract                                                           |
+| `invoke`  | Call a contract function                                                    |
+| `clone`   | Deploy another package as a blueprint                                       |
+| `import`  | Pull data from an already-deployed package                                  |
+| `pull`    | (deprecated) Alias for import                                               |
+| `var`     | Define computed variables                                                   |
+| `router`  | Create a router contract to bypass size limits (pairs well with UUPS proxy) |
+| `diamond` | Create an EIP-2535 Diamond with facets                                      |
 
 ## Local Development
 
@@ -256,12 +256,12 @@ contract MyTest is Cannon {
 
 ## Storage Locations
 
-| Directory | Contents |
-|-----------|----------|
-| `~/.local/share/cannon/tags/` | Package reference files |
-| `~/.local/share/cannon/ipfs_cache/` | Cached IPFS artifacts |
-| `~/.local/share/cannon/build_results/` | Build outputs |
-| `~/.local/share/cannon/blobs/` | Large binary blobs |
+| Directory                              | Contents                |
+| -------------------------------------- | ----------------------- |
+| `~/.local/share/cannon/tags/`          | Package reference files |
+| `~/.local/share/cannon/ipfs_cache/`    | Cached IPFS artifacts   |
+| `~/.local/share/cannon/build_results/` | Build outputs           |
+| `~/.local/share/cannon/blobs/`         | Large binary blobs      |
 
 ## Common Patterns
 
@@ -343,16 +343,16 @@ The `alter` command modifies existing Cannon packages outside the regular build 
 
 ### Subcommands
 
-| Command | Description |
-|---------|-------------|
-| `import` | Import existing artifacts into a deployment step (for migrations) |
-| `set-contract-address` | Change a contract's address in the deployment |
-| `mark-complete` | Mark a deployment step as complete |
-| `mark-incomplete` | Mark a deployment step as incomplete |
-| `set-url` | Update the deployment URL reference |
-| `set-misc` | Update miscellaneous data URL |
-| `clean-unused` | Remove unused deployment states |
-| `migrate-212` | Migrate packages from version 2.12 format |
+| Command                | Description                                                       |
+| ---------------------- | ----------------------------------------------------------------- |
+| `import`               | Import existing artifacts into a deployment step (for migrations) |
+| `set-contract-address` | Change a contract's address in the deployment                     |
+| `mark-complete`        | Mark a deployment step as complete                                |
+| `mark-incomplete`      | Mark a deployment step as incomplete                              |
+| `set-url`              | Update the deployment URL reference                               |
+| `set-misc`             | Update miscellaneous data URL                                     |
+| `clean-unused`         | Remove unused deployment states                                   |
+| `migrate-212`          | Migrate packages from version 2.12 format                         |
 
 ### Example: Import existing deployment
 
@@ -416,14 +416,14 @@ For detailed information on:
 
 ## Troubleshooting
 
-| Issue | Solution |
-|-------|----------|
-| "deployment not found" | Package not published for this chain ID. Check `--chain-id` |
-| Build fails with "artifact not found" | Run `forge build` first, or check `artifact` path |
-| IPFS timeout | Check network connection, may need IPFS gateway |
-| Registry publish fails | Verify you have write permissions for the package name |
-| **Wrong chain deployed** | Always double-check `--chain-id` — deployments cannot be undone |
-| **Published incorrect package** | Registry publishes are permanent — verify version and artifacts first |
+| Issue                                 | Solution                                                              |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| "deployment not found"                | Package not published for this chain ID. Check `--chain-id`           |
+| Build fails with "artifact not found" | Run `forge build` first, or check `artifact` path                     |
+| IPFS timeout                          | Check network connection, may need IPFS gateway                       |
+| Registry publish fails                | Verify you have write permissions for the package name                |
+| **Wrong chain deployed**              | Always double-check `--chain-id` — deployments cannot be undone       |
+| **Published incorrect package**       | Registry publishes are permanent — verify version and artifacts first |
 
 ## Development Workflow
 
@@ -438,9 +438,9 @@ For detailed information on:
 
 ## Key Files
 
-| File | Purpose |
-|------|---------|
-| `cannonfile.toml` | Package definition |
-| `cannonfile.lock` | Locked dependencies |
-| `.cannon/` | Build cache (gitignored) |
-| `deployments/` | Deployment artifacts |
+| File              | Purpose                  |
+| ----------------- | ------------------------ |
+| `cannonfile.toml` | Package definition       |
+| `cannonfile.lock` | Locked dependencies      |
+| `.cannon/`        | Build cache (gitignored) |
+| `deployments/`    | Deployment artifacts     |

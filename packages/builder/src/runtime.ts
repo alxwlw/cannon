@@ -12,7 +12,12 @@ import { PackageReference } from './package-reference';
 import { traceActions } from './error';
 import { CannonLoader, IPFSLoader } from './loader';
 import { CannonRegistry } from './registry';
-import { ChainBuilderRuntimeInfo, ChainBuilderContext, ContractArtifact, DeploymentInfo } from './types';
+import {
+	ChainBuilderRuntimeInfo,
+	ChainBuilderContext,
+	ContractArtifact,
+	DeploymentInfo,
+} from './types';
 import { getExecutionSigner } from './util';
 import { withNonceManager, withoutNonceManager } from './signers';
 
@@ -20,375 +25,394 @@ const debug = Debug('cannon:builder:runtime');
 
 // true when err, or any error in its `cause` chain, carries the JSON-RPC code -32602 (invalid params)
 function isInvalidParamsError(err: unknown): boolean {
-  const seen = new Set<unknown>();
-  let current: unknown = err;
-  while (typeof current === 'object' && current !== null && !seen.has(current)) {
-    seen.add(current);
-    if ((current as { code?: unknown }).code === -32602) {
-      return true;
-    }
-    current = (current as { cause?: unknown }).cause;
-  }
-  return false;
+	const seen = new Set<unknown>();
+	let current: unknown = err;
+	while (typeof current === 'object' && current !== null && !seen.has(current)) {
+		seen.add(current);
+		if ((current as { code?: unknown }).code === -32602) {
+			return true;
+		}
+		current = (current as { cause?: unknown }).cause;
+	}
+	return false;
 }
 
 // gzip + JSON state dump with blocks, transactions and historical_states cleared; null if it cannot be decoded
 function stripStateDumpHistory(stateDump: viem.Hex): viem.Hex | null {
-  try {
-    const dump = JSON.parse(pako.ungzip(viem.hexToBytes(stateDump), { to: 'string' }));
-    if (typeof dump !== 'object' || dump === null || Array.isArray(dump)) {
-      return null;
-    }
-    dump.blocks = [];
-    dump.transactions = [];
-    dump.historical_states = null;
-    return viem.bytesToHex(pako.gzip(JSON.stringify(dump)));
-  } catch (_err) {
-    return null;
-  }
+	try {
+		const dump = JSON.parse(pako.ungzip(viem.hexToBytes(stateDump), { to: 'string' }));
+		if (typeof dump !== 'object' || dump === null || Array.isArray(dump)) {
+			return null;
+		}
+		dump.blocks = [];
+		dump.transactions = [];
+		dump.historical_states = null;
+		return viem.bytesToHex(pako.gzip(JSON.stringify(dump)));
+	} catch (_err) {
+		return null;
+	}
 }
 
 export enum Events {
-  PreStepExecute = 'pre-step-execute', // step name,
-  PostStepExecute = 'post-step-execute', // step name,
-  DeployContract = 'deploy-contract',
-  DeployTxn = 'deploy-txn',
-  DeployExtra = 'deploy-extra',
-  SkipDeploy = 'skip-deploy', // step name, error causing skip
-  ResolveDeploy = 'resolve-deploy',
-  DownloadDeploy = 'download-deploy',
-  Notice = 'notice', // used when there is some warning from the build output
-  BroadcastRetry = 'broadcast-retry', // attempt, max attempts, error, depth
+	PreStepExecute = 'pre-step-execute', // step name,
+	PostStepExecute = 'post-step-execute', // step name,
+	DeployContract = 'deploy-contract',
+	DeployTxn = 'deploy-txn',
+	DeployExtra = 'deploy-extra',
+	SkipDeploy = 'skip-deploy', // step name, error causing skip
+	ResolveDeploy = 'resolve-deploy',
+	DownloadDeploy = 'download-deploy',
+	Notice = 'notice', // used when there is some warning from the build output
+	BroadcastRetry = 'broadcast-retry', // attempt, max attempts, error, depth
 }
 
 export class CannonStorage extends EventEmitter {
-  readonly registry: CannonRegistry;
-  readonly defaultLoaderScheme: string;
-  readonly loaders: { [scheme: string]: CannonLoader };
+	readonly registry: CannonRegistry;
+	readonly defaultLoaderScheme: string;
+	readonly loaders: { [scheme: string]: CannonLoader };
 
-  constructor(registry: CannonRegistry, loaders: { [scheme: string]: CannonLoader }, defaultLoaderScheme = 'ipfs') {
-    super();
-    this.registry = registry;
-    this.defaultLoaderScheme = defaultLoaderScheme;
-    this.loaders = loaders;
-  }
+	constructor(
+		registry: CannonRegistry,
+		loaders: { [scheme: string]: CannonLoader },
+		defaultLoaderScheme = 'ipfs',
+	) {
+		super();
+		this.registry = registry;
+		this.defaultLoaderScheme = defaultLoaderScheme;
+		this.loaders = loaders;
+	}
 
-  lookupLoader(url: string) {
-    if (!url) {
-      throw new Error('url not defined');
-    }
+	lookupLoader(url: string) {
+		if (!url) {
+			throw new Error('url not defined');
+		}
 
-    const loaderScheme = url.includes(':') ? url.split(':')[0] : 'ipfs';
+		const loaderScheme = url.includes(':') ? url.split(':')[0] : 'ipfs';
 
-    if (!this.loaders[loaderScheme]) {
-      throw new Error(`loader scheme not configured: ${loaderScheme}`);
-    }
+		if (!this.loaders[loaderScheme]) {
+			throw new Error(`loader scheme not configured: ${loaderScheme}`);
+		}
 
-    return this.loaders[loaderScheme];
-  }
+		return this.loaders[loaderScheme];
+	}
 
-  getLabel() {
-    return ` registry ${this.registry.getLabel()} loader ${Object.values(this.loaders)
-      .map((loader) => loader.getLabel())
-      .join(', ')}`;
-  }
+	getLabel() {
+		return ` registry ${this.registry.getLabel()} loader ${Object.values(this.loaders)
+			.map((loader) => loader.getLabel())
+			.join(', ')}`;
+	}
 
-  async readBlob(url: string) {
-    const loader = this.lookupLoader(url);
-    const blob = await loader.read(url);
-    const loaderLabel = loader.getLabel();
-    this.emit(Events.DownloadDeploy, url, loaderLabel, 0);
-    return blob;
-  }
+	async readBlob(url: string) {
+		const loader = this.lookupLoader(url);
+		const blob = await loader.read(url);
+		const loaderLabel = loader.getLabel();
+		this.emit(Events.DownloadDeploy, url, loaderLabel, 0);
+		return blob;
+	}
 
-  putBlob(data: any) {
-    return this.loaders[this.defaultLoaderScheme].put(data);
-  }
+	putBlob(data: any) {
+		return this.loaders[this.defaultLoaderScheme].put(data);
+	}
 
-  deleteBlob(url: string) {
-    const loader = this.lookupLoader(url);
+	deleteBlob(url: string) {
+		const loader = this.lookupLoader(url);
 
-    if (loader.remove) {
-      return loader.remove(url);
-    }
-  }
+		if (loader.remove) {
+			return loader.remove(url);
+		}
+	}
 
-  async readDeploy(packageRef: string, chainId: number): Promise<DeploymentInfo | null> {
-    const registryName = this.registry.getLabel();
-    const { preset } = new PackageReference(packageRef);
+	async readDeploy(packageRef: string, chainId: number): Promise<DeploymentInfo | null> {
+		const registryName = this.registry.getLabel();
+		const { preset } = new PackageReference(packageRef);
 
-    this.emit(Events.ResolveDeploy, packageRef, preset, chainId, registryName, 0);
+		this.emit(Events.ResolveDeploy, packageRef, preset, chainId, registryName, 0);
 
-    const uri = (await this.registry.getUrl(packageRef, chainId)).url;
+		const uri = (await this.registry.getUrl(packageRef, chainId)).url;
 
-    if (!uri) return null;
+		if (!uri) return null;
 
-    const deployInfo: DeploymentInfo = await this.readBlob(uri);
+		const deployInfo: DeploymentInfo = await this.readBlob(uri);
 
-    return deployInfo;
-  }
+		return deployInfo;
+	}
 
-  async putDeploy(deployInfo: DeploymentInfo): Promise<string | null> {
-    return this.putBlob(deployInfo);
-  }
+	async putDeploy(deployInfo: DeploymentInfo): Promise<string | null> {
+		return this.putBlob(deployInfo);
+	}
 }
 
 export class ChainBuilderRuntime extends CannonStorage implements ChainBuilderRuntimeInfo {
-  provider: viem.PublicClient;
-  readonly chainId: number;
-  readonly getSigner: (addr: viem.Address) => Promise<CannonSigner>;
-  readonly getDefaultSigner: (
-    txn: Omit<viem.SendTransactionParameters, 'account' | 'chain'>,
-    salt?: string
-  ) => Promise<CannonSigner>;
-  readonly getArtifact: (name: string) => Promise<ContractArtifact>;
-  readonly snapshots: boolean;
-  readonly allowPartialDeploy: boolean;
-  readonly subpkgDepth: number;
-  readonly broadcastPolicy: BroadcastPolicy;
-  currentStep: string | null;
-  ctx: ChainBuilderContext | null;
-  private publicSourceCode: boolean | undefined;
-  private signals: { cancelled: boolean } = { cancelled: false };
-  private _gasPrice: bigint | undefined;
-  private _gasFee: bigint | undefined;
-  private _priorityGasFee: bigint | undefined;
+	provider: viem.PublicClient;
+	readonly chainId: number;
+	readonly getSigner: (addr: viem.Address) => Promise<CannonSigner>;
+	readonly getDefaultSigner: (
+		txn: Omit<viem.SendTransactionParameters, 'account' | 'chain'>,
+		salt?: string,
+	) => Promise<CannonSigner>;
+	readonly getArtifact: (name: string) => Promise<ContractArtifact>;
+	readonly snapshots: boolean;
+	readonly allowPartialDeploy: boolean;
+	readonly subpkgDepth: number;
+	readonly broadcastPolicy: BroadcastPolicy;
+	currentStep: string | null;
+	ctx: ChainBuilderContext | null;
+	private publicSourceCode: boolean | undefined;
+	private signals: { cancelled: boolean } = { cancelled: false };
+	private _gasPrice: bigint | undefined;
+	private _gasFee: bigint | undefined;
+	private _priorityGasFee: bigint | undefined;
 
-  private cleanSnapshot: any;
+	private cleanSnapshot: any;
 
-  private loadedMisc: string | null = null;
+	private loadedMisc: string | null = null;
 
-  private traceArtifacts: ChainArtifacts = {};
+	private traceArtifacts: ChainArtifacts = {};
 
-  // one per runtime: the floor of the nonces a local account without a manager of its own has taken
-  private readonly nonceManager = createNonceManager({ source: jsonRpc() });
+	// one per runtime: the floor of the nonces a local account without a manager of its own has taken
+	private readonly nonceManager = createNonceManager({ source: jsonRpc() });
 
-  misc: {
-    artifacts: { [label: string]: any };
-  };
+	misc: {
+		artifacts: { [label: string]: any };
+	};
 
-  constructor(
-    info: Omit<ChainBuilderRuntimeInfo, 'subpkgDepth'>,
-    registry: CannonRegistry,
-    loaders: { [scheme: string]: CannonLoader } = { ipfs: new IPFSLoader('') },
-    defaultLoaderScheme = 'ipfs',
-    subpkgDepth = 0
-  ) {
-    super(registry, loaders, defaultLoaderScheme);
+	constructor(
+		info: Omit<ChainBuilderRuntimeInfo, 'subpkgDepth'>,
+		registry: CannonRegistry,
+		loaders: { [scheme: string]: CannonLoader } = { ipfs: new IPFSLoader('') },
+		defaultLoaderScheme = 'ipfs',
+		subpkgDepth = 0,
+	) {
+		super(registry, loaders, defaultLoaderScheme);
 
-    if (!loaders[defaultLoaderScheme]) {
-      throw new Error('default loader scheme not provided as a loader');
-    }
+		if (!loaders[defaultLoaderScheme]) {
+			throw new Error('default loader scheme not provided as a loader');
+		}
 
-    this.provider = info.provider;
-    this.chainId = info.chainId;
-    // A node with snapshots is reverted between layers, so only its own pending count is the truth there: every
-    // local account is handed out without a manager, key signers included. On a live chain every local account
-    // without a manager takes the manager of this runtime (a derived runtime gets the signer already managed and
-    // keeps it).
-    const managed = (signer: CannonSigner) =>
-      info.snapshots ? withoutNonceManager(signer) : withNonceManager(signer, this.nonceManager);
-    const getDefaultSigner =
-      info.getDefaultSigner || _.partial(getExecutionSigner, this.provider as viem.TestClient & viem.PublicClient);
-    this.getSigner = async (addr) => managed(await info.getSigner(addr));
-    this.getDefaultSigner = async (...args) => managed(await getDefaultSigner(...args));
+		this.provider = info.provider;
+		this.chainId = info.chainId;
+		// A node with snapshots is reverted between layers, so only its own pending count is the truth there: every
+		// local account is handed out without a manager, key signers included. On a live chain every local account
+		// without a manager takes the manager of this runtime (a derived runtime gets the signer already managed and
+		// keeps it).
+		const managed = (signer: CannonSigner) =>
+			info.snapshots ? withoutNonceManager(signer) : withNonceManager(signer, this.nonceManager);
+		const getDefaultSigner =
+			info.getDefaultSigner ||
+			_.partial(getExecutionSigner, this.provider as viem.TestClient & viem.PublicClient);
+		this.getSigner = async (addr) => managed(await info.getSigner(addr));
+		this.getDefaultSigner = async (...args) => managed(await getDefaultSigner(...args));
 
-    this.getArtifact = async (n: string) => {
-      debug(`resolve artifact ${n}`);
-      if (info.getArtifact) {
-        debug('need to find artifact externally');
-        this.reportContractArtifact(n, _.cloneDeep(await info.getArtifact(n)));
-      }
+		this.getArtifact = async (n: string) => {
+			debug(`resolve artifact ${n}`);
+			if (info.getArtifact) {
+				debug('need to find artifact externally');
+				this.reportContractArtifact(n, _.cloneDeep(await info.getArtifact(n)));
+			}
 
-      return this.misc.artifacts[n] || null;
-    };
+			return this.misc.artifacts[n] || null;
+		};
 
-    this.snapshots = info.snapshots;
+		this.snapshots = info.snapshots;
 
-    this.allowPartialDeploy = info.allowPartialDeploy;
+		this.allowPartialDeploy = info.allowPartialDeploy;
 
-    this.subpkgDepth = subpkgDepth;
+		this.subpkgDepth = subpkgDepth;
 
-    this.broadcastPolicy = info.broadcastPolicy ?? DEFAULT_BROADCAST_POLICY;
+		this.broadcastPolicy = info.broadcastPolicy ?? DEFAULT_BROADCAST_POLICY;
 
-    this.misc = { artifacts: {} };
+		this.misc = { artifacts: {} };
 
-    this.currentStep = null;
-    this.ctx = null;
+		this.currentStep = null;
+		this.ctx = null;
 
-    if (info.priorityGasFee) {
-      if (!info.gasFee) {
-        throw new Error('priorityGasFee requires gasFee');
-      }
-    }
+		if (info.priorityGasFee) {
+			if (!info.gasFee) {
+				throw new Error('priorityGasFee requires gasFee');
+			}
+		}
 
-    this._gasFee = info.gasFee;
-    this._priorityGasFee = info.priorityGasFee;
+		this._gasFee = info.gasFee;
+		this._priorityGasFee = info.priorityGasFee;
 
-    if (info.gasPrice) {
-      if (info.gasFee) {
-        debug(yellow('WARNING: gasPrice is ignored when gasFee is set'));
-      } else {
-        this._gasPrice = info.gasPrice;
-      }
-    }
-  }
+		if (info.gasPrice) {
+			if (info.gasFee) {
+				debug(yellow('WARNING: gasPrice is ignored when gasFee is set'));
+			} else {
+				this._gasPrice = info.gasPrice;
+			}
+		}
+	}
 
-  cancel() {
-    this.signals.cancelled = true;
-  }
+	cancel() {
+		this.signals.cancelled = true;
+	}
 
-  get gasPrice(): bigint | undefined {
-    return this._gasPrice;
-  }
-  get gasFee(): bigint | undefined {
-    return this._gasFee;
-  }
-  get priorityGasFee(): bigint | undefined {
-    return this._priorityGasFee;
-  }
+	get gasPrice(): bigint | undefined {
+		return this._gasPrice;
+	}
+	get gasFee(): bigint | undefined {
+		return this._gasFee;
+	}
+	get priorityGasFee(): bigint | undefined {
+		return this._priorityGasFee;
+	}
 
-  // Entry point for the transactions the step implementations send themselves: applies the gas settings of this
-  // runtime and sends through the shared entry of `./send`, reporting retries as BroadcastRetry events.
-  async sendTransaction(signer: CannonSigner, request: BroadcastRequestBase): Promise<viem.TransactionReceipt> {
-    return sendTransaction(
-      {
-        signer,
-        provider: this.provider,
-        policy: this.broadcastPolicy,
-        gas: { gasPrice: this.gasPrice, gasFee: this.gasFee, priorityGasFee: this.priorityGasFee },
-        onRetry: (attempt, maxAttempts, err) => this.emit(Events.BroadcastRetry, attempt, maxAttempts, err, 0),
-      },
-      request
-    );
-  }
+	// Entry point for the transactions the step implementations send themselves: applies the gas settings of this
+	// runtime and sends through the shared entry of `./send`, reporting retries as BroadcastRetry events.
+	async sendTransaction(
+		signer: CannonSigner,
+		request: BroadcastRequestBase,
+	): Promise<viem.TransactionReceipt> {
+		return sendTransaction(
+			{
+				signer,
+				provider: this.provider,
+				policy: this.broadcastPolicy,
+				gas: { gasPrice: this.gasPrice, gasFee: this.gasFee, priorityGasFee: this.priorityGasFee },
+				onRetry: (attempt, maxAttempts, err) =>
+					this.emit(Events.BroadcastRetry, attempt, maxAttempts, err, 0),
+			},
+			request,
+		);
+	}
 
-  isCancelled() {
-    return this.signals.cancelled;
-  }
+	isCancelled() {
+		return this.signals.cancelled;
+	}
 
-  async checkNetwork() {
-    const chainId = await this.provider.getChainId();
-    if (chainId !== this.chainId) {
-      throw new Error(
-        `provider network reported chainId (${chainId}) does not match configured deployment chain id (${this.chainId})`
-      );
-    }
-  }
+	async checkNetwork() {
+		const chainId = await this.provider.getChainId();
+		if (chainId !== this.chainId) {
+			throw new Error(
+				`provider network reported chainId (${chainId}) does not match configured deployment chain id (${this.chainId})`,
+			);
+		}
+	}
 
-  async loadState(stateDump: viem.Hex): Promise<void> {
-    if (this.snapshots) {
-      debug('load state', stateDump.length);
-      const client = this.provider as viem.TestClient & viem.PublicClient;
-      try {
-        await client.loadState({ state: stateDump });
-      } catch (err) {
-        // anvil >= 1.8 does not read state dumps of older anvil and answers -32602 "Failed to decode state dump"
-        const stripped = isInvalidParamsError(err) ? stripStateDumpHistory(stateDump) : null;
-        if (stripped === null) {
-          throw err;
-        }
-        debug('load state: dump rejected with -32602, retrying without blocks, transactions and historical_states');
-        await client.loadState({ state: stripped });
-      }
-      // after loading state, sometimes block cannot be found during waitForTransactionReceipt check. So just mine a block to ensure it exists
-      await (this.provider as viem.TestClient & viem.PublicClient).mine({ blocks: 1 });
-    }
-  }
+	async loadState(stateDump: viem.Hex): Promise<void> {
+		if (this.snapshots) {
+			debug('load state', stateDump.length);
+			const client = this.provider as viem.TestClient & viem.PublicClient;
+			try {
+				await client.loadState({ state: stateDump });
+			} catch (err) {
+				// anvil >= 1.8 does not read state dumps of older anvil and answers -32602 "Failed to decode state dump"
+				const stripped = isInvalidParamsError(err) ? stripStateDumpHistory(stateDump) : null;
+				if (stripped === null) {
+					throw err;
+				}
+				debug(
+					'load state: dump rejected with -32602, retrying without blocks, transactions and historical_states',
+				);
+				await client.loadState({ state: stripped });
+			}
+			// after loading state, sometimes block cannot be found during waitForTransactionReceipt check. So just mine a block to ensure it exists
+			await (this.provider as viem.TestClient & viem.PublicClient).mine({ blocks: 1 });
+		}
+	}
 
-  async dumpState() {
-    if (this.snapshots) {
-      debug('dump state');
-      return await (this.provider as viem.TestClient & viem.PublicClient).dumpState();
-    }
+	async dumpState() {
+		if (this.snapshots) {
+			debug('dump state');
+			return await (this.provider as viem.TestClient & viem.PublicClient).dumpState();
+		}
 
-    return null;
-  }
+		return null;
+	}
 
-  async clearNode() {
-    if (this.snapshots) {
-      debug('clear node');
+	async clearNode() {
+		if (this.snapshots) {
+			debug('clear node');
 
-      // revert is assumed hardcoded to the beginning chainstate on a clearable node
-      if (this.cleanSnapshot) {
-        await (this.provider as viem.TestClient & viem.PublicClient).revert({ id: this.cleanSnapshot });
-      }
+			// revert is assumed hardcoded to the beginning chainstate on a clearable node
+			if (this.cleanSnapshot) {
+				await (this.provider as viem.TestClient & viem.PublicClient).revert({
+					id: this.cleanSnapshot,
+				});
+			}
 
-      this.cleanSnapshot = await (this.provider as viem.TestClient & viem.PublicClient).snapshot();
-    }
-  }
+			this.cleanSnapshot = await (this.provider as viem.TestClient & viem.PublicClient).snapshot();
+		}
+	}
 
-  async recordMisc() {
-    return await this.loaders[this.defaultLoaderScheme].put(this.misc);
-  }
+	async recordMisc() {
+		return await this.loaders[this.defaultLoaderScheme].put(this.misc);
+	}
 
-  async restoreMisc(url: string) {
-    if (url === this.loadedMisc) {
-      return;
-    }
+	async restoreMisc(url: string) {
+		if (url === this.loadedMisc) {
+			return;
+		}
 
-    this.misc = await this.readBlob(url);
+		this.misc = await this.readBlob(url);
 
-    this.loadedMisc = url;
-  }
+		this.loadedMisc = url;
+	}
 
-  reportContractArtifact(n: string, artifact: ContractArtifact) {
-    if (!this.publicSourceCode) {
-      delete artifact.source;
-    }
+	reportContractArtifact(n: string, artifact: ContractArtifact) {
+		if (!this.publicSourceCode) {
+			delete artifact.source;
+		}
 
-    debug('reported contract artifact', n, artifact);
+		debug('reported contract artifact', n, artifact);
 
-    this.misc.artifacts[n] = artifact;
-  }
+		this.misc.artifacts[n] = artifact;
+	}
 
-  reportOperatingContext(n: string | null, ctx: ChainBuilderContext | null) {
-    this.currentStep = n;
-    this.ctx = ctx;
-  }
+	reportOperatingContext(n: string | null, ctx: ChainBuilderContext | null) {
+		this.currentStep = n;
+		this.ctx = ctx;
+	}
 
-  updateProviderArtifacts(artifacts: ChainArtifacts) {
-    this.traceArtifacts = _.merge(this.traceArtifacts, artifacts);
-    this.provider = this.provider.extend(traceActions(this.traceArtifacts) as any);
-  }
+	updateProviderArtifacts(artifacts: ChainArtifacts) {
+		this.traceArtifacts = _.merge(this.traceArtifacts, artifacts);
+		this.provider = this.provider.extend(traceActions(this.traceArtifacts) as any);
+	}
 
-  setPublicSourceCode(isPublic: boolean) {
-    this.publicSourceCode = isPublic;
-  }
+	setPublicSourceCode(isPublic: boolean) {
+		this.publicSourceCode = isPublic;
+	}
 
-  derive(overrides: Partial<ChainBuilderRuntimeInfo>): ChainBuilderRuntime {
-    const newRuntime = new ChainBuilderRuntime(
-      { ...this, ...overrides },
-      this.registry,
-      this.loaders,
-      this.defaultLoaderScheme,
-      this.subpkgDepth + 1
-    );
+	derive(overrides: Partial<ChainBuilderRuntimeInfo>): ChainBuilderRuntime {
+		const newRuntime = new ChainBuilderRuntime(
+			{ ...this, ...overrides },
+			this.registry,
+			this.loaders,
+			this.defaultLoaderScheme,
+			this.subpkgDepth + 1,
+		);
 
-    newRuntime.signals = this.signals;
+		newRuntime.signals = this.signals;
 
-    if (!overrides.gasPrice) newRuntime._gasPrice = this.gasPrice;
-    if (!overrides.gasFee) newRuntime._gasFee = this.gasFee;
-    if (!overrides.priorityGasFee) newRuntime._priorityGasFee = this.priorityGasFee;
+		if (!overrides.gasPrice) newRuntime._gasPrice = this.gasPrice;
+		if (!overrides.gasFee) newRuntime._gasFee = this.gasFee;
+		if (!overrides.priorityGasFee) newRuntime._priorityGasFee = this.priorityGasFee;
 
-    // forward any events which come from our child
-    newRuntime.on(Events.PreStepExecute, (t, n, c, d) => this.emit(Events.PreStepExecute, t, n, c, d + 1));
-    newRuntime.on(Events.PostStepExecute, (t, n, cfg, ctx, result, d) =>
-      this.emit(Events.PostStepExecute, t, n, cfg, ctx, result, d + 1)
-    );
-    newRuntime.on(Events.DeployContract, (n, c, d) => this.emit(Events.DeployContract, n, c, d + 1));
-    newRuntime.on(Events.DeployTxn, (n, t, d) => this.emit(Events.DeployTxn, n, t, d + 1));
-    newRuntime.on(Events.DeployExtra, (n, v, d) => this.emit(Events.DeployExtra, n, v, d + 1));
-    newRuntime.on(Events.SkipDeploy, (n, e, d) => this.emit(Events.SkipDeploy, n, e, d + 1));
-    newRuntime.on(Events.ResolveDeploy, (packageName, preset, chainId, registry, d) =>
-      this.emit(Events.ResolveDeploy, packageName, preset, chainId, registry, d + 1)
-    );
-    newRuntime.on(Events.DownloadDeploy, (hash, gateway, d) => this.emit(Events.DownloadDeploy, hash, gateway, d + 1));
-    newRuntime.on(Events.Notice, (n, msg, d) => this.emit(Events.Notice, n, msg, d + 1));
-    newRuntime.on(Events.BroadcastRetry, (attempt, maxAttempts, err, d) =>
-      this.emit(Events.BroadcastRetry, attempt, maxAttempts, err, d + 1)
-    );
+		// forward any events which come from our child
+		newRuntime.on(Events.PreStepExecute, (t, n, c, d) =>
+			this.emit(Events.PreStepExecute, t, n, c, d + 1),
+		);
+		newRuntime.on(Events.PostStepExecute, (t, n, cfg, ctx, result, d) =>
+			this.emit(Events.PostStepExecute, t, n, cfg, ctx, result, d + 1),
+		);
+		newRuntime.on(Events.DeployContract, (n, c, d) =>
+			this.emit(Events.DeployContract, n, c, d + 1),
+		);
+		newRuntime.on(Events.DeployTxn, (n, t, d) => this.emit(Events.DeployTxn, n, t, d + 1));
+		newRuntime.on(Events.DeployExtra, (n, v, d) => this.emit(Events.DeployExtra, n, v, d + 1));
+		newRuntime.on(Events.SkipDeploy, (n, e, d) => this.emit(Events.SkipDeploy, n, e, d + 1));
+		newRuntime.on(Events.ResolveDeploy, (packageName, preset, chainId, registry, d) =>
+			this.emit(Events.ResolveDeploy, packageName, preset, chainId, registry, d + 1),
+		);
+		newRuntime.on(Events.DownloadDeploy, (hash, gateway, d) =>
+			this.emit(Events.DownloadDeploy, hash, gateway, d + 1),
+		);
+		newRuntime.on(Events.Notice, (n, msg, d) => this.emit(Events.Notice, n, msg, d + 1));
+		newRuntime.on(Events.BroadcastRetry, (attempt, maxAttempts, err, d) =>
+			this.emit(Events.BroadcastRetry, attempt, maxAttempts, err, d + 1),
+		);
 
-    return newRuntime;
-  }
+		return newRuntime;
+	}
 }

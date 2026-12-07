@@ -15,10 +15,10 @@ const footer = `
 `;
 
 export const createRenderer = (blockNumber: number) =>
-  new Transform({
-    objectMode: true,
-    construct(cb) {
-      const header = `
+	new Transform({
+		objectMode: true,
+		construct(cb) {
+			const header = `
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.0;
 
@@ -44,70 +44,76 @@ contract CannonDeploy is Script {
         bytes memory data;
       `;
 
-      this.push(header); // Bash script header
-      return cb();
-    },
-    transform(line, _, cb) {
-      const title = `[${line.type}.${line.label}]`;
-      const indent = '    '.repeat(2);
+			this.push(header); // Bash script header
+			return cb();
+		},
+		transform(line, _, cb) {
+			const title = `[${line.type}.${line.label}]`;
+			const indent = '    '.repeat(2);
 
-      if (!line.result) {
-        // Logging non-transaction steps
-        this.push(`${indent}// no on-chain transactions required\n`);
-      } else {
-        // Loggin txn types
-        for (const c in line.result.contracts) {
-          const fullContractPath = [...line.cloneNames, c].join('.');
-          this.push(`${indent}// > CONTRACT DEPLOYED: ${line.result.contracts[c].address}\n`);
-          this.push(
-            `${indent}addresses[keccak256("${fullContractPath}")] = address(${getAddress(
-              line.result.contracts[c].address
-            )});\n`
-          );
-          this.push(`${indent}vm.label(${getAddress(line.result.contracts[c].address)}, "${fullContractPath}");\n`);
-        }
+			if (!line.result) {
+				// Logging non-transaction steps
+				this.push(`${indent}// no on-chain transactions required\n`);
+			} else {
+				// Loggin txn types
+				for (const c in line.result.contracts) {
+					const fullContractPath = [...line.cloneNames, c].join('.');
+					this.push(`${indent}// > CONTRACT DEPLOYED: ${line.result.contracts[c].address}\n`);
+					this.push(
+						`${indent}addresses[keccak256("${fullContractPath}")] = address(${getAddress(
+							line.result.contracts[c].address,
+						)});\n`,
+					);
+					this.push(
+						`${indent}vm.label(${getAddress(line.result.contracts[c].address)}, "${fullContractPath}");\n`,
+					);
+				}
 
-        for (const t in line.result.txns) {
-          this.push(`${indent}// > TRANSACTION EXECUTED: ${Object.keys(line.result.txns[t].events).join(', ')}\n`);
-        }
+				for (const t in line.result.txns) {
+					this.push(
+						`${indent}// > TRANSACTION EXECUTED: ${Object.keys(line.result.txns[t].events).join(', ')}\n`,
+					);
+				}
 
-        for (const s in line.result.settings) {
-          this.push(
-            `${indent}settings[keccak256("${[...line.cloneNames, s].join('.')}")] = "${line.result.settings[s]}";\n`
-          );
-        }
-      }
+				for (const s in line.result.settings) {
+					this.push(
+						`${indent}settings[keccak256("${[...line.cloneNames, s].join('.')}")] = "${line.result.settings[s]}";\n`,
+					);
+				}
+			}
 
-      for (const { to, from, input, value } of line.txns) {
-        if (from) {
-          this.push(`${indent}vm.broadcast(${getAddress(from)});\n`);
-          this.push(`${indent}data = hex"${input.slice(2)}";\n`);
-        }
+			for (const { to, from, input, value } of line.txns) {
+				if (from) {
+					this.push(`${indent}vm.broadcast(${getAddress(from)});\n`);
+					this.push(`${indent}data = hex"${input.slice(2)}";\n`);
+				}
 
-        this.push('assembly {\n');
-        if (!to) {
-          this.push(`${indent}    pop(create(0, add(data, 0x20), ${input.length / 2 - 1}))\n`);
-        } else {
-          this.push(`${indent}    pop(call(gas(), ${to}, ${value}, add(data, 0x20), ${input.length / 2 - 1}, 0, 0))\n`);
-        }
+				this.push('assembly {\n');
+				if (!to) {
+					this.push(`${indent}    pop(create(0, add(data, 0x20), ${input.length / 2 - 1}))\n`);
+				} else {
+					this.push(
+						`${indent}    pop(call(gas(), ${to}, ${value}, add(data, 0x20), ${input.length / 2 - 1}, 0, 0))\n`,
+					);
+				}
 
-        this.push('}\n');
-        // Log the title and command
-        //const indent = '  '.repeat(line.depth);
-        //this.push(`${indent}echo "Executing: ${title}"${EOL}`);
-        //this.push(`${indent}${command}${EOL}${EOL}`);
-      }
+				this.push('}\n');
+				// Log the title and command
+				//const indent = '  '.repeat(line.depth);
+				//this.push(`${indent}echo "Executing: ${title}"${EOL}`);
+				//this.push(`${indent}${command}${EOL}${EOL}`);
+			}
 
-      this.push(`${indent}// ${line.phase === 'pre' ? 'START' : 'END'} ${title}${EOL}`);
+			this.push(`${indent}// ${line.phase === 'pre' ? 'START' : 'END'} ${title}${EOL}`);
 
-      if (line.phase === 'post') {
-        this.push(EOL);
-      }
+			if (line.phase === 'post') {
+				this.push(EOL);
+			}
 
-      return cb();
-    },
-    flush(cb) {
-      this.push(footer); // Bash script footer
-      return cb();
-    },
-  });
+			return cb();
+		},
+		flush(cb) {
+			this.push(footer); // Bash script footer
+			return cb();
+		},
+	});

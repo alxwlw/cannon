@@ -1,6 +1,6 @@
 # Cannon
 
-Cannon is a Hardhat plug-in inspired by Docker and Terraform. **[Visit the website](https://usecannon.com)** for more information, including documentation. 
+Cannon is a Hardhat plug-in inspired by Docker and Terraform. **[Visit the website](https://usecannon.com)** for more information, including documentation.
 
 ## Quick Start
 

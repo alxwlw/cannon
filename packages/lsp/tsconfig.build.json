@@ -1,4 +1,4 @@
 {
-  "extends": "./tsconfig",
-  "exclude": ["dist", "node_modules", "test", "**/*.test.*"]
+	"extends": "./tsconfig",
+	"exclude": ["dist", "node_modules", "test", "**/*.test.*"]
 }

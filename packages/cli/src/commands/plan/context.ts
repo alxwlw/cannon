@@ -1,13 +1,13 @@
 import _ from 'lodash';
 import {
-  addOutputsToContext,
-  ChainArtifacts,
-  ChainBuilderContext,
-  ChainDefinition,
-  createInitialContext,
-  DeploymentInfo,
-  DeploymentState,
-  StepState,
+	addOutputsToContext,
+	ChainArtifacts,
+	ChainBuilderContext,
+	ChainDefinition,
+	createInitialContext,
+	DeploymentInfo,
+	DeploymentState,
+	StepState,
 } from '@usecannon/builder';
 
 /**
@@ -18,14 +18,14 @@ import {
 
 /** One step of a definition, in the order `build()` runs them, with the context `build()` gives it. */
 export interface StepContext {
-  /** `<kind>.<label>` */
-  step: string;
-  /** The record's state of the step, `artifacts` always present; undefined when the record has no such step. */
-  recorded: StepState | undefined;
-  /** The step's own recorded artifacts, `{}` when it has none. */
-  own: ChainArtifacts;
-  /** Fresh: the initial context, the artifacts of the step's dependencies (transitively) and `own`. */
-  ctx: ChainBuilderContext;
+	/** `<kind>.<label>` */
+	step: string;
+	/** The record's state of the step, `artifacts` always present; undefined when the record has no such step. */
+	recorded: StepState | undefined;
+	/** The step's own recorded artifacts, `{}` when it has none. */
+	own: ChainArtifacts;
+	/** Fresh: the initial context, the artifacts of the step's dependencies (transitively) and `own`. */
+	ctx: ChainBuilderContext;
 }
 
 /**
@@ -33,11 +33,11 @@ export interface StepContext {
  * `artifacts` has `{}`. A new object: the record, its `state` and its steps stay as they were.
  */
 export function recordedState(record: DeploymentInfo): DeploymentState {
-  return _.mapValues(record.state ?? {}, (s) => ({ ...s, artifacts: s.artifacts ?? {} }));
+	return _.mapValues(record.state ?? {}, (s) => ({ ...s, artifacts: s.artifacts ?? {} }));
 }
 
 const initialContext = (def: ChainDefinition, record: DeploymentInfo, chainId: number) =>
-  createInitialContext(def, record.meta ?? {}, chainId, record.options ?? {});
+	createInitialContext(def, record.meta ?? {}, chainId, record.options ?? {});
 
 /**
  * The steps of `def` in its topological order (not the order of the record's keys), each with the context `build()`
@@ -47,27 +47,27 @@ const initialContext = (def: ChainDefinition, record: DeploymentInfo, chainId: n
  * step below it still sees the steps above it. The record is not mutated.
  */
 export async function* stepContexts(
-  def: ChainDefinition,
-  record: DeploymentInfo,
-  chainId: number
+	def: ChainDefinition,
+	record: DeploymentInfo,
+	chainId: number,
 ): AsyncGenerator<StepContext> {
-  const state = recordedState(record);
-  const initial = await initialContext(def, record, chainId);
-  const built = new Map<string, ChainArtifacts>();
+	const state = recordedState(record);
+	const initial = await initialContext(def, record, chainId);
+	const built = new Map<string, ChainArtifacts>();
 
-  for (const step of def.topologicalActions) {
-    const ctx = _.cloneDeep(initial);
-    const artifacts: ChainArtifacts = {};
-    for (const dep of def.getDependencies(step)) _.merge(artifacts, built.get(dep));
-    addOutputsToContext(ctx, artifacts);
+	for (const step of def.topologicalActions) {
+		const ctx = _.cloneDeep(initial);
+		const artifacts: ChainArtifacts = {};
+		for (const dep of def.getDependencies(step)) _.merge(artifacts, built.get(dep));
+		addOutputsToContext(ctx, artifacts);
 
-    const recorded: StepState | undefined = state[step];
-    const own: ChainArtifacts = recorded?.artifacts ?? {};
-    if (recorded) addOutputsToContext(ctx, own);
-    built.set(step, _.merge(artifacts, own));
+		const recorded: StepState | undefined = state[step];
+		const own: ChainArtifacts = recorded?.artifacts ?? {};
+		if (recorded) addOutputsToContext(ctx, own);
+		built.set(step, _.merge(artifacts, own));
 
-    yield { step, recorded, own, ctx };
-  }
+		yield { step, recorded, own, ctx };
+	}
 }
 
 /**
@@ -76,11 +76,11 @@ export async function* stepContexts(
  * contract the record holds.
  */
 export async function recordContext(
-  def: ChainDefinition,
-  record: DeploymentInfo,
-  chainId: number
+	def: ChainDefinition,
+	record: DeploymentInfo,
+	chainId: number,
 ): Promise<ChainBuilderContext> {
-  const ctx = await initialContext(def, record, chainId);
-  for (const s of Object.values(recordedState(record))) addOutputsToContext(ctx, s.artifacts);
-  return ctx;
+	const ctx = await initialContext(def, record, chainId);
+	for (const s of Object.values(recordedState(record))) addOutputsToContext(ctx, s.artifacts);
+	return ctx;
 }

@@ -12,59 +12,57 @@ const SentMessageEvent = 'SentMessage';
 const StoppedEvent = 'Stopped';
 
 class OptimismEmitter extends EventEmitter {
-  constructor() {
-    super();
-    this.client = null;
-    this.unwatch = null;
-  }
+	constructor() {
+		super();
+		this.client = null;
+		this.unwatch = null;
+	}
 
-  start() {
-    const event = viem.getAbiItem({
-      abi: CrossDomainMessengerABI,
-      name: SentMessageEvent,
-    });
+	start() {
+		const event = viem.getAbiItem({
+			abi: CrossDomainMessengerABI,
+			name: SentMessageEvent,
+		});
 
-    // create a public client, connected to anvil mainnet fork
-    this.client = viem.createPublicClient({
-      chain: mainnet,
-      transport: viem.http(mainnetForkRpcUrl),
-    });
+		// create a public client, connected to anvil mainnet fork
+		this.client = viem.createPublicClient({
+			chain: mainnet,
+			transport: viem.http(mainnetForkRpcUrl),
+		});
 
-    this.unwatch = this.client.watchEvent({
-      address: L1CrossDomainMessenger,
-      event,
-      onLogs: async (logs) => {
-        const topics = viem.parseEventLogs({
-          abi: CrossDomainMessengerABI,
-          eventName: SentMessageEvent,
-          logs,
-        });
+		this.unwatch = this.client.watchEvent({
+			address: L1CrossDomainMessenger,
+			event,
+			onLogs: async (logs) => {
+				const topics = viem.parseEventLogs({
+					abi: CrossDomainMessengerABI,
+					eventName: SentMessageEvent,
+					logs,
+				});
 
-        for (const topic of topics) {
-          this.emit(SentMessageEvent, topic);
-        }
+				for (const topic of topics) {
+					this.emit(SentMessageEvent, topic);
+				}
 
-        this.stop();
-      },
-      onError: (err) => {
-        // unwatch the event
-        if (this.unwatch) this.unwatch();
-        // reject the promise
-        reject(
-          new Error(`Error watching for ${SentMessageEvent} event: ${err}`)
-        );
-      },
-    });
-  }
+				this.stop();
+			},
+			onError: (err) => {
+				// unwatch the event
+				if (this.unwatch) this.unwatch();
+				// reject the promise
+				reject(new Error(`Error watching for ${SentMessageEvent} event: ${err}`));
+			},
+		});
+	}
 
-  stop() {
-    if (this.unwatch) {
-      this.unwatch();
-      this.unwatch = null;
+	stop() {
+		if (this.unwatch) {
+			this.unwatch();
+			this.unwatch = null;
 
-      this.emit(StoppedEvent);
-    }
-  }
+			this.emit(StoppedEvent);
+		}
+	}
 }
 
 module.exports = { OptimismEmitter, SentMessageEvent, StoppedEvent };

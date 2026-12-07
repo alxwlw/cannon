@@ -1,15 +1,15 @@
 {
-  "compilerOptions": {
-    "allowJs": true,
-    "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true,
-    "strict": true,
-    "resolveJsonModule": true,
-    "module": "commonjs",
-    "outDir": "./build",
-    "target": "es6",
-    "skipLibCheck": true,
-    "isolatedModules": true,
-    "lib": ["ESNext"]
-  }
+	"compilerOptions": {
+		"allowJs": true,
+		"esModuleInterop": true,
+		"allowSyntheticDefaultImports": true,
+		"strict": true,
+		"resolveJsonModule": true,
+		"module": "commonjs",
+		"outDir": "./build",
+		"target": "es6",
+		"skipLibCheck": true,
+		"isolatedModules": true,
+		"lib": ["ESNext"]
+	}
 }

@@ -9,16 +9,16 @@
  * sets it (`cannon plan` exits 2 on drift) would otherwise be reset, since `process.exit(undefined)` clears it.
  */
 export function exitAfterFlush(code?: Parameters<typeof process.exit>[0]): void {
-  const streams = [process.stdout, process.stderr];
-  let pending = streams.length;
-  const done = () => {
-    if (--pending === 0) process.exit(code ?? process.exitCode);
-  };
-  for (const stream of streams) {
-    if (stream.writable) {
-      stream.write('', done);
-    } else {
-      done();
-    }
-  }
+	const streams = [process.stdout, process.stderr];
+	let pending = streams.length;
+	const done = () => {
+		if (--pending === 0) process.exit(code ?? process.exitCode);
+	};
+	for (const stream of streams) {
+		if (stream.writable) {
+			stream.write('', done);
+		} else {
+			done();
+		}
+	}
 }

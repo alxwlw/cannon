@@ -3,77 +3,79 @@ import { DEFAULT_REGISTRY_ADDRESS, PackageReference } from '@usecannon/builder';
 import { batches } from './batches';
 
 export interface PublishData {
-  name: string;
-  version: string;
-  preset: string;
-  chainId: number;
-  deployUrl: string;
-  publisher: viem.Address;
-  metaUrl?: string;
-  feePaid?: bigint;
+	name: string;
+	version: string;
+	preset: string;
+	chainId: number;
+	deployUrl: string;
+	publisher: viem.Address;
+	metaUrl?: string;
+	feePaid?: bigint;
 }
 
 const _packagePublishEvents = viem.parseAbi([
-  'event PackagePublish(bytes32 indexed name, bytes32[] indexed tags, bytes32 variant, string url, address owner)',
-  'event PackagePublish(bytes32 indexed name, bytes32[] indexed tags, bytes32 variant, string deployUrl, string metaUrl, address owner)',
-  'event PackagePublish(bytes32 indexed name, bytes32[] indexed tag, bytes32 indexed variant, string deployUrl, string metaUrl, address owner)',
-  'event PackagePublishWithFee(bytes32 indexed name, bytes32 indexed tag, bytes32 indexed variant, string deployUrl, string metaUrl, address owner, uint256 feePaid)',
-  // 'event PackageRegistered(bytes32 indexed name, address registrant)',
-  // 'event TagPublish(bytes32 indexed name, bytes32 indexed variant, bytes32 indexed tag, bytes32 versionOfTag)', // only getting first version
+	'event PackagePublish(bytes32 indexed name, bytes32[] indexed tags, bytes32 variant, string url, address owner)',
+	'event PackagePublish(bytes32 indexed name, bytes32[] indexed tags, bytes32 variant, string deployUrl, string metaUrl, address owner)',
+	'event PackagePublish(bytes32 indexed name, bytes32[] indexed tag, bytes32 indexed variant, string deployUrl, string metaUrl, address owner)',
+	'event PackagePublishWithFee(bytes32 indexed name, bytes32 indexed tag, bytes32 indexed variant, string deployUrl, string metaUrl, address owner, uint256 feePaid)',
+	// 'event PackageRegistered(bytes32 indexed name, address registrant)',
+	// 'event TagPublish(bytes32 indexed name, bytes32 indexed variant, bytes32 indexed tag, bytes32 versionOfTag)', // only getting first version
 ]);
 
 export async function* eachPublish(client: viem.PublicClient, startBlock: number) {
-  const names = new Set<viem.Hex>();
+	const names = new Set<viem.Hex>();
 
-  const latestBlock = Number((await client.getBlockNumber()).toString());
+	const latestBlock = Number((await client.getBlockNumber()).toString());
 
-  for (const [fromBlock, toBlock] of batches(startBlock, latestBlock, 50000)) {
-    const filter = await client.createEventFilter({
-      address: DEFAULT_REGISTRY_ADDRESS,
-      events: _packagePublishEvents,
-      fromBlock: BigInt(fromBlock),
-      toBlock: BigInt(toBlock),
-    });
+	for (const [fromBlock, toBlock] of batches(startBlock, latestBlock, 50000)) {
+		const filter = await client.createEventFilter({
+			address: DEFAULT_REGISTRY_ADDRESS,
+			events: _packagePublishEvents,
+			fromBlock: BigInt(fromBlock),
+			toBlock: BigInt(toBlock),
+		});
 
-    const logs = await client.getFilterLogs({ filter });
-    for (const log of logs) {
-      if (!log.args.name) {
-        // eslint-disable-next-line no-console
-        console.error('Invalid event:', log);
-        continue;
-      }
+		const logs = await client.getFilterLogs({ filter });
+		for (const log of logs) {
+			if (!log.args.name) {
+				// eslint-disable-next-line no-console
+				console.error('Invalid event:', log);
+				continue;
+			}
 
-      try {
-        const name = viem.hexToString(log.args.name, { size: 32 });
-        const publisher = viem.getAddress(log.args.owner!);
-        const [chainId, preset] = PackageReference.parseVariant(viem.hexToString(log.args.variant!, { size: 32 }));
-        const deployUrl = (log.args as any).deployUrl || (log.args as any).url || undefined;
-        const metaUrl = (log.args as any).metaUrl || undefined;
-        const tag = (log.args as any).tag ? (log.args as any).tag : (log.args as any).tags?.[0];
-        const version = viem.hexToString(tag!, { size: 32 });
-        const feePaid = (log.args as any).feePaid || undefined;
+			try {
+				const name = viem.hexToString(log.args.name, { size: 32 });
+				const publisher = viem.getAddress(log.args.owner!);
+				const [chainId, preset] = PackageReference.parseVariant(
+					viem.hexToString(log.args.variant!, { size: 32 }),
+				);
+				const deployUrl = (log.args as any).deployUrl || (log.args as any).url || undefined;
+				const metaUrl = (log.args as any).metaUrl || undefined;
+				const tag = (log.args as any).tag ? (log.args as any).tag : (log.args as any).tags?.[0];
+				const version = viem.hexToString(tag!, { size: 32 });
+				const feePaid = (log.args as any).feePaid || undefined;
 
-        yield {
-          name,
-          version,
-          preset,
-          chainId,
-          publisher,
-          deployUrl,
-          metaUrl,
-          feePaid,
-        } satisfies PublishData;
-      } catch (err) {
-        // eslint-disable-next-line no-console
-        console.error('Invalid event:', log);
-        // eslint-disable-next-line no-console
-        console.error(err);
-        continue;
-      }
-    }
-  }
+				yield {
+					name,
+					version,
+					preset,
+					chainId,
+					publisher,
+					deployUrl,
+					metaUrl,
+					feePaid,
+				} satisfies PublishData;
+			} catch (err) {
+				// eslint-disable-next-line no-console
+				console.error('Invalid event:', log);
+				// eslint-disable-next-line no-console
+				console.error(err);
+				continue;
+			}
+		}
+	}
 
-  return names;
+	return names;
 }
 
 /** All events emitted by the Registry historically:

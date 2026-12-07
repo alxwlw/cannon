@@ -1,9 +1,6 @@
 {
 	"$schema": "./node_modules/oxlint/configuration_schema.json",
-	"plugins": [
-		"eslint",
-		"typescript"
-	],
+	"plugins": ["eslint", "typescript"],
 	"categories": {
 		"correctness": "off"
 	},
@@ -31,10 +28,7 @@
 	],
 	"overrides": [
 		{
-			"files": [
-				"**/*.ts",
-				"**/*.tsx"
-			],
+			"files": ["**/*.ts", "**/*.tsx"],
 			"rules": {
 				"for-direction": "error",
 				"no-async-promise-executor": "error",
@@ -107,10 +101,7 @@
 			}
 		},
 		{
-			"files": [
-				"examples/**",
-				"packages/hardhat-cannon/**"
-			],
+			"files": ["examples/**", "packages/hardhat-cannon/**"],
 			"rules": {
 				"no-console": "off"
 			}

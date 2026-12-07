@@ -11,29 +11,29 @@ import { printBroadcastRetry } from './broadcast-retry';
  * @returns {Promise<boolean[]>} - A promise that resolves to an array of booleans, each indicating if the package is registered in the corresponding registry.
  */
 export const isPackageRegistered = async (
-  registryProviders: { provider: viem.PublicClient; signers: CannonSigner[] }[],
-  packageRef: string,
-  contractAddress: viem.Address[]
+	registryProviders: { provider: viem.PublicClient; signers: CannonSigner[] }[],
+	packageRef: string,
+	contractAddress: viem.Address[],
 ) => {
-  const packageName = new PackageReference(packageRef).name;
+	const packageName = new PackageReference(packageRef).name;
 
-  if (contractAddress.length !== registryProviders.length) {
-    throw new Error('Registry providers and contract addresses must have the same length.');
-  }
+	if (contractAddress.length !== registryProviders.length) {
+		throw new Error('Registry providers and contract addresses must have the same length.');
+	}
 
-  const onChainRegistries = registryProviders.map(
-    ({ provider, signers }, index) =>
-      new OnChainRegistry({
-        signer: signers[0],
-        provider,
-        address: contractAddress[index],
-        onRetry: printBroadcastRetry,
-      })
-  );
+	const onChainRegistries = registryProviders.map(
+		({ provider, signers }, index) =>
+			new OnChainRegistry({
+				signer: signers[0],
+				provider,
+				address: contractAddress[index],
+				onRetry: printBroadcastRetry,
+			}),
+	);
 
-  const packageOwners = await Promise.all(
-    onChainRegistries.map((onChainRegistry) => onChainRegistry.getPackageOwner(packageName))
-  );
+	const packageOwners = await Promise.all(
+		onChainRegistries.map((onChainRegistry) => onChainRegistry.getPackageOwner(packageName)),
+	);
 
-  return !packageOwners.some((address) => viem.isAddressEqual(address, viem.zeroAddress));
+	return !packageOwners.some((address) => viem.isAddressEqual(address, viem.zeroAddress));
 };
