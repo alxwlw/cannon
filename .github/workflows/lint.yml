@@ -25,6 +25,10 @@ jobs:
         with:
           cache: pnpm
           node-version: '26'
-      - run: pnpm i --frozen-lockfile
-      # need to increase memory for the below command because apparently eslint really needs more
-      - run: NODE_OPTIONS="--max-old-space-size=8196" pnpm lint
+      - run: pnpm i --frozen-lockfile --filter root --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon --filter './examples/*'
+      - name: Lint TypeScript and JavaScript with oxlint
+        run: pnpm lint:js
+      - name: Lint Solidity with solhint
+        run: pnpm lint:sol
+      - name: Check formatting with oxfmt and prettier
+        run: pnpm format:check

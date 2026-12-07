@@ -10,7 +10,9 @@
 		{ "name": "hardhat-cannon", "path": "packages/hardhat-cannon" }
 	],
 	"workspace": [
-		"NODE_OPTIONS=--max-old-space-size=8196 pnpm lint",
+		"pnpm lint:js",
+		"pnpm lint:sol",
+		"pnpm format:check",
 		"PROTO_TRUSTED_PATHS=\"$PWD\" pnpm exec stack check",
 		"node --test scripts/check-pack.test.mjs",
 		"~/.claude/skills/review-task/scripts/cite-check \"$(git merge-base HEAD origin/dev)\""
