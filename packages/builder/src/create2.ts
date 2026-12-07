@@ -1,7 +1,7 @@
 import Debug from 'debug';
 import * as viem from 'viem';
-import { CannonSigner, ChainBuilderRuntimeInfo } from './';
-import { broadcastTransaction } from './broadcast';
+import { CannonSigner } from './';
+import type { ChainBuilderRuntime } from './runtime';
 
 const debug = Debug('cannon:builder:create2');
 
@@ -12,10 +12,11 @@ export const ARACHNID_DEPLOY_TXN =
 
 /**
  * If arachnid create2 proxy is not already deployed, this function can deploy it.
- * @param runtime the runtime which can be used to deploy
+ * @param runtime the runtime which can be used to deploy; the deployment is sent through `runtime.sendTransaction`, so
+ * it gets the gas settings of the runtime and reports retries as `Events.BroadcastRetry`
  */
 export async function ensureArachnidCreate2Exists(
-  runtime: ChainBuilderRuntimeInfo,
+  runtime: ChainBuilderRuntime,
   deployer: viem.Address
 ): Promise<viem.Address> {
   // if arachnid create2 contract is not deployed
@@ -41,12 +42,9 @@ export async function ensureArachnidCreate2Exists(
     }
 
     // now run the presigned deployment txn
-    await broadcastTransaction(
-      { signer, provider: runtime.provider, policy: runtime.broadcastPolicy },
-      {
-        data: '0x604580600e600039806000f350fe7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe03601600081602082378035828234f58015156039578182fd5b8082525050506014600cf3',
-      }
-    );
+    await runtime.sendTransaction(signer, {
+      data: '0x604580600e600039806000f350fe7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe03601600081602082378035828234f58015156039578182fd5b8082525050506014600cf3',
+    });
   }
 
   return proxyAddress;

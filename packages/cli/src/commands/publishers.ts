@@ -3,6 +3,7 @@ import _ from 'lodash';
 import Debug from 'debug';
 import * as viem from 'viem';
 import prompts from 'prompts';
+import { printBroadcastRetry } from '../util/broadcast-retry';
 import { logSpinner, logSpinnerEnd, logSpinnerStart } from '../util/console';
 import { blueBright, gray, green, bold } from 'chalk';
 
@@ -132,6 +133,7 @@ export async function publishers({ cliSettings, options, packageRef }: Params) {
     provider: mainnetRegistryProvider.provider,
     address: mainnetRegistryConfig.address,
     overrides,
+    onRetry: printBroadcastRetry,
   });
 
   const optimismRegistry = new OnChainRegistry({
@@ -139,6 +141,7 @@ export async function publishers({ cliSettings, options, packageRef }: Params) {
     provider: optimismRegistryProvider.provider,
     address: optimismRegistryConfig.address,
     overrides,
+    onRetry: printBroadcastRetry,
   });
 
   const userAddress = !options.list ? mainnetRegistryProvider.signers[0].address : viem.zeroAddress;

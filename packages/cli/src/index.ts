@@ -31,6 +31,7 @@ import {
   getPackageReference,
 } from './helpers';
 import { getMainLoader } from './loader';
+import { printBroadcastRetry } from './util/broadcast-retry';
 import { installPlugin, listInstalledPlugins, removePlugin } from './plugins';
 import { createDefaultReadRegistry } from './registry';
 import { CannonRpcNode, getProvider, runRpc } from './rpc';
@@ -559,6 +560,7 @@ applyCommandsConfig(program.command('publish'), commandsConfig.publish).action(a
       provider: writeRegistryProvider.provider,
       address: registryAddress,
       overrides,
+      onRetry: printBroadcastRetry,
     });
 
     logSpinner(

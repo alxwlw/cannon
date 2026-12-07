@@ -33,6 +33,7 @@ import { createDefaultReadRegistry, createLocalOnlyRegistry, createOnChainOnlyRe
 import { resolveCliSettings } from '../settings';
 import { PackageSpecification } from '../types';
 import { logSpinner, warnSpinner, errorSpinner } from '../util/console';
+import { printBroadcastRetry } from '../util/broadcast-retry';
 import { hideApiKey } from '../util/provider';
 import { createWriteScript, WriteScriptFormat } from '../write-script/write';
 import { mergeErrors } from '../util/merge-errors';
@@ -287,14 +288,7 @@ export async function build({
   runtime.on(Events.Notice, (n, msg) => {
     warnSpinner(yellowBright(`WARN: ${n}: ${msg}`));
   });
-  runtime.on(Events.BroadcastRetry, (attempt, maxAttempts, err, d) => {
-    const reason = err instanceof viem.BaseError ? err.shortMessage : String(err);
-    warnSpinner(
-      yellowBright(
-        `${'  '.repeat(d)}  ⚠️  Transaction broadcast failed (attempt ${attempt}/${maxAttempts}), retrying: ${reason}`
-      )
-    );
-  });
+  runtime.on(Events.BroadcastRetry, printBroadcastRetry);
   runtime.on(Events.PostStepExecute, (t, n, c, ctx, o, d) => {
     for (const txnKey in o.txns) {
       const txn = o.txns[txnKey];

@@ -6,13 +6,8 @@ import pako from 'pako';
 import * as viem from 'viem';
 import { createNonceManager, jsonRpc } from 'viem/nonce';
 import { CannonSigner, ChainArtifacts } from './types';
-import {
-  broadcastTransaction,
-  BroadcastPolicy,
-  BroadcastRequest,
-  BroadcastRequestBase,
-  DEFAULT_BROADCAST_POLICY,
-} from './broadcast';
+import { BroadcastPolicy, BroadcastRequestBase, DEFAULT_BROADCAST_POLICY } from './broadcast';
+import { sendTransaction } from './send';
 import { PackageReference } from './package-reference';
 import { traceActions } from './error';
 import { CannonLoader, IPFSLoader } from './loader';
@@ -253,25 +248,18 @@ export class ChainBuilderRuntime extends CannonStorage implements ChainBuilderRu
     return this._priorityGasFee;
   }
 
-  // Entry point for the transactions the step implementations send themselves (create2 bootstrap and
-  // the on-chain upgrade record call the pipeline directly): applies the gas settings of this
-  // runtime, then broadcasts through the retrying pipeline and reports retries as BroadcastRetry events.
+  // Entry point for the transactions the step implementations send themselves: applies the gas settings of this
+  // runtime and sends through the shared entry of `./send`, reporting retries as BroadcastRetry events.
   async sendTransaction(signer: CannonSigner, request: BroadcastRequestBase): Promise<viem.TransactionReceipt> {
-    // the constructor drops gasPrice when gasFee is set, so at most one fee model is active
-    const withFees: BroadcastRequest = this.gasFee
-      ? { ...request, maxFeePerGas: this.gasFee, maxPriorityFeePerGas: this.priorityGasFee }
-      : this.gasPrice
-      ? { ...request, gasPrice: this.gasPrice }
-      : request;
-
-    return broadcastTransaction(
+    return sendTransaction(
       {
         signer,
         provider: this.provider,
         policy: this.broadcastPolicy,
+        gas: { gasPrice: this.gasPrice, gasFee: this.gasFee, priorityGasFee: this.priorityGasFee },
         onRetry: (attempt, maxAttempts, err) => this.emit(Events.BroadcastRetry, attempt, maxAttempts, err, 0),
       },
-      withFees
+      request
     );
   }
 

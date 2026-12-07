@@ -6,7 +6,7 @@ import { mainnet } from 'viem/chains';
 import { createNonceManager, jsonRpc } from 'viem/nonce';
 import { InMemoryRegistry } from './registry';
 import { ChainBuilderRuntime } from './runtime';
-import type { CannonSigner } from './types';
+import type { CannonSigner, ChainBuilderRuntimeInfo } from './types';
 
 export const CHAIN: viem.Chain = { ...mainnet, id: 6343 };
 export const PRIVATE_KEY = '0x1111111111111111111111111111111111111111111111111111111111111111';
@@ -41,6 +41,12 @@ export type Harness = {
   // the request objects json-rpc signers hand to eth_sendTransaction, as the node receives them
   walletSends: Record<string, unknown>[];
   known: Set<viem.Hash>;
+  // bytecode eth_getCode answers per address (compared without case); '0x' for an address not listed
+  code: Map<viem.Address, viem.Hex>;
+  // results eth_call answers with, one per call; '0x' once the queue is empty
+  callResults: viem.Hex[];
+  // the request objects eth_call received, as the node gets them
+  callRequests: Record<string, unknown>[];
   setPriorityFee: (hex: viem.Hex) => void;
   // the pending transaction count the fake node answers eth_getTransactionCount with (STALE_NONCE by default)
   setPendingNonce: (hex: viem.Hex) => void;
@@ -67,6 +73,9 @@ export function makeHarness(
   const rawSends: viem.Hex[] = [];
   const walletSends: Record<string, unknown>[] = [];
   const known = new Set<viem.Hash>();
+  const code = new Map<viem.Address, viem.Hex>();
+  const callResults: viem.Hex[] = [];
+  const callRequests: Record<string, unknown>[] = [];
   let priorityFee: viem.Hex = '0x1';
   let pendingNonce: viem.Hex = STALE_NONCE;
 
@@ -87,6 +96,18 @@ export function makeHarness(
             return viem.numberToHex(CHAIN.id);
           case 'eth_getTransactionCount':
             return pendingNonce;
+          case 'eth_getCode': {
+            const [address] = params as [viem.Address];
+            for (const [at, bytecode] of code) if (at.toLowerCase() === address.toLowerCase()) return bytecode;
+            return '0x';
+          }
+          case 'eth_call':
+            callRequests.push((params as [Record<string, unknown>])[0]);
+            return callResults.shift() ?? '0x';
+          case 'eth_getBalance':
+            return '0xde0b6b3a7640000';
+          case 'eth_gasPrice':
+            return '0x1';
           case 'eth_estimateGas':
             return '0x5208';
           case 'eth_getBlockByNumber':
@@ -207,6 +228,9 @@ export function makeHarness(
     rawSends,
     walletSends,
     known,
+    code,
+    callResults,
+    callRequests,
     setPriorityFee: (hex) => {
       priorityFee = hex;
     },
@@ -231,7 +255,7 @@ export function ctx(h: Harness) {
   return { signer: h.signer, provider: h.provider, policy: { retries: 3, minTimeout: 1, factor: 1 } };
 }
 
-export const runtimeFor = (h: Harness, snapshots = false) =>
+export const runtimeFor = (h: Harness, snapshots = false, info: Partial<ChainBuilderRuntimeInfo> = {}) =>
   new ChainBuilderRuntime(
     {
       provider: h.provider,
@@ -241,6 +265,7 @@ export const runtimeFor = (h: Harness, snapshots = false) =>
       snapshots,
       allowPartialDeploy: false,
       broadcastPolicy: { retries: 3, minTimeout: 1, factor: 1 },
+      ...info,
     },
     new InMemoryRegistry()
   );

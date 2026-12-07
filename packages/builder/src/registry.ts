@@ -9,7 +9,8 @@ import { prepareMulticall, TxData } from './multicall';
 import { PackageReference } from './package-reference';
 import { CannonSigner } from './types';
 import { getBuilderLogger } from './logger';
-import { broadcastTransaction, BroadcastFees, BroadcastPolicy } from './broadcast';
+import type { BroadcastContext, BroadcastPolicy } from './broadcast';
+import { sendTransaction } from './send';
 
 const debug = Debug('cannon:builder:registry');
 
@@ -259,6 +260,7 @@ export class OnChainRegistry extends CannonRegistry {
   contract: { address: viem.Address; abi: typeof CannonRegistryAbi };
   overrides: any;
   broadcastPolicy?: BroadcastPolicy;
+  onRetry?: BroadcastContext['onRetry'];
 
   constructor({
     address,
@@ -266,12 +268,14 @@ export class OnChainRegistry extends CannonRegistry {
     provider,
     overrides = {},
     broadcastPolicy,
+    onRetry,
   }: {
     address: viem.Address;
     signer?: CannonSigner;
     provider?: viem.PublicClient;
     overrides?: any;
     broadcastPolicy?: BroadcastPolicy;
+    onRetry?: BroadcastContext['onRetry'];
   }) {
     super();
 
@@ -281,6 +285,7 @@ export class OnChainRegistry extends CannonRegistry {
     this.contract = { address, abi: CannonRegistryAbi };
     this.overrides = overrides;
     this.broadcastPolicy = broadcastPolicy;
+    this.onRetry = onRetry;
 
     debug(`created registry on address "${address}"`);
   }
@@ -802,8 +807,9 @@ export class OnChainRegistry extends CannonRegistry {
     return rx.transactionHash;
   }
 
-  // Every registry write goes through the builder's broadcast pipeline. `params` is the same object
-  // that was just simulated, so a revert has already surfaced with a decoded reason by the time we get here.
+  // Every registry write goes through the send entry of `send.ts` (gas settings from `overrides`, retries reported
+  // through `onRetry`). `params` is the same object that was just simulated, so a revert has already surfaced with
+  // a decoded reason by the time we get here.
   private async _broadcast(params: {
     address: viem.Address;
     abi: viem.Abi;
@@ -819,14 +825,15 @@ export class OnChainRegistry extends CannonRegistry {
       throw new Error('Missing signer for executing registry operations');
     }
 
-    const fees: BroadcastFees = params.gasPrice
-      ? { gasPrice: params.gasPrice }
-      : { maxFeePerGas: params.maxFeePerGas, maxPriorityFeePerGas: params.maxPriorityFeePerGas };
-
-    return broadcastTransaction(
-      { signer: this.signer, provider: this.provider, policy: this.broadcastPolicy },
+    return sendTransaction(
       {
-        ...fees,
+        signer: this.signer,
+        provider: this.provider,
+        policy: this.broadcastPolicy,
+        gas: { gasPrice: params.gasPrice, gasFee: params.maxFeePerGas, priorityGasFee: params.maxPriorityFeePerGas },
+        onRetry: this.onRetry,
+      },
+      {
         to: params.address,
         data: viem.encodeFunctionData({ abi: params.abi, functionName: params.functionName, args: params.args }),
         value: params.value === undefined ? undefined : BigInt(params.value),

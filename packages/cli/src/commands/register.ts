@@ -6,6 +6,7 @@ import { blueBright, gray, green, bold } from 'chalk';
 import { OnChainRegistry, prepareMulticall, PackageReference, DEFAULT_REGISTRY_CONFIG } from '@usecannon/builder';
 
 import { CliSettings } from '../settings';
+import { printBroadcastRetry } from '../util/broadcast-retry';
 import { logSpinner, logSpinnerEnd, logSpinnerStart } from '../util/console';
 import { waitForEvent } from '../util/wait-for-event';
 import { resolveProviderAndSigners, ProviderAction } from '../util/provider';
@@ -102,6 +103,7 @@ export async function register({ cliSettings, options, packageRefs, fromPublish 
     provider: mainnetRegistryProvider.provider,
     address: mainnetRegistryConfig.address,
     overrides,
+    onRetry: printBroadcastRetry,
   });
 
   const userAddress = mainnetRegistryProvider.signers[0].address;
