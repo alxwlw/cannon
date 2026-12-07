@@ -17,6 +17,7 @@ description: Cannon package manager for Ethereum deployments. Use when building,
 Safe commands: `cannon build --dry-run`, `cannon inspect`, `cannon plan`, `cannon run`, `cannon test`, `cannon decode`, `cannon trace`, `cannon clean`
 
 Rules:
+
 1. **Always use `--dry-run` first** — Simulate before executing on real networks
 2. **Make every operation clear to the user** — Explain what will happen before running
 3. **Confirm before deploying** — Never use a real private key without explicit approval
@@ -59,6 +60,7 @@ Before using this skill, ensure these tools are installed:
 - **Cannon CLI** - `pnpm add -g @usecannon/cli`
 
 Verify installation:
+
 ```bash
 node --version && pnpm --version
 forge --version && anvil --version
@@ -81,6 +83,7 @@ Cannon CLI recognizes the following environment variables. All Cannon-specific e
 For complete CLI options, see [references/cli.md](references/cli.md).
 
 ### CLI Commands
+
 ```bash
 cannon build              # Build package locally (starts anvil, deploys contracts)
 cannon run <pkg:ver>      # Run a deployed package (shorthand: cannon <pkg:ver>)
@@ -92,10 +95,13 @@ cannon verify             # Verify contracts on Etherscan/Sourcify
 ```
 
 ### Package Reference Format
-```
+
+```text
 <package-name>:<version>@<preset>
 ```
+
 Examples:
+
 - `greeter-foundry:2.24.0`
 - `safe:1.4.1`
 - `synthetix-omnibus:3.1.4@main`
@@ -103,6 +109,7 @@ Examples:
 ## Cannonfile Syntax
 
 ### Package Metadata & Includes
+
 ```toml
 name = "my-package"
 version = "1.0.0"
@@ -119,6 +126,7 @@ Use `include` to split large cannonfiles into multiple files. Included files use
 Modern syntax uses `[var.label]` for settings (deprecated: `[setting.name]`).
 
 ### Variables
+
 ```toml
 [var.chainId]
 defaultValue = 1
@@ -128,6 +136,7 @@ defaultValue = "0x..."
 ```
 
 ### Deploy Contract
+
 ```toml
 [deploy.MyContract]
 artifact = "MyContract"
@@ -135,6 +144,7 @@ args = ["<%= settings.owner %>"]
 ```
 
 ### Invoke Function
+
 ```toml
 [invoke.initialize]
 target = ["<%= contracts.MyContract.address %>"]
@@ -143,6 +153,7 @@ args = ["<%= settings.owner %>"]
 ```
 
 ### Import/Clone Package
+
 ```toml
 [clone.safe]
 source = "safe:1.4.1"
@@ -150,10 +161,12 @@ target = "safe"
 ```
 
 **When to use clone vs import:**
+
 - **`clone`** — Use another package as a "blueprint" to deploy it anew. Always set `target` appropriately (same as source if you own it, or a new name if not).
 - **`import`** — Pull in data from an already-deployed package without re-deploying.
 
 ### Pull Data from Package
+
 ```toml
 [pull.usdc]
 source = "usdc:1.0.0@main"
@@ -164,6 +177,7 @@ Access: `<%= imports.usdc.contracts.USDC.address %>`
 ## Template Strings
 
 Use ERB-style templates to reference values:
+
 - `<%= settings.varName %>` — settings
 - `<%= contracts.ContractName.address %>` — deployed contract address
 - `<%= contracts.ContractName.abi %>` — contract ABI
@@ -228,6 +242,7 @@ cannon test --match-path "test/MyContract.t.sol"
 ```
 
 Use `cannon-std` in Forge tests:
+
 ```solidity
 import {Cannon} from "cannon-std/Test.sol";
 
@@ -251,6 +266,7 @@ contract MyTest is Cannon {
 ## Common Patterns
 
 ### Router Pattern (Bypass Contract Size Limits)
+
 Create a router contract that efficiently passes calls to downstream contracts. Powerful when combined with a UUPS proxy.
 
 ```toml
@@ -265,6 +281,7 @@ dependencies = ["CoreImplementation", "AnotherImplementation"]
 ```
 
 ### Diamond Pattern (EIP-2535)
+
 ```toml
 [deploy.Diamond]
 artifact = "Diamond"
@@ -280,6 +297,7 @@ facets = ["FacetA", "FacetB"]
 ```
 
 ### Linked Libraries
+
 ```toml
 [deploy.Library]
 artifact = "Library"
@@ -294,19 +312,25 @@ libraries = { Library = "<%= contracts.Library.address %>" }
 Cannon provides commands to decode bytecode, trace transactions, and interact with deployed contracts.
 
 ### Decode
+
 Decode hex data (function calls, events, errors) using package ABIs:
+
 ```bash
 cannon decode synthetix-omnibus --chain-id 8453 --preset main 0x...
 ```
 
 ### Trace
+
 Get human-readable stack traces for transactions:
+
 ```bash
 cannon trace <tx-hash> --chain-id 1 --rpc-url $RPC_URL
 ```
 
 ### Interact
+
 Send transactions to deployed contracts through the CLI:
+
 ```bash
 cannon interact synthetix-omnibus --chain-id 8453 --contract CoreProxy
 ```
@@ -331,6 +355,7 @@ The `alter` command modifies existing Cannon packages outside the regular build 
 | `migrate-212` | Migrate packages from version 2.12 format |
 
 ### Example: Import existing deployment
+
 ```bash
 # Import a deployed contract by its creation transaction
 cannon alter my-package:1.0.0 --chain-id 1 import deploy MyContract 0x...txhash
@@ -344,7 +369,9 @@ cannon alter my-package:1.0.0 --chain-id 1 import invoke initialize 0x...txhash
 Cannon supports GitOps-style deployments through the website interface.
 
 ### Queue with GitOps
+
 Deploy packages directly from GitHub repositories or IPFS hashes via the Cannon website:
+
 - Preview transactions before execution
 - View Git Diff of changes
 - Execute through Safe multisig wallets
@@ -353,7 +380,9 @@ Deploy packages directly from GitHub repositories or IPFS hashes via the Cannon 
 See: https://usecannon.com/deploy
 
 ### Deployments Repository
+
 Create a dedicated Git repository for deployment configurations (separate from source code):
+
 - Keep smart contract source private while maintaining transparent deployments
 - Enable team collaboration on deployments
 - Maintain clear audit trail
@@ -365,6 +394,7 @@ Migrating from hardhat-deploy, Foundry scripts, or other deployment frameworks:
 1. **Recreate deployment as cannonfile.toml** (manual but usually quick)
 2. **Build locally** to create template: `cannon build` (save the IPFS hash)
 3. **For each network**, import existing deployments:
+
    ```bash
    # Set the package URL to local template
    cannon alter my-package --chain-id 1 set-url <ipfs-hash>
@@ -372,11 +402,13 @@ Migrating from hardhat-deploy, Foundry scripts, or other deployment frameworks:
    # Import each deployed contract/transaction
    cannon alter my-package --chain-id 1 import deploy MyContract 0x...txhash
    ```
+
 4. **Verify** by running build (no steps should execute): `cannon build --chain-id 1`
 
 ## Advanced Topics
 
 For detailed information on:
+
 - **CLI reference**: See [references/cli.md](references/cli.md)
 - **Cannonfile specification**: See [references/cannonfile.md](references/cannonfile.md)
 - **Testing patterns**: See [references/testing.md](references/testing.md)

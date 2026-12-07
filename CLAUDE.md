@@ -23,6 +23,7 @@ This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections 
 ## Common Commands
 
 ### Development Setup
+
 - `pnpm i` - Install all dependencies (`engines`: Node.js ≥22 and pnpm ≥9; CI Node pins: see "This fork"; `packageManager` is pnpm 12.23.0)
 - `pnpm build` - Build @usecannon/builder, @usecannon/cli and hardhat-cannon (lsp is not built)
 - `pnpm build:website` - Build website and dependencies
@@ -30,6 +31,7 @@ This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections 
 - `pnpm clean` - Clean all dist folders
 
 ### Testing and Quality
+
 - `pnpm test` - Run the tests of the fork's packages (@usecannon/builder, @usecannon/cli, @usecannon/registry; lsp, skill and hardhat-cannon have none)
 - `pnpm lint` - Run both JavaScript and Solidity linting
 - `pnpm lint:js` - Lint TypeScript/JavaScript files with eslint
@@ -37,14 +39,17 @@ This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections 
 - `pnpm lint:fix` - Auto-fix linting issues for both JS and Solidity
 
 ### Package Management
+
 - The fork's release is `scripts/publish-fork.sh` (see "This fork")
 
 ### CLI Development
+
 - `cd ./packages/cli && pnpm start -- <package:version>` - Run development version of CLI
 - `cd ./examples/sample-hardhat-project && pnpm hardhat cannon:build` - Test Hardhat plugin
 - `cd ./packages/website && pnpm dev` - Run website locally
 
 ### Cannon CLI Usage
+
 - `cannon --version` - Check CLI version
 - `cannon build` - Build cannonfile locally (uses cannonfile.toml by default)
 - `cannon build --keep-alive` - Build and keep node running for interaction
@@ -57,12 +62,15 @@ This repository, `alxwlw/cannon`, is a fork of `usecannon/cannon`. The sections 
 - `cannon clean` - Clean local cannon data
 
 ### Package-specific Commands
+
 Each package has its own scripts:
+
 - CLI: `pnpm test`, `pnpm test-e2e`, `pnpm build`, `pnpm watch`
 - Builder: `pnpm test`, `pnpm build:node`, `pnpm build:browser`, `pnpm watch`
 - Website: `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm e2e`
 
 ### Testing Individual Packages
+
 - Navigate to specific package directory and run `pnpm test`
 - For end-to-end tests in CLI: `pnpm test-e2e`
 - For website e2e tests: `pnpm e2e` or `pnpm e2e:headless`
@@ -70,6 +78,7 @@ Each package has its own scripts:
 ## Architecture
 
 ### Core Packages
+
 - **@usecannon/builder** - Core engine that processes cannonfiles and builds chain data
 - **@usecannon/cli** - Command-line interface providing cannon commands
 - **hardhat-cannon** - Hardhat plugin wrapping CLI with project defaults
@@ -80,6 +89,7 @@ Each package has its own scripts:
 - **@usecannon/indexer** - Redis-based data processor for the website
 
 ### Key Concepts
+
 - **Cannonfiles** (cannonfile.toml) - TOML configuration files defining deployment workflows with actions like `deploy`, `invoke`, `var`
 - **Chain Builder Runtime** - Executes deployment steps against blockchain networks, handling dependencies automatically
 - **Package Registry** - On-chain smart contract registry for published packages (OP Mainnet & Ethereum Mainnet)
@@ -90,13 +100,16 @@ Each package has its own scripts:
 - **cannon-std** - Foundry library for accessing deployment data in tests via `vm.getAddress()`
 
 ### Cannonfile Syntax Changes
+
 **IMPORTANT**: When creating new cannonfiles, use the modern syntax for both variables and action steps:
 
 #### Variable Syntax
+
 - **Deprecated `[setting.]` syntax**: `[setting.actual_setting_name]` where the section name itself was the setting
 - **Current `[var.]` syntax**: `[var.section_label]` where the section name is just a label, and inside you define key-value pairs
 
 Example of correct `[var.]` syntax:
+
 ```toml
 [var.protocol_config]
 min_deposit_amount = "100000000000000000000"
@@ -107,6 +120,7 @@ admin_address = "0x1234..."
 Variables are still referenced using the same template syntax: `<%= settings.min_deposit_amount %>`, `<%= settings.protocol_fee_percentage %>`, etc.
 
 #### Action Step Syntax
+
 The following action steps have been renamed (functionality remains identical):
 
 - **`[contract.]` → `[deploy.]`**: Deploy smart contracts
@@ -114,6 +128,7 @@ The following action steps have been renamed (functionality remains identical):
 - **`[import.]` → `[pull.]`**: Pull external package data
 
 Example of modern action syntax:
+
 ```toml
 [deploy.MyContract]
 artifact = "MyContract"
@@ -128,7 +143,8 @@ source = "external-package:1.0.0"
 ```
 
 ### Workspace Structure
-```
+
+```text
 packages/
 ├── builder/        # Core deployment engine
 ├── cli/           # Command-line interface
@@ -147,18 +163,21 @@ examples/          # Sample projects and usage demos
 ## Code Standards
 
 ### Commit Conventions
+
 - Follow ConventionalCommits format: `<type>(scope): <subject>`
 - Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
 - Scopes: `builder`, `cli`, `hardhat-cannon`, `api`, `website`, `registry`
 - Breaking changes: Use `!` suffix (e.g., `feat!:`, `fix!:`)
 
 ### Code Style
+
 - Google's TypeScript Style Guide for TypeScript code
 - All features must be tested with unit tests
 - Public APIs and CLI commands must be documented
 - Use pnpm workspaces for package management
 
 ### Dependencies
+
 - Main runtime: Node.js ≥22, pnpm ≥9 (`engines`; CI Node pins: see "This fork"; `packageManager` is pnpm 12.23.0)
 - Key libraries: viem (Ethereum), commander (CLI), Next.js (website)
 - Testing: Jest for unit tests, Cypress for e2e tests
@@ -167,6 +186,7 @@ examples/          # Sample projects and usage demos
 ## Cannon Workflow Overview
 
 ### Typical Development Flow
+
 1. **Setup**: Install Foundry and Cannon CLI (`npm install -g @usecannon/cli`; the fork's package is `npm install -g @alxwlw/cannon-cli@nonce`, the binary is `cannon` either way)
 2. **Create Project**: `forge init` + create `cannonfile.toml`
 3. **Build**: `cannon build` compiles contracts and executes deployment locally
@@ -176,6 +196,7 @@ examples/          # Sample projects and usage demos
 7. **Fetch**: `cannon fetch <ipfs-hash>` to download and use published packages
 
 ### Cannonfile Structure
+
 ```toml
 name = "my-protocol"
 version = "1.0.0"
@@ -195,6 +216,7 @@ args = []
 ```
 
 ### Common Patterns
+
 - Use `settings.*` variables for configurable parameters
 - Reference deployed contracts via `contracts.<name>.address`
 - Access transaction data with `contracts.<name>.deployTxnHash`
@@ -202,6 +224,7 @@ args = []
 - Add `privateSourceCode = true` to exclude source from published packages
 
 ### Fetching Packages
+
 The `cannon fetch` command downloads package data from IPFS and stores it locally:
 
 ```bash
@@ -216,6 +239,7 @@ cannon run synthetix-omnibus:3.10.1 --chain-id 1
 ```
 
 **When to use `cannon fetch`:**
+
 - Download published packages from IPFS to use locally
 - Share package deployments across teams using IPFS hashes
 - Access packages that aren't published to the on-chain registry

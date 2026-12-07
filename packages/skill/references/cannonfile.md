@@ -39,6 +39,7 @@ salt = "my-package"
 Access with: `<%= settings.owner %>` or `<%= settings.initialSupply %>`
 
 Override at build time:
+
 ```bash
 cannon build cannonfile.toml owner=0x1234... salt=custom-salt
 ```
@@ -77,6 +78,7 @@ Note: `target` uses the contract label directly (e.g., `["Token"]`), not the ful
 Deploy another Cannon package as a "blueprint". Use when you want to deploy a fresh instance of an existing package.
 
 **Important:** Always set `target` appropriately:
+
 - Same as `source` if you own the package
 - New name if you don't own it
 
@@ -138,29 +140,35 @@ Templates can be used anywhere a string is defined. They're JavaScript expressio
 Cannon automatically topologically orders deployment steps based on dependencies in template syntax, so `depends =` is rarely needed.
 
 ### Accessing Settings
+
 ```toml
 <%= settings.varName %>
 ```
 
 ### Accessing Chain ID (Built-in)
+
 ```toml
 <%= chainId %>  # Cannon provides this automatically
 ```
 
 ### Accessing Contract Data
+
 ```toml
 <%= contracts.ContractName.address %>
 <%= contracts.ContractName.abi %>
 ```
 
 ### Accessing Imports (Shorthand)
+
 ```toml
 <%= pkgName.ContractName.address %>  # Preferred shorthand
 <%= imports.pkgName.contracts.Contract.address %>  # Full syntax
 ```
 
 ### Helpers
+
 Available helpers include all functions from `ethers.utils` (ethers v5), plus:
+
 - `encodeFunctionData` from viem
 - Constants like `AddressZero` from `ethers.constants`
 

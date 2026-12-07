@@ -71,7 +71,7 @@ at the different rules and how they affect our commit format.
 Each commit message consists of a **header**, an optional **body** and an optional **footer**. The header has a special
 format that includes a **type**, an optional **scope** and a **subject**:
 
-```
+```text
 <type>(scope [optional]): <subject>
 <BLANK LINE>
 <body (optional)>
@@ -88,11 +88,11 @@ The footer should contain a [closing reference to an issue](https://help.github.
 
 Samples:
 
-```
+```text
 docs(changelog): update changelog
 ```
 
-```
+```text
 fix(release): need to depend on latest hardhat
 
 The version in our package.json gets copied to the one we publish, and users need the latest of these dependencies.
@@ -143,7 +143,7 @@ A detailed explanation can be found in this [document](#commit).
 
 ### Revert
 
-If the commit reverts a previous commit, it should begin with `revert: `, followed by the header of the reverted commit. In the body it should say: `This reverts commit <hash>.`, where the hash is the SHA of the commit being reverted.
+If the commit reverts a previous commit, it should begin with `revert:`, followed by the header of the reverted commit. In the body it should say: `This reverts commit <hash>.`, where the hash is the SHA of the commit being reverted.
 
 ## <a name="submit"></a> Submission Guidelines
 

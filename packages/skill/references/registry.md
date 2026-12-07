@@ -3,6 +3,7 @@
 ## What is the Cannon Registry?
 
 The Cannon registry is an on-chain smart contract that stores package metadata and deployment data. It enables:
+
 - Version management for packages
 - Package discovery and sharing
 - Integration with other projects
@@ -13,7 +14,8 @@ Registry address: `0x8E2c2E6A0c57dD0f58acE0ba4EBdD7807e0F8708`
 ## Browsing Packages
 
 Deployed registry packages are visible on the Cannon website at:
-```
+
+```text
 https://usecannon.com/packages/<package-name>/<version>/<chainId>-<preset>
 ```
 
@@ -24,10 +26,12 @@ Example: https://usecannon.com/packages/safe/1.4.1/13370-main
 ## Registry Networks
 
 ### Mainnet (Chain ID: 1)
+
 - Primary registry for package ownership
 - Package names are registered here first
 
 ### Optimism (Chain ID: 10) - Recommended
+
 - **Recommended for publishing** (lower gas costs)
 - Synced with mainnet registry via cross-chain bridge
 
@@ -42,6 +46,7 @@ Publishing makes your package available on the on-chain registry and IPFS.
 There is a fee each time a package is published: **0.0025 ETH**
 
 This fee covers:
+
 - On-chain registry storage
 - IPFS pinning service (Cannon provides IPFS hosting)
 
@@ -77,6 +82,7 @@ Or call `setAdditionalPublishers` directly on the mainnet registry contract.
 ## Package Contents
 
 When you publish, Cannon uploads to IPFS:
+
 - Package definition (cannonfile)
 - Contract ABIs
 - Deployed addresses
@@ -93,7 +99,8 @@ Default: `~/.local/share/cannon/`
 Override with `CANNON_DIRECTORY` environment variable.
 
 Directory structure:
-```
+
+```text
 ~/.local/share/cannon/
 ├── tags/        # Package references (IPFS URLs)
 └── ipfs_cache/  # Cached IPFS artifacts
@@ -114,6 +121,7 @@ cannon clean --ipfs
 By default, Cannon includes your project's source code in published packages.
 
 To prevent this, add to your `cannonfile.toml`:
+
 ```toml
 privateSourceCode = true
 ```
@@ -121,19 +129,23 @@ privateSourceCode = true
 ## Troubleshooting
 
 ### "deployment not found"
+
 - Package not published for this chain ID
 - Check `--chain-id` matches the deployment network
 
 ### "Not authorized to publish"
+
 - You don't own this package name
 - Check if you're the owner or an additional publisher
 - May need to set additional publishers on mainnet (especially for Optimism)
 
 ### IPFS timeout
+
 - Check network connection
 - May need to configure a custom IPFS gateway
 
 ### Registry publish fails
+
 - Verify you have write permissions for the package name
 - Ensure you have enough ETH for the publishing fee (0.0025 ETH)
 - For Optimism, ensure additional publishers are set on mainnet

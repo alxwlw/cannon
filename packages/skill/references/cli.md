@@ -21,6 +21,7 @@ cannon build [options]
 ```
 
 Options:
+
 - `--chain-id <id>` — Target chain ID (default: 13370, derived from `--rpc-url` if not specified)
 - `--rpc-url <url>` — RPC endpoint URL
 - `--private-key <key>` — Private key for deployment (or set `CANNON_PRIVATE_KEY` env var)
@@ -43,6 +44,7 @@ cannon <package-reference>
 ```
 
 Options:
+
 - `--chain-id <id>` — Target chain ID (derived from `--rpc-url` if not specified)
 - `--rpc-url <url>` — RPC endpoint URL
 - `--private-key <key>` — Private key for transactions (or set `CANNON_PRIVATE_KEY` env var)
@@ -59,6 +61,7 @@ cannon test [options]
 Designed to work with Foundry projects. Runs forge tests with Cannon deployment context.
 
 Options:
+
 - `--match-path <pattern>` — Match specific test files
 - `--match-contract <pattern>` — Match specific contract tests
 - `--chain-id <id>` — Chain ID for test context
@@ -74,6 +77,7 @@ cannon inspect <package-reference> [options]
 ```
 
 Options:
+
 - `--chain-id <id>` — Chain ID
 - `--out <format>` — Output format (json, yaml, toml, etc.)
 - `--write-deployments <dir>` — Output directory for deployment files
@@ -92,6 +96,7 @@ takes no key and makes no signer, not even from `CANNON_PRIVATE_KEY`; a cannonfi
 with impersonated accounts; every check reads one block, fixed at the start.
 
 Options:
+
 - `--rpc-url <url>` — RPC endpoint of the chain to check (required)
 - `--chain-id <id>` — Chain ID of the variant to check
 - `--cannonfile <path>` — Cannonfile to compare with the deployed record: the steps a build would add, change or remove
@@ -110,6 +115,7 @@ Options:
 - `--safe-multisend <address>` — With `--safe`: `MultiSendCallOnly` to batch through instead of the canonical one
 
 Exit codes:
+
 - `0` — nothing drifted and nothing is pending; `unchecked`, `skipped`, `error`, `unresolved` and `may-change` rows,
   and orphans that conflict with no declared step, keep 0
 - `2` — a drift, an orphan whose effect explains a declared step's drift, or a step the cannonfile adds, changes or removes;
@@ -126,6 +132,7 @@ an added or changed step is `may-change`, and the same config with nothing upstr
 fails the run.
 
 What is checked:
+
 - each `invoke` step: the getter derived from the setter by name and types (`setX(v)` → `getX()` or `x()`,
   `addToX(m)` → `m` in `getX()`), or a hint for that setter; a value the contract changed and announced in the last
   argument of a recorded event counts as in sync
@@ -137,6 +144,7 @@ What is checked:
 - a pulled package is someone else's deployment: its `pull` step is one `unchecked` row, and it is not walked
 
 Without a record (a cannonfile in place of the package):
+
 - A positional argument that ends in `.toml` is a cannonfile. Its record is synthesized: the cannonfile is built from
   scratch on a local anvil fork of the chain at block B, the block every check reads, with every signer an impersonated
   account of the fork. Nothing is sent to the RPC: the fork only reads from it, and the blobs and the registry entries
@@ -186,6 +194,7 @@ Without a record (a cannonfile in place of the package):
   ```
 
 Safe batches (`--safe`):
+
 - For a team that deploys through a Safe: with a package record and `--cannonfile`, the steps the cannonfile adds or
   changes are run over the record on a local anvil fork of the chain at block B (the fork is needed only with
   `--safe`), with `--safe` as the signer of every step without a `from`, and every transaction the run sends is
@@ -300,6 +309,7 @@ cannon publish [options]
 ```
 
 Options:
+
 - `--chain-id <id>` — Target chain ID (default: mainnet or optimism)
 - `--rpc-url <url>` — RPC endpoint (if not specified, will be requested via stdin)
 - `--private-key <key>` — Private key with publish permissions (or set `CANNON_PRIVATE_KEY` env var)
@@ -313,6 +323,7 @@ cannon clean [options]
 ```
 
 Options:
+
 - `--no-confirm` — Skip confirmation prompt
 - `--ipfs` — Delete only unreferenced IPFS packages
 
@@ -323,6 +334,7 @@ cannon verify [options]
 ```
 
 Options:
+
 - `--chain-id <id>` — Target chain ID
 - `--rpc-url <url>` — RPC endpoint
 - `--etherscan-api-key <key>` — Etherscan API key
@@ -335,6 +347,7 @@ cannon fetch <package-reference> [options]
 ```
 
 Options:
+
 - `--chain-id <id>` — Target chain ID
 - `--output-dir <dir>` — Output directory
 
@@ -345,6 +358,7 @@ cannon interact <package-reference> [options]
 ```
 
 Options:
+
 - `--chain-id <id>` — Target chain ID
 - `--rpc-url <url>` — RPC endpoint
 - `--contract <name>` — Target contract name
@@ -356,6 +370,7 @@ cannon trace <tx-hash> [options]
 ```
 
 Options:
+
 - `--chain-id <id>` — Target chain ID
 - `--rpc-url <url>` — RPC endpoint
 - `--verbose` — Show detailed trace
@@ -367,6 +382,7 @@ cannon decode <package-reference> <hex-data> [options]
 ```
 
 Options:
+
 - `--chain-id <id>` — Target chain ID
 
 Decodes function calls, events, and errors using package ABIs.
@@ -380,6 +396,7 @@ cannon alter <package-reference> <subcommand> [options]
 ```
 
 Subcommands:
+
 - `import <step-type> <step-name> <tx-hash>` — Import existing deployment/transaction
 - `set-contract-address <step-name> <address>` — Update contract address
 - `mark-complete <step-name>` — Mark step as complete
@@ -389,6 +406,7 @@ Subcommands:
 - `clean-unused` — Remove unused deployment states
 
 Options:
+
 - `--chain-id <id>` — Target chain ID
 
 ## Publishers Command
@@ -400,6 +418,7 @@ cannon publishers <package-reference> [options]
 ```
 
 Options:
+
 - `--chain-id <id>` — Target chain ID (must be mainnet)
 - `--rpc-url <url>` — RPC endpoint
 - `--private-key <key>` — Owner's private key
@@ -415,6 +434,7 @@ cannon register <package-name> [options]
 ```
 
 Options:
+
 - `--chain-id <id>` — Target chain ID (mainnet only)
 - `--rpc-url <url>` — RPC endpoint
 - `--private-key <key>` — Private key

@@ -5,16 +5,19 @@ Cannon is a Hardhat plug-in inspired by Docker and Terraform. **[Visit the websi
 ## Quick Start
 
 1. Install the Hardhat plug-in
+
 ```bash
 npm install hardhat-cannon
 ```
 
 2. Add this to your hardhat.config.js
+
 ```js
 require('hardhat-cannon');
 ```
 
 3. Start a local chain with Synthetix
+
 ```bash
 npx hardhat cannon synthetix:latest
 ```
