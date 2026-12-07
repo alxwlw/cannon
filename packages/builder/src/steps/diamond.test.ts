@@ -116,7 +116,10 @@ describe('steps/diamond.ts', () => {
       facetAddress: res.contracts![LABELS[i]].address,
       functionSelectors: selectorsOf(f.abi as viem.Abi),
     }));
-    const ctor = (DiamondAbi.abi as viem.Abi).find((i) => i.type === 'constructor') as Extract<viem.Abi[number], { type: 'constructor' }>;
+    const ctor = (DiamondAbi.abi as viem.Abi).find((i) => i.type === 'constructor') as Extract<
+      viem.Abi[number],
+      { type: 'constructor' }
+    >;
     const args = viem.encodeAbiParameters(ctor.inputs, [addFacets, config.diamondArgs]);
     expect(viem.sliceHex(signed[4].data!, 32).endsWith(args.slice(2))).toBe(true);
   });
