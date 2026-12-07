@@ -4,6 +4,11 @@ import { BLOCK_TIMESTAMP, makeHarness, rawNonces } from '../broadcast.test.harne
 import { makeArachnidCreate2Txn } from '../create2';
 import { PackageReference } from '../package-reference';
 import action from './diamond';
+import DiamondAbi from '../abis/diamond/Diamond.json';
+import WipeAbi from '../abis/diamond/DiamondWipeAndPaveFacet.json';
+import CutAbi from '../abis/diamond/DiamondCutFacet.json';
+import LoupeAbi from '../abis/diamond/DiamondLoupeFacet.json';
+import OwnershipAbi from '../abis/diamond/OwnershipFacet.json';
 import { stepRuntime } from './step.test.harness';
 
 const ARACHNID = '0x4e59b44847b379578588920cA78FbF26c0B4956C';
@@ -75,6 +80,47 @@ describe('steps/diamond.ts', () => {
     });
   });
 
+  const selectorsOf = (abi: viem.Abi) =>
+    abi.filter((i): i is viem.AbiFunction => i.type === 'function').map((i) => viem.toFunctionSelector(i));
+  const BASE = [OwnershipAbi, LoupeAbi, CutAbi, WipeAbi];
+
+  it('cuts the base facets and the configured facet, and passes init to the cut', async () => {
+    const { h, runtime } = setup();
+    const res = await first(runtime);
+
+    const cut = viem.decodeFunctionData({ abi: WipeAbi.abi as viem.Abi, data: h.signedTxns()[5].data! });
+    expect(cut.functionName).toEqual('diamondWipeAndPave');
+    const expected = [
+      ...BASE.map((f, i) => ({
+        action: 0,
+        facetAddress: res.contracts![LABELS[i]].address,
+        functionSelectors: selectorsOf(f.abi as viem.Abi),
+      })),
+      { action: 0, facetAddress: viem.getAddress(facet.address), functionSelectors: selectorsOf(facet.abi) },
+    ];
+    expect(cut.args).toEqual([expected, viem.zeroAddress, '0x']);
+    expect(expected[4].functionSelectors.length).toBeGreaterThan(0);
+  });
+
+  it('deploys each contract with its own create2 salt and the proxy with its constructor args', async () => {
+    const { h, runtime } = setup();
+    const res = await first(runtime);
+
+    const signed = h.signedTxns();
+    const saltOf = (i: number) => viem.slice(signed[i].data!, 0, 32);
+    for (let i = 0; i < 4; i++) expect(saltOf(i)).toEqual(viem.keccak256(viem.toBytes('')));
+    expect(saltOf(4)).toEqual(viem.keccak256(viem.toBytes(SALT)));
+
+    const addFacets = BASE.map((f, i) => ({
+      action: 0,
+      facetAddress: res.contracts![LABELS[i]].address,
+      functionSelectors: selectorsOf(f.abi as viem.Abi),
+    }));
+    const ctor = (DiamondAbi.abi as viem.Abi).find((i) => i.type === 'constructor') as Extract<viem.Abi[number], { type: 'constructor' }>;
+    const args = viem.encodeAbiParameters(ctor.inputs, [addFacets, config.diamondArgs]);
+    expect(viem.sliceHex(signed[4].data!, 32).endsWith(args.slice(2))).toBe(true);
+  });
+
   it('signs the deployments with the default signer seeded by the salt', async () => {
     const { runtime, getDefaultSigner } = setup();
 
@@ -142,7 +188,7 @@ describe('steps/diamond.ts', () => {
         gasCost: '0',
       });
     }
-    // only the owner signs: no facet is sent, so the deploy signer is chosen lazily and never
+    // the deploy signer is chosen once up front for the preflight, but no facet is sent with it
     expect(getSigner).toHaveBeenCalledTimes(1);
     expect(getSigner).toHaveBeenCalledWith(OWNER);
     expect(getDefaultSigner).toHaveBeenCalledTimes(1);
