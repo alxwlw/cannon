@@ -296,6 +296,22 @@ describe('steps/deploy.ts', () => {
         expect(getDefaultSigner).toHaveBeenNthCalledWith(2, { data: initcode }, SALT);
       });
 
+      it('surfaces the revert reason of the simulation when the create2 deployment reverts', async () => {
+        const { h, runtime } = setup();
+        h.receiptFields.push({ status: 'reverted' });
+        // the first prepare belongs to the create2 send, the second to the simulation of a plain deployment
+        const prepare = h.provider.prepareTransactionRequest;
+        const spy = jest
+          .spyOn(h.provider, 'prepareTransactionRequest')
+          .mockImplementationOnce(prepare)
+          .mockRejectedValueOnce(new Error('execution reverted: boom'));
+
+        await expect(run(runtime, { create2: true })).rejects.toThrow('boom');
+
+        expect(spy).toHaveBeenCalledTimes(2);
+        expect(h.rawSends).toHaveLength(1);
+      });
+
       it('refuses a malformed gas limit', async () => {
         const { h, runtime } = setup();
 

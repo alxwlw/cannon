@@ -208,7 +208,9 @@ describe('deployViaArachnid()', () => {
 
     expect(err).toBeInstanceOf(CannonError);
     expect(err.code).toEqual('CREATE2_COLLISION');
-    expect(err.message).toContain(EXPECTED);
+    expect(err.message).toBe(
+      `The contract at the create2 destination ${EXPECTED} is already deployed, but the Cannon state does not recognize that this contract has already been deployed. This typically indicates incorrect upgrade configuration. Please confirm if this contract should already be deployed or not, and if you want to continue the build as-is, add 'ifExists = "continue"' to the step definition`
+    );
     expect(h.rawSends).toEqual([]);
     expect(getDefaultSigner).not.toHaveBeenCalled();
   });
