@@ -15,7 +15,7 @@
 		"pnpm lint:sol",
 		"pnpm format:check",
 		"PROTO_TRUSTED_PATHS=\"$PWD\" pnpm exec stack check",
-		"node --test scripts/check-pack.test.mjs",
+		"node --test 'scripts/check-pack*.test.mjs'",
 		"node --test '.github/actions/cannon-plan/*.test.mjs'",
 		"~/.claude/skills/review-task/scripts/cite-check \"$(git merge-base HEAD origin/dev)\""
 	],

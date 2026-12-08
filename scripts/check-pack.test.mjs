@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { packRoots, checkPackage, checkPair } from './check-pack.mjs';
+import { packRoots, checkPackage, checkSet } from './check-pack.mjs';
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-pack.mjs');
 
@@ -104,35 +104,25 @@ test('added and removed files are reported, not failed', () => {
 	assert.deepEqual([r.errors, r.added, r.removed], [[], ['src/new.ts'], ['src/old.ts']]);
 });
 
-test('checkPair: cli depends on the builder of the same version', () => {
-	const b = { name: '@alxwlw/cannon-builder', version: '0.0.0-pack' };
-	const c = {
-		name: '@alxwlw/cannon-cli',
-		version: '0.0.0-pack',
-		dependencies: {
-			'@usecannon/builder': 'npm:@alxwlw/cannon-builder@0.0.0-pack',
+test('checkSet: cli depends on the builder of the same version', () => {
+	const v = '0.0.0-pack';
+	const set = {
+		builder: { name: '@alxwlw/cannon-builder', version: v },
+		cli: {
+			name: '@alxwlw/cannon-cli',
+			version: v,
+			dependencies: { '@usecannon/builder': `npm:@alxwlw/cannon-builder@${v}` },
+		},
+		mcp: {
+			name: '@alxwlw/cannon-mcp',
+			version: v,
+			dependencies: { '@usecannon/cli': `npm:@alxwlw/cannon-cli@${v}` },
 		},
 	};
-	assert.deepEqual(checkPair(b, c), []);
-	assert.deepEqual(
-		checkPair(b, {
-			...c,
-			dependencies: {
-				'@usecannon/builder': 'npm:@alxwlw/cannon-builder@0.0.0-x',
-			},
-		}),
-		[
-			'cli depends on npm:@alxwlw/cannon-builder@0.0.0-x, expected npm:@alxwlw/cannon-builder@0.0.0-pack',
-		],
-	);
-	assert.deepEqual(checkPair({ ...b, name: '@usecannon/builder' }, c), [
-		'builder name is @usecannon/builder, expected @alxwlw/cannon-builder',
-	]);
-	assert.deepEqual(checkPair(b, { ...c, name: '@usecannon/cli' }), [
-		'cli name is @usecannon/cli, expected @alxwlw/cannon-cli',
-	]);
-	assert.deepEqual(checkPair(b, { ...c, version: '1.0.0' }), [
-		'versions differ: builder 0.0.0-pack, cli 1.0.0',
+	assert.deepEqual(checkSet(set), []);
+	const dependencies = { '@usecannon/builder': 'npm:@alxwlw/cannon-builder@0.0.0-x' };
+	assert.deepEqual(checkSet({ ...set, cli: { ...set.cli, dependencies } }), [
+		'cli depends on npm:@alxwlw/cannon-builder@0.0.0-x, expected npm:@alxwlw/cannon-builder@0.0.0-pack',
 	]);
 });
 
@@ -180,6 +170,16 @@ function makeDirs({ version = '0.0.0-pack', cliFiles } = {}) {
 			'@usecannon/builder': `npm:@alxwlw/cannon-builder@${version}`,
 		},
 	};
+	const mMan = {
+		name: '@alxwlw/cannon-mcp',
+		version,
+		main: 'dist/index.js',
+		bin: { 'cannon-mcp': 'bin/cannon-mcp.js' },
+		dependencies: { '@usecannon/cli': `npm:@alxwlw/cannon-cli@${version}` },
+	};
+	const mFiles = ['package.json', 'dist/index.js', 'bin/cannon-mcp.js'];
+	fs.writeFileSync(path.join(pack, 'mcp.package.json'), JSON.stringify(mMan));
+	fs.writeFileSync(path.join(pack, 'mcp.pack.json'), packJson(mMan.name, version, mFiles));
 	fs.writeFileSync(path.join(pack, 'builder.package.json'), JSON.stringify(bMan));
 	fs.writeFileSync(path.join(pack, 'cli.package.json'), JSON.stringify(cMan));
 	fs.writeFileSync(path.join(pack, 'builder.pack.json'), packJson(bMan.name, version, bFiles));
@@ -260,7 +260,7 @@ test('a pack dir with a missing entry point exits 1', () => {
 	}
 });
 
-test('a cli depending on another builder version exits 1 with a pair error', () => {
+test('a cli depending on another builder version exits 1 with a set error', () => {
 	const { tmp, pack, ref } = makeDirs();
 	try {
 		const f = path.join(pack, 'cli.package.json');
@@ -269,7 +269,7 @@ test('a cli depending on another builder version exits 1 with a pair error', () 
 		fs.writeFileSync(f, JSON.stringify(m));
 		const r = run([pack, ref]);
 		assert.equal(r.status, 1);
-		assert.match(r.stdout, /error: pair: cli depends on npm:@alxwlw\/cannon-builder@0\.0\.0-x/);
+		assert.match(r.stdout, /error: set: cli depends on npm:@alxwlw\/cannon-builder@0\.0\.0-x/);
 	} finally {
 		fs.rmSync(tmp, { recursive: true, force: true });
 	}
