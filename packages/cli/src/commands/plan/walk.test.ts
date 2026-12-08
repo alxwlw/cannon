@@ -33,14 +33,11 @@ const LEGACY: RawChainDefinition = {
 
 function failingCall(reader: ChainReader, getter: string): ChainReader {
 	return {
-		blockNumber: reader.blockNumber,
+		...reader,
 		call: (address, fn, args) =>
 			fn.name === getter
 				? Promise.reject(new Error(`${getter} unavailable`))
 				: reader.call(address, fn, args),
-		getCode: (address) => reader.getCode(address),
-		getTransaction: (hash) => reader.getTransaction(hash),
-		getBlockTimestamp: () => reader.getBlockTimestamp(),
 	};
 }
 
