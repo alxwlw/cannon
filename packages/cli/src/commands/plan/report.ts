@@ -1,3 +1,4 @@
+import { batchesOf } from './safe/batch';
 import { bigintReplacer } from './value';
 import type {
 	SafeBatchStage,
@@ -5,6 +6,7 @@ import type {
 	SafeReport,
 	SignatureRow,
 	SignerStage,
+	TimelockStage,
 } from './safe/types';
 import { PendingChange, PlanReport, StepResult } from './types';
 
@@ -31,9 +33,10 @@ export function buildReport(a: {
 		counts[key] = (counts[key] ?? 0) + 1;
 	}
 	if (a.safe) {
-		const batches = a.safe.stages.filter((x): x is SafeBatchStage => x.kind === 'batch');
+		const batches = batchesOf(a.safe);
 		const tally: [string, number][] = [
 			['safe:batch', batches.length],
+			['safe:timelock', a.safe.stages.filter((x) => x.kind === 'timelock').length],
 			['safe:error', a.safe.errors.length],
 			[
 				'safe:refused-signature',
@@ -163,9 +166,9 @@ function signaturesTable(rows: SignatureRow[], withHash: boolean): string[] {
 	);
 }
 
-function batchLines(n: number, b: SafeBatchStage): string[] {
+function batchLines(heading: string, b: SafeBatchStage): string[] {
 	const lines = [
-		`### Stage ${n}: batch of Safe ${b.safe}, nonce ${b.nonce}`,
+		heading,
 		'',
 		...callsTable(b.calls),
 		'',
@@ -198,8 +201,67 @@ function signerLines(n: number, s: SignerStage): string[] {
 	];
 }
 
-function safeLines(safe: SafeReport): string[] {
+/** The operation of a timelock: its calls and facts, then the batch that schedules it and the one that executes it. */
+function timelockLines(n: number, t: TimelockStage, pkg: string): string[] {
+	const lines = [
+		`### Stage ${n}: operation of timelock ${t.timelock}`,
+		'',
+		...callsTable(t.calls),
+		'',
+		`- minDelay: ${t.minDelay} s`,
+		`- id: ${t.id}`,
+		`- salt: ${t.salt}`,
+		`- predecessor: ${t.predecessor}`,
+		`- state at the checked block: ${t.state}`,
+	];
+	if (t.readyAt !== null) {
+		lines.push(`- ready at: ${t.readyAt} (${new Date(Number(t.readyAt) * 1000).toISOString()})`);
+	}
+	lines.push('');
+	if (t.state === 'done') {
+		lines.push(
+			`Executed on chain: run \`cannon alter ${pkg} import-safe <plan.json of the run that planned it>\` before the next build.`,
+			'',
+		);
+	}
+	if (t.schedule) {
+		lines.push(
+			...batchLines(
+				`#### Schedule: batch of Safe ${t.schedule.safe}, nonce ${t.schedule.nonce}`,
+				t.schedule,
+			),
+		);
+	}
+	if (t.execute?.kind === 'batch') {
+		lines.push(
+			...batchLines(
+				`#### Execute: batch of Safe ${t.execute.safe}, nonce ${t.execute.nonce}`,
+				t.execute,
+			),
+		);
+	} else if (t.execute) {
+		lines.push(
+			'#### Execute',
+			'',
+			'Anyone can execute it (EXECUTOR_ROLE is open), after the ready time, with signer flags of your own:',
+			'',
+			'```',
+			t.execute.command,
+			'```',
+			'',
+		);
+	}
+	return lines;
+}
+
+function safeLines(safe: SafeReport, pkg: string): string[] {
 	const lines = ['## Safe', ''];
+	if (safe.partialRecord) {
+		lines.push(
+			`**The record is partial.** If a batch of these steps has already been executed, run \`cannon alter ${pkg} import-safe <plan.json of that run>\` first: otherwise it executes a second time.`,
+			'',
+		);
+	}
 	if (safe.errors.length > 0) {
 		lines.push('**The Safe section is incomplete, exit 1:**', '');
 		for (const e of safe.errors)
@@ -219,7 +281,13 @@ function safeLines(safe: SafeReport): string[] {
 		);
 	}
 	safe.stages.forEach((st, i) =>
-		lines.push(...(st.kind === 'batch' ? batchLines(i + 1, st) : signerLines(i + 1, st))),
+		lines.push(
+			...(st.kind === 'batch'
+				? batchLines(`### Stage ${i + 1}: batch of Safe ${st.safe}, nonce ${st.nonce}`, st)
+				: st.kind === 'timelock'
+					? timelockLines(i + 1, st, pkg)
+					: signerLines(i + 1, st)),
+		),
 	);
 	if (safe.unknownSignatures.length > 0) {
 		lines.push(
@@ -288,10 +356,16 @@ export function toMarkdown(report: PlanReport): string {
 		if (report.pending.some((p) => p.change === 'removed')) {
 			lines.push('', 'Removing a step from the cannonfile does not undo its effect on chain.');
 		}
+		if (report.pending.some((p) => p.change === 'not-executed')) {
+			lines.push(
+				'',
+				"A not-executed step is in the record's definition, but the record has no state for it: the build that wrote the record skipped it (a partial build), and the next build runs it.",
+			);
+		}
 		lines.push('');
 	}
 
-	if (report.safe) lines.push(...safeLines(report.safe));
+	if (report.safe) lines.push(...safeLines(report.safe, report.package));
 
 	lines.push(
 		...section(

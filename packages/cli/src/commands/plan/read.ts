@@ -9,6 +9,8 @@ export interface ChainReader {
 	call(address: viem.Address, fn: viem.AbiFunction, args: unknown[]): Promise<unknown>;
 	getCode(address: viem.Address): Promise<viem.Hex | undefined>;
 	getTransaction(hash: viem.Hex): Promise<{ to: viem.Address | null; input: viem.Hex }>;
+	/** The timestamp of the pinned block. */
+	getBlockTimestamp(): Promise<bigint>;
 }
 
 /** A reader that also says which chain it reads, asked of the same client that reads. */
@@ -54,6 +56,9 @@ export async function createChainReader(
 		async getTransaction(hash) {
 			const tx = await client.getTransaction({ hash });
 			return { to: tx.to ?? null, input: tx.input };
+		},
+		async getBlockTimestamp() {
+			return (await client.getBlock({ blockNumber })).timestamp;
 		},
 	};
 }
@@ -107,6 +112,7 @@ export function countTransportFailures(
 		call: (address, fn, args) => counted(reader.call(address, fn, args)),
 		getCode: (address) => counted(reader.getCode(address)),
 		getTransaction: (hash) => counted(reader.getTransaction(hash)),
+		getBlockTimestamp: () => counted(reader.getBlockTimestamp()),
 		transportFailures: () => failures,
 	};
 }

@@ -690,66 +690,18 @@ applyCommandsConfig(program.command('publishers'), commandsConfig.publishers).ac
 	},
 );
 
-/** A `cannon plan` option value that counts something: a non-negative safe integer, else a one-line error naming it. */
-function nonNegativeInteger(flag: string, value: string): number {
-	const n = Number(value);
-	if (!/^\d+$/.test(value) || !Number.isSafeInteger(n)) {
-		throw new Error(`${flag} must be a non-negative integer, got "${value}"`);
-	}
-	return n;
-}
-
-/** A `cannon plan` option value that is an address, checksummed, else a one-line error naming the flag. */
-function planAddress(flag: string, value: string | undefined): viem.Address | undefined {
-	if (value === undefined) return undefined;
-	if (!viem.isAddress(value)) throw new Error(`${flag} must be an address, got "${value}"`);
-	return viem.getAddress(value);
-}
-
 applyCommandsConfig(program.command('plan'), commandsConfig.plan).action(
 	async function (packageRef, options) {
 		try {
 			spinner?.update({ text: 'Planning...' });
 			const { runPlanCommand } = await import('./commands/plan/command');
 
-			if (!options.rpcUrl)
-				throw new Error('--rpc-url is required: cannon plan reads the chain it checks against');
-			const block =
-				options.block !== undefined
-					? BigInt(nonNegativeInteger('--block', options.block))
-					: undefined;
-			const depth =
-				options.depth !== undefined ? nonNegativeInteger('--depth', options.depth) : undefined;
-			const chainId =
-				options.chainId !== undefined
-					? nonNegativeInteger('--chain-id', options.chainId)
-					: undefined;
-			const safe = planAddress('--safe', options.safe);
-			const safeMultisend = planAddress('--safe-multisend', options.safeMultisend);
-			const safeNonce =
-				options.safeNonce !== undefined
-					? BigInt(nonNegativeInteger('--safe-nonce', options.safeNonce))
-					: undefined;
+			const { planCommandOptions } = await import('./commands/plan/options');
+			const planOptions = planCommandOptions(packageRef, options);
 
 			// the report goes to stdout: nothing of the spinner may share the stream
 			logSpinnerEnd();
-			process.exitCode = await runPlanCommand({
-				packageRef,
-				chainId,
-				rpcUrl: options.rpcUrl,
-				cannonfile: options.cannonfile,
-				hints: options.hints,
-				block,
-				depth,
-				bytecode: options.bytecode !== false,
-				out: options.out,
-				json: Boolean(options.json),
-				anchors: options.anchors,
-				safe,
-				safeNonce,
-				safeSignatures: options.safeSignatures,
-				safeMultisend,
-			});
+			process.exitCode = await runPlanCommand(planOptions);
 		} catch (err) {
 			logSpinnerEnd();
 			throw err;

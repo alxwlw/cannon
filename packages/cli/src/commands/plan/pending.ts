@@ -61,7 +61,8 @@ const sameWithoutDepends = (a: unknown, b: unknown): boolean =>
  * What the next build of `gitDef` would add, change or remove against the recorded deployment. It compares the
  * builder's own step hashes with the recorded ones, the way `build()` decides to re-run a step, not the raw config
  * text: a `depends` edit is not a change. Nothing is compiled, so a changed contract source is not detected.
- * A step that cannot be rendered is `changed` (`may-change` below an added or changed dependency). A step whose state
+ * A step of the record's definition that has no state in the record is `not-executed` (a partial build skipped it).
+ * A step that cannot be rendered is `changed` (`may-change` below an added, changed or not-executed dependency). A step whose state
  * cannot be computed is judged by its config: configured otherwise than recorded is `changed`, the same config below
  * such a dependency is `may-change`; with the same config and nothing upstream the failure is its own (a registry
  * lookup that failed) and computePending rejects. The context of a step comes from `stepContexts`.
@@ -90,7 +91,10 @@ export async function computePending(
 	const upstream = (n: string, only?: (dep: string) => boolean) =>
 		[...transitiveDeps(n)].some((dep) => {
 			const change = listed.get(dep);
-			return (change === 'added' || change === 'changed') && (!only || only(dep));
+			return (
+				(change === 'added' || change === 'changed' || change === 'not-executed') &&
+				(!only || only(dep))
+			);
 		});
 
 	/** Whether the cannonfile configures `n` as the record did: both rendered in `ctx`, `depends` left out. */
@@ -129,7 +133,7 @@ export async function computePending(
 		} catch (err) {
 			// the state needs what the record lacks (the artifact of an upgrade, a module not deployed yet): the config tells
 			if (!sameConfig(n, config, ctx)) return 'changed';
-			// the same config below an added or changed dependency, whose outputs the record does not have
+			// the same config below an added, changed or not-executed dependency, whose outputs the record does not have
 			if (upstream(n)) return 'may-change';
 			// the same config and nothing upstream: a failure of its own (a registry lookup, say), not a change; the run fails
 			throw new Error(`cannot compute the state of ${n}: ${shortError(err)}`);
@@ -137,9 +141,22 @@ export async function computePending(
 		return changedIf(hash !== 'SKIP' && !!cur && !cur.includes(hash || ''));
 	};
 
+	const scopedElsewhere = (n: string, ctx: ChainBuilderContext): boolean => {
+		try {
+			const cfg = gitDef.getConfig(n, ctx) as { chains?: number[] };
+			return !!cfg.chains && !cfg.chains.includes(chainId);
+		} catch {
+			// a step that cannot be rendered stays listed
+			return false;
+		}
+	};
+
 	for await (const { step: n, recorded, ctx } of stepContexts(gitDef, record, chainId)) {
 		if (!recorded) {
-			listed.set(n, 'added');
+			// `build()` skips a step scoped to another chain without recording it, so its absence is not news (as in walk.ts)
+			if (scopedElsewhere(n, ctx)) continue;
+			// a step of the record's own definition without state was skipped by a partial build
+			listed.set(n, recordDef.allActionNames.includes(n) ? 'not-executed' : 'added');
 			continue;
 		}
 		const change = await judge(n, ctx, recorded.hash);

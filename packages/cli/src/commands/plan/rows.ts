@@ -1,6 +1,7 @@
 import * as viem from 'viem';
 import { CodeComparison } from './bytecode';
 import { shortError } from './error';
+import { batchesOf } from './safe/batch';
 import { kindOf } from './kind';
 import { bigintReplacer, canonicalValue, sameValue } from './value';
 import { CheckOutcome, PlanReport, Slot, StepResult } from './types';
@@ -419,11 +420,15 @@ export function exitCodeOf(report: PlanReport): 0 | 1 | 2 {
 	if ((report.safe?.errors.length ?? 0) > 0) return 1;
 	const drift = report.steps.some((s) => s.status === 'drift' || s.orphan?.conflicting === true);
 	const pending = report.pending.some(
-		(p) => p.change === 'added' || p.change === 'changed' || p.change === 'removed',
+		(p) =>
+			p.change === 'added' ||
+			p.change === 'changed' ||
+			p.change === 'removed' ||
+			p.change === 'not-executed',
 	);
 	// fewer signatures than the threshold change nothing: a signature that is bad, or under a hash no batch has, does
-	const badSignature = (report.safe?.stages ?? []).some(
-		(s) => s.kind === 'batch' && s.signatures.some((x) => !x.accepted),
+	const badSignature = batchesOf(report.safe ?? { stages: [] }).some((b) =>
+		b.signatures.some((x) => !x.accepted),
 	);
 	const unknown = (report.safe?.unknownSignatures.length ?? 0) > 0;
 	return drift || pending || badSignature || unknown ? 2 : 0;

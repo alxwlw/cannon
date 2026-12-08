@@ -7,6 +7,7 @@ export interface FakeChain {
 	txns?: Record<string, { to: viem.Address | null; input: viem.Hex }>;
 	code?: Record<string, viem.Hex>;
 	blockNumber?: bigint; // 10n by default
+	blockTimestamp?: bigint; // 1000n by default
 }
 
 /** `${address}|${fn}|${JSON of args, a bigint as its decimal string}` */
@@ -51,6 +52,9 @@ export function fakeReader(chain: FakeChain = {}): ChainReader & { calls: FakeCa
 			const tx = chain.txns?.[hash];
 			if (!tx) throw new Error('transaction not found');
 			return tx;
+		},
+		async getBlockTimestamp() {
+			return chain.blockTimestamp ?? 1000n;
 		},
 	};
 }

@@ -1,7 +1,7 @@
 import * as viem from 'viem';
 import { DOMAIN_SEPARATOR_TYPEHASH, multiSendCandidates, SAFE_TX_TYPEHASH } from './abi';
-import { cutStages, encodeMultiSend, proposeLine, toSafeTx } from './batch';
-import type { CapturedTx } from './types';
+import { batchesOf, cutStages, encodeMultiSend, proposeLine, toSafeTx } from './batch';
+import type { CapturedTx, SafeBatchStage, SafeReport, TimelockStage } from './types';
 
 const addr = (n: number): viem.Address => `0x${n.toString(16).padStart(40, '0')}`;
 const S = addr(0xa01);
@@ -30,7 +30,7 @@ describe('cutStages', () => {
 			tx('e', E),
 			tx('f', E),
 		];
-		const stages = cutStages([a, b, c, d, e, f], (x) => x === S);
+		const stages = cutStages([a, b, c, d, e, f], (x) => (x === S ? 'safe' : 'signer'));
 		expect(stages).toEqual([
 			{ kind: 'safe', safe: S, calls: [a, b] },
 			{ kind: 'signer', signer: E, calls: [c] },
@@ -39,14 +39,42 @@ describe('cutStages', () => {
 		]);
 	});
 
+	it('a timelock is a stage of its own and closes the stage of its neighbour', () => {
+		const [a, b, c, d] = [tx('a', S), tx('b', M), tx('c', M), tx('d', S)];
+		const stages = cutStages([a, b, c, d], (x) => (x === S ? 'safe' : 'timelock'));
+		expect(stages).toEqual([
+			{ kind: 'safe', safe: S, calls: [a] },
+			{ kind: 'timelock', timelock: M, calls: [b, c] },
+			{ kind: 'safe', safe: S, calls: [d] },
+		]);
+	});
+
 	it('two Safes that alternate are separate stages', () => {
 		const [a, b, c] = [tx('a', S), tx('b', S2), tx('c', S)];
-		const stages = cutStages([a, b, c], () => true);
+		const stages = cutStages([a, b, c], () => 'safe');
 		expect(stages).toEqual([
 			{ kind: 'safe', safe: S, calls: [a] },
 			{ kind: 'safe', safe: S2, calls: [b] },
 			{ kind: 'safe', safe: S, calls: [c] },
 		]);
+	});
+});
+
+describe('batchesOf', () => {
+	const batch = (nonce: string) => ({ kind: 'batch', nonce }) as unknown as SafeBatchStage;
+	const timelock = (schedule: SafeBatchStage | null, execute: TimelockStage['execute']) =>
+		({ kind: 'timelock', schedule, execute }) as unknown as TimelockStage;
+
+	it('lists the nested batches in stage order', () => {
+		const stages: SafeReport['stages'] = [
+			batch('1'),
+			{ kind: 'signer', signer: E, calls: [] },
+			timelock(batch('2'), batch('3')),
+			timelock(null, { kind: 'send', command: 'cast send' }),
+			timelock(null, null),
+			batch('4'),
+		];
+		expect(batchesOf({ stages }).map((b) => b.nonce)).toEqual(['1', '2', '3', '4']);
 	});
 });
 

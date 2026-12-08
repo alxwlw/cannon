@@ -113,12 +113,19 @@ Options:
   block; not below it)
 - `--safe-signatures <file>` — With `--safe`: collected signatures to check, see "Safe batches"
 - `--safe-multisend <address>` — With `--safe`: `MultiSendCallOnly` to batch through instead of the canonical one
+- `--timelock <address>` — With `--safe`: TimelockController that signs the steps without a `from` instead of the Safe.
+  The Safe proposes `scheduleBatch` of each operation; `executeBatch` after the delay is proposed by a Safe that holds
+  `EXECUTOR_ROLE`, or is a `cast send` line when that role is open; the plan shows the operation with its id, salt and
+  state at the checked block
+- `--timelock-salt <salt>` — With `--safe`: the salt (`0x` + 64 hex digits) of the timelock operation, instead of the
+  one derived from its step names and their recorded transactions
 
 Exit codes:
 
 - `0` — nothing drifted and nothing is pending; `unchecked`, `skipped`, `error`, `unresolved` and `may-change` rows,
   and orphans that conflict with no declared step, keep 0
-- `2` — a drift, an orphan whose effect explains a declared step's drift, or a step the cannonfile adds, changes or removes;
+- `2` — a drift, an orphan whose effect explains a declared step's drift, or a step the cannonfile adds, changes or removes, or a step of the record's definition the record has no state
+  for (`not-executed`: a partial build skipped it);
   with `--safe`, also a signature a batch refuses (`accepted: false`) or a signature under a hash no batch has
 - `1` — the run failed: bad options, an RPC on another chain, a record, registry or block that cannot be read; or a read
   that failed on the RPC transport after retries (HTTP error, timeout, rate limit), a read of the live chain or one the
@@ -128,8 +135,9 @@ Exit codes:
 
 With `--cannonfile`, a step whose state cannot be computed (an artifact the record lacks, a module not deployed yet)
 is judged by its config: configured otherwise than recorded (`depends` aside) it is `changed`, the same config below
-an added or changed step is `may-change`, and the same config with nothing upstream (a registry lookup that failed)
-fails the run.
+an added, changed or not-executed step is `may-change`, and the same config with nothing upstream (a registry lookup that failed)
+fails the run. A step of the record's definition that the record has no state for is listed as `not-executed`
+(a partial build skipped it; the next build runs it), and so are its dependents without state.
 
 What is checked:
 
@@ -202,8 +210,9 @@ Safe batches (`--safe`):
   it, so the report is a sequence of stages: a batch of a Safe, the transactions of an EOA, the next batch.
 - It is refused (exit 1) before anything is read: `--safe` without `--cannonfile`, `--safe` with a cannonfile in place
   of the package (every step would run, and the batch would be the whole deployment), `--safe-nonce`,
-  `--safe-signatures` or `--safe-multisend` without `--safe`, a `--safe` or `--safe-multisend` that is not an address,
-  and `--safe-nonce` that is not a non-negative integer. Once the chain is read: an address that is not a Safe (no code
+  `--safe-signatures`, `--safe-multisend`, `--timelock` or `--timelock-salt` without `--safe`, a `--safe`,
+  `--safe-multisend` or `--timelock` that is not an address, a `--timelock-salt` that is not 32 bytes of hex, and
+  `--safe-nonce` that is not a non-negative integer. Once the chain is read: an address that is not a Safe (no code
   or no `VERSION()`) or a Safe of another version than 1.3.0 or 1.4.1 (L2 variants included), and a `--safe-nonce`
   below the `nonce()` of the Safe at block B.
 - A batch of one transaction is that call. A batch of several is a call of `MultiSendCallOnly` (canonical address of
@@ -215,7 +224,9 @@ Safe batches (`--safe`):
 - Per batch the report has the nonce, the calls (`to`, `value`, `data`, the step, and the decoded `func` and `args` when
   the ABI of the target is in the record or the build), the whole Safe transaction, the domain hash, the message hash,
   the `safeTxHash` (checked against the Safe's own `getTransactionHash`: a difference is an error), the signatures,
-  the owners that approved the hash on chain, and `confirmations` of `threshold`. The Markdown has one line to propose
+  the owners that approved the hash on chain, and `confirmations` of `threshold`.
+  Each call also has the `(address, topic0)` of the logs its send emitted on the fork (`logs`; `topic0` is null for an
+  anonymous event), to match against the logs of the executed batch. The Markdown has one line to propose
   it, with a placeholder for the RPC URL (yours is never printed), and a pointer to `cast safe simulate` for a
   transaction already proposed:
 
@@ -232,10 +243,29 @@ Safe batches (`--safe`):
 - Errors: a step that does not run on the fork (a revert, a Safe that is not an owner of its target, a step of an EOA
   on which a step of the Safe depends), a send the plan cannot attribute to a signer, a creation by a Safe (use
   `create2`), a `MultiSendCallOnly` without code, a hash that differs from the Safe's own. They are `safe.errors` (`step`
-  and `detail`), listed first in the `## Safe` section, and the run exits 1. A batch left out for such an error still takes its nonce, so a later batch of that Safe keeps its own nonce and executes only after the missing one.
+  and `detail`), listed at the top of the `## Safe` section (under the partial-record warning when there is one), and the run exits 1. A batch left out for such an error still takes its nonce, so a later batch of that Safe keeps its own nonce and executes only after the missing one.
 - Fewer signatures than the threshold change nothing (only the `confirmations of threshold` line); a refused signature
-  or an unknown one is exit 2. The summary counts `safe:batch`, `safe:error`, `safe:refused-signature` and
-  `safe:unknown-signature` when they are not 0. The JSON report stays `version: 1`; without `--safe` it has no `safe` key.
+  or an unknown one is exit 2. The summary counts `safe:batch` (top-level batches and the schedule and execute batches nested in timelock stages), `safe:timelock` (the timelock stages),
+  `safe:error`, `safe:refused-signature` and `safe:unknown-signature` when they are not 0. The JSON report stays `version: 1`; without `--safe` it has no `safe` key.
+- Timelock (`--timelock <address>`): a `from` of a step is recognised as a TimelockController by a probe at block B
+  (`getMinDelay`, `PROPOSER_ROLE`, `EXECUTOR_ROLE`); `--timelock` names one for the steps without a `from`. Consecutive
+  transactions of one timelock are one operation (`scheduleBatch`/`executeBatch` of its targets, values and payloads);
+  a transaction of another signer closes it. Each operation is a stage with its calls, `minDelay`, `id` (checked
+  against `hashOperationBatch` of the timelock), `salt`, `predecessor` (always 0), `delay` equal to `getMinDelay()`, and
+  the state at block B: `unscheduled` gets a batch of the Safe that schedules it and then the execute step, `pending`
+  and `ready` the execute step only, `done` an import hint (run `cannon alter <pkg> import-safe <plan.json of the run
+  that planned it>` before the next build) and no batch. The salt is derived from the names of the steps and the
+  hashes of their earlier transactions in the record, so it is the same in every run over the same record;
+  `--timelock-salt` replaces it. The execute step is a `cast send` line (no key) when `EXECUTOR_ROLE` is open to
+  anyone, otherwise a batch of the first Safe that holds the role (the `--safe` Safe, then the Safes found by `from`).
+  Exit 1: an address given by `--timelock` that is not a timelock (checked after the chain is read), a `--safe` without
+  `PROPOSER_ROLE`, nobody to execute, an `id` that differs from the timelock's own, a creation by a timelock, a
+  timelock step that reverts on the fork, a `--timelock-salt` when the plan has two or more timelock operations (it applies
+  to one; with none it is ignored). A signature under the `safeTxHash` of a schedule or execute batch is checked
+  like one under a top-level batch.
+- A record written by a partial build (`partial` status) may already have had a batch of these steps executed: the
+  `## Safe` section then starts with a warning, and `safe.partialRecord` is true. Run `cannon alter <pkg> import-safe
+  <plan.json of that run>` first, otherwise the batch executes a second time.
 - Cannon only reports: nothing is signed or sent, there is no key, the live RPC receives reads only, and the signer
   accounts are impersonated on the local fork alone.
 
@@ -244,7 +274,7 @@ Safe batches (`--safe`):
 The composite action `.github/actions/cannon-plan` of the fork (`uses: alxwlw/cannon/.github/actions/cannon-plan@<commit sha>`)
 runs `cannon plan` in a workflow, writes the report to the job summary and one pull request comment, and fails the job by `fail-on`.
 
-- `fail-on: drift` (the default) fails on a drift and on an error, and passes a `pending` run (exit `2` with only steps the cannonfile adds, changes or removes); `fail-on: any` fails on a pending run too.
+- `fail-on: drift` (the default) fails on a drift and on an error, and passes a `pending` run (exit `2` with only steps the cannonfile adds, changes or removes, or the record did not execute); `fail-on: any` fails on a pending run too.
 - Outcomes: `in-sync` (exit `0`), `pending`, `drift` (exit `2` with a drift, a conflicting orphan, a refused or unknown Safe signature, or no named reason), `error` (exit `1`, any other code, or `0` or `2` without a readable plan report; a flaky RPC is an `error`, not a drift) and `skipped` (empty `rpc-url` in a pull request from a fork).
 - `cli-version` is an exact version of `@alxwlw/cannon-cli` and has no default; the versions up to `2.26.1-nonce.4` have no `plan`, so until the next release use `cli-command` with a built CLI.
 - Inputs, outputs, the table of outcomes and the limits: `.github/actions/cannon-plan/README.md`; a runnable example on anvil: `examples/plan-gate`.

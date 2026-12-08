@@ -334,6 +334,7 @@ describe('plan() of a cannonfile, without a record', () => {
 				call: (a, fn, args) => chain.call(a, fn, args),
 				getCode: () => Promise.reject(new viem.HttpRequestError({ url: live.url, status: 503 })),
 				getTransaction: (h) => chain.getTransaction(h),
+				getBlockTimestamp: () => chain.getBlockTimestamp(),
 			},
 			async fork() {
 				return { ...(await sources.fork()), transportFailures: () => 2 };

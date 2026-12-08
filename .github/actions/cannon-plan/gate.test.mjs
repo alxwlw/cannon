@@ -47,7 +47,7 @@ test('verdict: exit 2 with only pending passes fail-on drift and fails fail-on a
 	assert.equal(a.fail, true);
 	assert.equal(
 		d.message,
-		'pending: 1 step(s) the cannonfile adds, changes or removes; nothing drifted',
+		'pending: 1 step(s) the cannonfile adds, changes or removes, or the record did not execute; nothing drifted',
 	);
 });
 
@@ -64,6 +64,17 @@ test('verdict: added and removed steps are pending, may-change is not', () => {
 	);
 	assert.equal(v.outcome, 'pending');
 	assert.equal(v.pending, 2);
+});
+
+test('verdict: a not-executed step is pending, like an added one', () => {
+	const v = verdict({
+		exitCode: 2,
+		report: report({ pending: [{ step: 'invoke.x', change: 'not-executed' }] }),
+		failOn: 'drift',
+	});
+	assert.equal(v.outcome, 'pending');
+	assert.equal(v.pending, 1);
+	assert.equal(v.fail, false);
 });
 
 test('verdict: may-change alone is not pending', () => {
@@ -131,6 +142,43 @@ test('verdict: every refused signature of a batch counts, one lacking accepted t
 	const v = run(2, report({ safe }));
 	assert.equal(v.signatures, 3);
 	assert.equal(v.outcome, 'drift');
+});
+
+test('verdict: countReasons counts the refused signatures of nested batches', () => {
+	const batch = (...accepted) => ({
+		kind: 'batch',
+		signatures: accepted.map((a) => ({ accepted: a })),
+	});
+	const safe = {
+		stages: [
+			{ kind: 'timelock', schedule: batch(true), execute: batch(false) },
+			{ kind: 'timelock', schedule: null, execute: { kind: 'send', command: 'cast send' } },
+			{ kind: 'timelock', schedule: null, execute: null },
+		],
+		unknownSignatures: [],
+	};
+	const v = run(2, report({ safe }));
+	assert.equal(v.outcome, 'drift');
+	assert.equal(v.signatures, 1);
+	assert.equal(v.fail, true);
+});
+
+test('verdict: a refused signature under a schedule batch makes drift, not pending', () => {
+	const safe = {
+		stages: [
+			{
+				kind: 'timelock',
+				schedule: { kind: 'batch', signatures: [{ accepted: false }] },
+				execute: null,
+			},
+		],
+		unknownSignatures: [],
+	};
+	const v = run(2, report({ safe, pending: [{ change: 'added' }] }));
+	assert.equal(v.outcome, 'drift');
+	assert.equal(v.signatures, 1);
+	assert.equal(v.pending, 1);
+	assert.equal(v.fail, true);
 });
 
 test('verdict: a report without version is accepted', () => {

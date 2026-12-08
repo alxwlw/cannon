@@ -1,4 +1,10 @@
-import type { SafeBatchStage, SafeReport, SignatureRow, SignerStage } from '../safe/types';
+import type {
+	SafeBatchStage,
+	SafeReport,
+	SignatureRow,
+	SignerStage,
+	TimelockStage,
+} from '../safe/types';
 
 export const SAFE = '0x41675C099F32341bf84BFc5382aF534df5C7461a';
 export const OWNER_A = '0x00000000000000000000000000000000000000a1';
@@ -62,6 +68,27 @@ export function signerStage(over: Partial<SignerStage> = {}): SignerStage {
 	};
 }
 
+export const TIMELOCK = '0x00000000000000000000000000000000000000e5';
+export const OP_ID = `0x${'33'.repeat(32)}`;
+export const OP_SALT = `0x${'44'.repeat(32)}`;
+
+export function timelockStage(over: Partial<TimelockStage> = {}): TimelockStage {
+	return {
+		kind: 'timelock',
+		timelock: TIMELOCK,
+		minDelay: '3600',
+		id: OP_ID,
+		salt: OP_SALT,
+		predecessor: `0x${'00'.repeat(32)}`,
+		calls: [{ step: 'invoke.setValue', to: TARGET, value: '0', data: '0xdeadbeef' }],
+		state: 'unscheduled',
+		readyAt: '1003600',
+		schedule: batch({ nonce: '7', safeTxHash: HASH }),
+		execute: batch({ nonce: '8', safeTxHash: OTHER_HASH }),
+		...over,
+	};
+}
+
 export function safeReport(over: Partial<SafeReport> = {}): SafeReport {
 	return {
 		safes: [
@@ -77,6 +104,7 @@ export function safeReport(over: Partial<SafeReport> = {}): SafeReport {
 		stages: [batch()],
 		unknownSignatures: [],
 		errors: [],
+		partialRecord: false,
 		...over,
 	};
 }

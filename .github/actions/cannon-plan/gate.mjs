@@ -20,11 +20,19 @@ export function countReasons(report) {
 	const stages = report?.safe?.stages ?? [];
 	const drift = steps.filter((s) => s.status === 'drift' || s.orphan?.conflicting === true).length;
 	const pendingCount = pending.filter(
-		(p) => p.change === 'added' || p.change === 'changed' || p.change === 'removed',
+		(p) =>
+			p.change === 'added' ||
+			p.change === 'changed' ||
+			p.change === 'removed' ||
+			p.change === 'not-executed',
 	).length;
-	const refused = stages
-		.filter((s) => s.kind === 'batch')
-		.reduce((n, s) => n + (s.signatures ?? []).filter((x) => !x.accepted).length, 0);
+	// the batches of the top level and the ones nested in a timelock stage (`schedule`, `execute` of kind batch)
+	const batches = stages.flatMap((s) =>
+		s.kind === 'batch' ? [s] : s.kind === 'timelock' ? [s.schedule, s.execute] : [],
+	);
+	const refused = batches
+		.filter((b) => b?.kind === 'batch')
+		.reduce((n, b) => n + (b.signatures ?? []).filter((x) => !x.accepted).length, 0);
 	const unknown = report?.safe?.unknownSignatures?.length ?? 0;
 	return { drift, pending: pendingCount, signatures: refused + unknown };
 }
@@ -59,7 +67,7 @@ export function verdict({ exitCode, report, failOn }) {
 			return make(
 				'pending',
 				failOn === 'any',
-				`pending: ${pending} step(s) the cannonfile adds, changes or removes; nothing drifted`,
+				`pending: ${pending} step(s) the cannonfile adds, changes or removes, or the record did not execute; nothing drifted`,
 			);
 		}
 		return make(

@@ -79,7 +79,15 @@ describe('planSafe', () => {
 	});
 
 	const plan = (cap: Capture, extra: Partial<Parameters<typeof planSafe>[0]> = {}, r = reader) =>
-		planSafe({ reader: r, chainId: CHAIN_ID, capture: cap, safe: safeA, ...extra });
+		planSafe({
+			reader: r,
+			chainId: CHAIN_ID,
+			capture: cap,
+			safe: safeA,
+			recordState: {},
+			partialRecord: false,
+			...extra,
+		});
 
 	it("cuts batches, numbers nonces from the chain and matches Safe's hashes", async () => {
 		const report = await plan(capture([tx(A, T1), tx(A, T2), tx(E, T3), tx(A, T1, '0x1234')]));
@@ -179,6 +187,27 @@ describe('planSafe', () => {
 		expect(report.unknownSignatures[1].signer).not.toBe(owners[0].address);
 	}, 60_000);
 
+	it('every call row carries the logs of its send, and a call without them has no logs key', async () => {
+		const topic = viem.keccak256(viem.toHex('Ping(uint256)'));
+		const withLogs: CapturedTx = {
+			...tx(A, T1, '0x', 'invoke.a'),
+			logs: [
+				{ address: '0xdac17f958d2ee523a2206206994597c13d831ec7', topic0: topic },
+				{ address: T2, topic0: null },
+			],
+		};
+		const without = tx(A, T2, '0x', 'invoke.b');
+
+		const report = await plan(capture([withLogs, without]));
+
+		const [b] = batches(report);
+		expect(b.calls[0].logs).toEqual([
+			{ address: viem.getAddress('0xdac17f958d2ee523a2206206994597c13d831ec7'), topic0: topic },
+			{ address: T2, topic0: null },
+		]);
+		expect('logs' in b.calls[1]).toBe(false);
+	}, 60_000);
+
 	it('a failed step stops the batches', async () => {
 		const report = await plan(
 			capture([tx(A, T1)], { failed: new Map([['invoke.x', 'execution reverted: no']]) }),
@@ -246,6 +275,26 @@ describe('planSafe', () => {
 		expect(report.stages).toEqual([]);
 	}, 60_000);
 
+	it('the safe section says whether the record is partial', async () => {
+		const wrong = viem.keccak256('0x98');
+		const ok = capture([tx(A, T1)]);
+
+		expect((await plan(ok, { partialRecord: true })).partialRecord).toBe(true);
+		expect((await plan(ok, { partialRecord: false })).partialRecord).toBe(false);
+		// the early return with errors carries the flag too
+		const refused = await plan(ok, {
+			partialRecord: true,
+			safe: { ...safeA, domainSeparator: wrong },
+		});
+		expect(refused.errors.length).toBe(1);
+		const early = await plan(
+			capture([tx(A, T1)], { failed: new Map([['invoke.x', 'reverted']]) }),
+			{ partialRecord: true },
+		);
+		expect(early.stages).toEqual([]);
+		expect(early.partialRecord).toBe(true);
+	}, 60_000);
+
 	it('a domain separator that differs from the Safe is an error', async () => {
 		const wrong = viem.keccak256('0x98');
 
@@ -254,6 +303,8 @@ describe('planSafe', () => {
 			chainId: CHAIN_ID,
 			capture: capture([tx(A, T1)]),
 			safe: { ...safeA, domainSeparator: wrong },
+			recordState: {},
+			partialRecord: false,
 		});
 
 		expect(report.errors.length).toBe(1);
@@ -425,6 +476,8 @@ describe('planSafe', () => {
 			chainId: CHAIN_ID,
 			capture: capture([call]),
 			safe: safeC,
+			recordState: {},
+			partialRecord: false,
 			signatures: new Map([
 				[hashes.safeTxHash.toLowerCase(), sig],
 				[otherHash.toLowerCase(), stray],

@@ -13,12 +13,19 @@ import {
 	fixtureSources,
 	fixtureStorage,
 } from '../__fixtures__/record';
-import { SAFE_OWNERS, deploySafe, installSafe141, signSafeTx } from '../__fixtures__/safe';
+import {
+	SAFE_OWNERS,
+	deploySafe,
+	execBatch,
+	installSafe141,
+	signSafeTx,
+	toTx,
+} from '../__fixtures__/safe';
 import { plan, PlanOptions } from '../index';
 import { toMarkdown } from '../report';
 import { exitCodeOf } from '../rows';
 import { onChainSafeTxHash } from './probe';
-import type { SafeBatchStage, SafeTx, SignerStage } from './types';
+import type { SafeBatchStage, SignerStage } from './types';
 
 const CHAIN_ID = 13370;
 const NAME = 'plan-safe-acceptance';
@@ -28,29 +35,7 @@ const abi = fixture.abi as viem.Abi;
 const OWNERS = SAFE_OWNERS.slice(0, 3);
 const EOA = SAFE_OWNERS[3];
 
-const SAFE_ABI = viem.parseAbi([
-	'function nonce() view returns (uint256)',
-	'function execTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures) payable returns (bool success)',
-]);
-
-// the Safe checks signatures in ascending order of the owner address
-const joinSignatures = (sigs: { signer: viem.Address; sig: viem.Hex }[]): viem.Hex =>
-	viem.concat(
-		[...sigs].sort((a, b) => (BigInt(a.signer) < BigInt(b.signer) ? -1 : 1)).map((s) => s.sig),
-	);
-
-const toTx = (b: SafeBatchStage): SafeTx => ({
-	to: b.tx.to as viem.Address,
-	value: BigInt(b.tx.value),
-	data: b.tx.data as viem.Hex,
-	operation: b.tx.operation,
-	safeTxGas: BigInt(b.tx.safeTxGas),
-	baseGas: BigInt(b.tx.baseGas),
-	gasPrice: BigInt(b.tx.gasPrice),
-	gasToken: b.tx.gasToken as viem.Address,
-	refundReceiver: b.tx.refundReceiver as viem.Address,
-	nonce: BigInt(b.tx.nonce),
-});
+const SAFE_ABI = viem.parseAbi(['function nonce() view returns (uint256)']);
 
 // The tests run in order and share the chain: the third executes the batches that the first printed, the fourth
 // relies on the nonce that execution leaves. The first, second and fifth pass alone with `-t`.
@@ -190,36 +175,7 @@ describe('cannon plan --safe on a Safe 1.4.1 2-of-3, end to end', () => {
 	it('the batches the command printed execute on the chain', async () => {
 		const [b1, s, b2] = stagesOf(await run()) as [SafeBatchStage, SignerStage, SafeBatchStage];
 		const { pub, wallet } = fixtureClients(live.url, CHAIN_ID);
-		const signed = async (b: SafeBatchStage) =>
-			joinSignatures(
-				await Promise.all(
-					OWNERS.slice(0, 2).map(async (o) => ({
-						signer: o.address,
-						sig: await signSafeTx(o, { chainId: CHAIN_ID, safe, tx: toTx(b) }),
-					})),
-				),
-			);
-		const exec = async (b: SafeBatchStage) => {
-			const t = toTx(b);
-			const hash = await wallet.writeContract({
-				address: safe,
-				abi: SAFE_ABI,
-				functionName: 'execTransaction',
-				args: [
-					t.to,
-					t.value,
-					t.data,
-					t.operation,
-					t.safeTxGas,
-					t.baseGas,
-					t.gasPrice,
-					t.gasToken,
-					t.refundReceiver,
-					await signed(b),
-				],
-			});
-			return pub.waitForTransactionReceipt({ hash });
-		};
+		const exec = (b: SafeBatchStage) => execBatch(live.url, CHAIN_ID, safe, b, OWNERS.slice(0, 2));
 
 		const r1 = await exec(b1);
 		const eoaWallet = viem.createWalletClient({

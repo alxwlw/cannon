@@ -47,7 +47,7 @@ export interface StepResult {
 
 export interface PendingChange {
 	step: string;
-	change: 'added' | 'changed' | 'removed' | 'may-change';
+	change: 'added' | 'changed' | 'removed' | 'may-change' | 'not-executed';
 }
 
 export interface PlanReport {

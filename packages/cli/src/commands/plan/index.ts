@@ -9,6 +9,7 @@ import { buildReport } from './report';
 import { captureBuild } from './safe/capture';
 import { planSafe } from './safe/index';
 import { probeSafe } from './safe/probe';
+import { probeTimelock } from './safe/timelock';
 import { loadSignatures } from './safe/signatures';
 import { Finding, toRows, Verdict } from './rows';
 import { PlanSources } from './sources';
@@ -40,6 +41,10 @@ export interface PlanOptions {
 	safeSignatures?: string;
 	/** MultiSendCallOnly to batch through instead of the canonical one. */
 	safeMultisend?: viem.Address;
+	/** Needs `safe`: the TimelockController that signs the steps without a `from` instead of the Safe. */
+	timelock?: viem.Address;
+	/** Needs `safe`: the salt of the timelock operation, instead of the derived one (lower case). */
+	timelockSalt?: viem.Hex;
 }
 
 /** A package reference that names a cannonfile: the run synthesizes the record instead of reading one. */
@@ -69,6 +74,8 @@ export function checkSafeFlags(o: PlanOptions): void {
 				['--safe-nonce', o.safeNonce],
 				['--safe-signatures', o.safeSignatures],
 				['--safe-multisend', o.safeMultisend],
+				['--timelock', o.timelock],
+				['--timelock-salt', o.timelockSalt],
 			] as const
 		)
 			.filter(([, v]) => v !== undefined)
@@ -152,6 +159,12 @@ async function planRecord(
 				`--safe-nonce ${o.safeNonce} is below the nonce ${info.nonce} of Safe ${o.safe} at block ${reader.blockNumber}`,
 			);
 		}
+		const timelock = o.timelock ? await probeTimelock(reader, o.timelock) : undefined;
+		if (timelock === null) {
+			throw new Error(
+				`--timelock ${o.timelock} is not a TimelockController at block ${reader.blockNumber} (no code, or no getMinDelay/PROPOSER_ROLE/EXECUTOR_ROLE)`,
+			);
+		}
 		const signatures = o.safeSignatures ? await loadSignatures(o.safeSignatures) : undefined;
 		const { def } = await loadCannonfile(o.cannonfile);
 		const cannonfile = o.cannonfile;
@@ -164,7 +177,7 @@ async function planRecord(
 				fork,
 				storage: sources.storage,
 				getArtifact: (n) => sources.artifact(n, cannonfile),
-				defaultSigner: o.safe,
+				defaultSigner: o.timelock ?? o.safe,
 			});
 			safe = await planSafe({
 				reader,
@@ -174,6 +187,10 @@ async function planRecord(
 				nonce: o.safeNonce,
 				multiSend: o.safeMultisend,
 				signatures,
+				timelock,
+				timelockSalt: o.timelockSalt,
+				recordState: deployInfo.state,
+				partialRecord: deployInfo.status === 'partial',
 			});
 		} finally {
 			await fork.close();
