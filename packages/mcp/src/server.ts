@@ -46,6 +46,12 @@ export function mask(text: string, secrets: string[]): string {
 	return cut > 0 ? out.slice(0, out.length - cut) + MASK : out;
 }
 
+/** The last `n` UTF-16 units, without a leading lone low surrogate. */
+const tailOf = (text: string, n: number) => {
+	const t = text.slice(-n);
+	return /^[\uDC00-\uDFFF]/.test(t) ? t.slice(1) : t;
+};
+
 const clean = (text: string, secrets: string[]) => mask(text.replace(ANSI, ''), secrets);
 
 function reason(command: string, r: RunResult, o: { timeoutMs: number; maxOutputBytes: number }) {
@@ -54,7 +60,8 @@ function reason(command: string, r: RunResult, o: { timeoutMs: number; maxOutput
 	if (r.overflow) {
 		return `cannon ${command} printed more than ${o.maxOutputBytes} bytes and was stopped`;
 	}
-	if (r.exitCode === null) return `cannon ${command} was killed by ${r.signal ?? 'a signal'}`;
+	if (r.exitCode === null && r.signal === null) return `cannon ${command} failed to start`;
+	if (r.exitCode === null) return `cannon ${command} was killed by ${r.signal}`;
 	return `cannon ${command} exited with ${r.exitCode}`;
 }
 
@@ -77,8 +84,8 @@ export function toCallToolResult(
 	}
 	const stderr = clean(r.stderr, secrets);
 	let text = reason(command, r, opts);
-	if (stderr !== '') text += `\n\nstderr (tail):\n${stderr.slice(-STDERR_TAIL)}`;
-	if (stdout !== '') text += `\n\nstdout (tail):\n${stdout.slice(-STDOUT_TAIL)}`;
+	if (stderr !== '') text += `\n\nstderr (tail):\n${tailOf(stderr, STDERR_TAIL)}`;
+	if (stdout !== '') text += `\n\nstdout (tail):\n${tailOf(stdout, STDOUT_TAIL)}`;
 	return { isError: true, content: [{ type: 'text', text }] };
 }
 

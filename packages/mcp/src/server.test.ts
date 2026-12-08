@@ -195,7 +195,7 @@ test('plan exit 1 is an error with the stderr tail', async () => {
 	expect(r.isError).toBe(true);
 	expect(text(r).startsWith('cannon plan exited with 1\n\nstderr (tail):\n')).toBe(true);
 	expect(text(r).endsWith('END')).toBe(true);
-	expect(text(r).length).toBeLessThan(8100);
+	expect(text(r).length).toBe('cannon plan exited with 1\n\nstderr (tail):\n'.length + 8000);
 });
 
 test('the stdout tail is the last 4000 characters', async () => {
@@ -333,4 +333,74 @@ test('cancelling the request aborts the signal given to the runner', async () =>
 	await aborted;
 	await pending;
 	expect(seen?.aborted).toBe(true);
+});
+
+const SECRET = 'https://rpc.example/v3/SECRETKEY';
+const traceReq = (): Req => ({
+	name: 'cannon_trace',
+	arguments: { packageRef: 'pkg:1.0.0@main', data: '0xab', chainId: 1, rpcUrl: SECRET },
+});
+
+test('masks a secret that straddles the stderr tail cut', async () => {
+	runner.mockResolvedValueOnce({
+		...ok,
+		exitCode: 1,
+		stdout: '',
+		stderr: SECRET + 'b'.repeat(7990),
+	});
+	const r = await client.callTool(traceReq());
+	expect(JSON.stringify(r)).not.toContain('SECRETKEY');
+	expect(JSON.stringify(r)).not.toContain('KEY');
+});
+
+test('masks a secret that straddles the stdout tail cut', async () => {
+	runner.mockResolvedValueOnce({ ...ok, exitCode: 1, stdout: SECRET + 'b'.repeat(3990) });
+	const r = await client.callTool(traceReq());
+	expect(JSON.stringify(r)).not.toContain('KEY');
+});
+
+test('masks CANNON_RPC_URL for a tool that takes no rpc', async () => {
+	await client.close();
+	await connect({ CANNON_RPC_URL: 'http://env.example:8545/K3Y' });
+	runner.mockResolvedValueOnce({ ...ok, stdout: 'at http://env.example:8545/K3Y' });
+	const r = await client.callTool({ name: 'cannon_inspect', arguments: { packageRef: 'p:1' } });
+	expect(text(r)).toBe('at <rpc-url>');
+});
+
+test('masks CANNON_RPC_URL when the input brings its own rpcUrl', async () => {
+	await client.close();
+	await connect({ CANNON_RPC_URL: 'http://env.example:8545/K3Y' });
+	runner.mockResolvedValueOnce({ ...ok, stdout: 'env http://env.example:8545/K3Y own ' + RPC });
+	const r = await client.callTool(planReq());
+	expect(text(r)).toBe('env <rpc-url> own <rpc-url>');
+});
+
+test('a cut secret of 7 characters is kept, of 8 is masked', () => {
+	expect(mask('x https:/', [SECRET])).toBe('x https:/');
+	expect(mask('x https://', [SECRET])).toBe('x <rpc-url>');
+});
+
+test('a run that neither exited nor was signalled failed to start', async () => {
+	runner.mockResolvedValueOnce({ ...ok, exitCode: null, stdout: '', stderr: 'spawn ENOENT' });
+	const r = await client.callTool(planReq());
+	expect(r.isError).toBe(true);
+	expect(text(r)).toBe('cannon plan failed to start\n\nstderr (tail):\nspawn ENOENT');
+});
+
+test('a tail never starts with a lone surrogate', async () => {
+	runner.mockResolvedValueOnce({ ...ok, exitCode: 1, stdout: '\u{1F600}' + 'a'.repeat(3999) });
+	const r = await client.callTool(planReq());
+	const t = text(r);
+	expect(() => encodeURIComponent(t)).not.toThrow();
+	expect(t.endsWith('\n\nstdout (tail):\n' + 'a'.repeat(3999))).toBe(true);
+});
+
+test('an empty CANNON_RPC_URL counts as unset', async () => {
+	await client.close();
+	await connect({ CANNON_RPC_URL: '' });
+	const r = await client.callTool({ name: 'cannon_plan', arguments: { packageRef: 'p:1' } });
+	expect(r.isError).toBe(true);
+	expect(text(r)).toBe(
+		'cannon_plan needs an RPC: pass rpcUrl or set CANNON_RPC_URL for the server',
+	);
 });
