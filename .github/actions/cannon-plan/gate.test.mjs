@@ -104,6 +104,42 @@ test('verdict: exit 2 with a refused Safe signature and pending fails fail-on dr
 	);
 });
 
+test('verdict: accepted Safe signatures do not count', () => {
+	const safe = {
+		stages: [{ kind: 'batch', signatures: [{ accepted: true }, { accepted: true }] }],
+		unknownSignatures: [],
+	};
+	const v = run(2, report({ safe, pending: [changed] }));
+	assert.equal(v.signatures, 0);
+	assert.equal(v.outcome, 'pending');
+});
+
+test('verdict: every refused signature of a batch counts, one lacking accepted too', () => {
+	const safe = {
+		stages: [
+			{ kind: 'batch', signatures: [{ accepted: false }, { accepted: false }, {}] },
+			{ kind: 'signer', signatures: [{ accepted: false }] },
+		],
+		unknownSignatures: [],
+	};
+	const v = run(2, report({ safe }));
+	assert.equal(v.signatures, 3);
+	assert.equal(v.outcome, 'drift');
+});
+
+test('verdict: a report without version is accepted', () => {
+	const noVersion = report({ pending: [changed] });
+	delete noVersion.version;
+	assert.equal(run(0, report({ version: undefined })).outcome, 'in-sync');
+	assert.equal(run(2, noVersion).outcome, 'pending');
+});
+
+test('verdict: exit 0 is in sync even with a drift row in the report', () => {
+	const v = run(0, report({ steps: [{ status: 'drift' }] }));
+	assert.equal(v.outcome, 'in-sync');
+	assert.equal(v.fail, false);
+});
+
 test('verdict: an unknown Safe signature counts', () => {
 	const v = run(2, report({ safe: { stages: [], unknownSignatures: [{}] } }));
 	assert.equal(v.signatures, 1);
@@ -176,6 +212,10 @@ test('fitBody: the result never exceeds the limit', () => {
 	assert.ok(!out.includes('�'));
 });
 
+test('fitBody: a tail exactly at the limit is allowed', () => {
+	assert.equal(fitBody('abcdef', 4, 'xxxx'), 'xxxx');
+});
+
 test('fitBody: a tail longer than the limit throws', () => {
 	assert.throws(() => fitBody('abcdef', 3, 'long tail'));
 });
@@ -220,6 +260,17 @@ test('renderBody: an error without a report points to the run log', () => {
 	});
 	assert.ok(body.includes('No report was written: see the [run log](https://example.test/run/1).'));
 	assert.ok(body.startsWith('### cannon plan: `error`\n\nthe run failed (exit 1)'));
+});
+
+test('renderBody: an empty report is kept, not replaced by the run log line', () => {
+	const body = renderBody({
+		verdict: verdictOf,
+		markdown: '',
+		runUrl: urlRun,
+		artifact: 'a',
+		limit: COMMENT_LIMIT,
+	});
+	assert.ok(!body.includes('No report was written'));
 });
 
 test('artifactName: replaces characters an artifact name refuses', () => {

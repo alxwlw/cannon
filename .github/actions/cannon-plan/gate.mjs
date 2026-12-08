@@ -24,7 +24,7 @@ export function countReasons(report) {
 	).length;
 	const refused = stages
 		.filter((s) => s.kind === 'batch')
-		.reduce((n, s) => n + (s.signatures ?? []).filter((x) => x.accepted === false).length, 0);
+		.reduce((n, s) => n + (s.signatures ?? []).filter((x) => !x.accepted).length, 0);
 	const unknown = report?.safe?.unknownSignatures?.length ?? 0;
 	return { drift, pending: pendingCount, signatures: refused + unknown };
 }
