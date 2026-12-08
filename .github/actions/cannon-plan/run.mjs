@@ -45,7 +45,7 @@ function inputs({ env, log }) {
 
 function writeOutputs(path, values) {
 	const text = Object.entries(values)
-		.map(([key, value]) => `${key}=${String(value).replace(/\r?\n/g, ' ')}\n`)
+		.map(([key, value]) => `${key}=${String(value).replace(/[\r\n]+/g, ' ')}\n`)
 		.join('');
 	appendFileSync(path, text);
 }
@@ -59,7 +59,18 @@ async function report({ env, fetch, log }) {
 	let markdown = null;
 	let planJson = '';
 	let planMd = '';
-	if (!env.PLAN_EXIT_CODE) {
+	if (!env.PLAN_EXIT_CODE && env.PLAN_OUTCOME && env.PLAN_OUTCOME !== 'success') {
+		// an earlier step failed, or the plan step did before it recorded a code: the CLI did not run
+		v = {
+			outcome: 'error',
+			exitCode: '',
+			drift: 0,
+			pending: 0,
+			signatures: 0,
+			fail: true,
+			message: 'the action failed before cannon plan ran: see the run log',
+		};
+	} else if (!env.PLAN_EXIT_CODE) {
 		const skipped = pr?.fromFork === true;
 		v = {
 			outcome: skipped ? 'skipped' : 'error',
@@ -100,7 +111,7 @@ async function report({ env, fetch, log }) {
 	);
 
 	const body = (extra) => renderBody({ ...extra, verdict: v, markdown, runUrl, artifact });
-	appendFileSync(env.GITHUB_STEP_SUMMARY, `${body({ limit: SUMMARY_LIMIT })}\n`);
+	appendFileSync(env.GITHUB_STEP_SUMMARY, `${body({ limit: SUMMARY_LIMIT - 1 })}\n`);
 
 	if (env.COMMENT === 'true' && pr) {
 		if (pr.fromFork) {

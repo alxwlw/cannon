@@ -156,14 +156,95 @@ test('main report: a run without plan.json updates the comment with the failure'
 	assert.ok(t.lines.includes('cannon-plan: comment updated https://gh.test/c/3'));
 });
 
-test('main report: a plan.json that is not JSON counts as no report', async () => {
+test('main report: a plan.json that is not JSON counts as no report, and exit 0 is then an error', async () => {
 	const t = setup({
 		env: { PLAN_EXIT_CODE: '0', COMMENT: 'false' },
 		files: { 'plan.json': '{not json' },
 	});
 	assert.equal(await t.run(['report']), 0);
 	assert.equal(t.outputs()['plan-json'], '');
-	assert.equal(t.outputs().outcome, 'in-sync');
+	assert.equal(t.outputs().outcome, 'error');
+	assert.equal(t.outputs().fail, 'true');
+});
+
+test('main report: exit 0 without plan.json rewrites an old in-sync comment with the error', async () => {
+	const t = setup({
+		env: { PLAN_EXIT_CODE: '0' },
+		responses: [
+			{
+				status: 200,
+				json: [{ id: 3, body: `${MARKER}\n### cannon plan: \`in-sync\`\n\nin sync` }],
+			},
+			{ status: 200, json: { id: 3, html_url: 'https://gh.test/c/3' } },
+		],
+	});
+	assert.equal(await t.run(['report']), 0);
+	assert.equal(t.outputs().outcome, 'error');
+	assert.equal(t.outputs().fail, 'true');
+	const body = JSON.parse(t.calls[1].body).body;
+	assert.ok(body.includes('### cannon plan: `error`'));
+	assert.ok(body.includes('wrote no plan.json'));
+});
+
+test('main report: a failed earlier step rewrites an old in-sync comment with an error', async () => {
+	const t = setup({
+		env: { PLAN_EXIT_CODE: '', PLAN_OUTCOME: 'skipped' },
+		responses: [
+			{
+				status: 200,
+				json: [{ id: 3, body: `${MARKER}\n### cannon plan: \`in-sync\`\n\nin sync` }],
+			},
+			{ status: 200, json: { id: 3, html_url: 'https://gh.test/c/3' } },
+		],
+	});
+	assert.equal(await t.run(['report']), 0);
+	const out = t.outputs();
+	assert.equal(out.outcome, 'error');
+	assert.equal(out.fail, 'true');
+	assert.equal(out.message, 'the action failed before cannon plan ran: see the run log');
+	const patch = t.calls[1];
+	assert.equal(patch.method, 'PATCH');
+	const body = JSON.parse(patch.body).body;
+	assert.ok(body.includes('### cannon plan: `error`'));
+	assert.ok(body.includes('the action failed before cannon plan ran'));
+	assert.ok(!body.includes('rpc-url is empty'));
+	assert.ok(!body.includes('in sync'));
+});
+
+test('main report: a failed plan step with no exit code is the same error', async () => {
+	const t = setup({ env: { PLAN_EXIT_CODE: '', PLAN_OUTCOME: 'failure', COMMENT: 'false' } });
+	assert.equal(await t.run(['report']), 0);
+	assert.equal(t.outputs().message, 'the action failed before cannon plan ran: see the run log');
+	assert.equal(t.outputs().fail, 'true');
+});
+
+test('main report: a fork pull request with an empty rpc-url stays skipped when the plan step succeeded', async () => {
+	const t = setup({
+		env: { PLAN_EXIT_CODE: '', PLAN_OUTCOME: 'success' },
+		event: { pull_request: { number: 7, head: { repo: { full_name: 'x/r' } } } },
+	});
+	assert.equal(await t.run(['report']), 0);
+	assert.equal(t.outputs().outcome, 'skipped');
+	assert.equal(t.outputs().fail, 'false');
+	assert.equal(t.calls.length, 0);
+});
+
+test('main report: an empty rpc-url elsewhere stays rpc-url is empty when the plan step succeeded', async () => {
+	const t = setup({ env: { PLAN_EXIT_CODE: '', PLAN_OUTCOME: 'success', COMMENT: 'false' } });
+	assert.equal(await t.run(['report']), 0);
+	assert.equal(t.outputs().message, 'rpc-url is empty');
+	assert.equal(t.outputs().fail, 'true');
+});
+
+test('main report: a failed earlier step in a fork pull request fails with no comment', async () => {
+	const t = setup({
+		env: { PLAN_EXIT_CODE: '', PLAN_OUTCOME: 'skipped' },
+		event: { pull_request: { number: 7, head: { repo: { full_name: 'x/r' } } } },
+	});
+	assert.equal(await t.run(['report']), 0);
+	assert.equal(t.outputs().outcome, 'error');
+	assert.equal(t.outputs().fail, 'true');
+	assert.equal(t.calls.length, 0);
 });
 
 test('main report: no comment outside a pull request', async () => {
@@ -224,6 +305,76 @@ test('main report: an empty exit code elsewhere is an error', async () => {
 	assert.equal(out.outcome, 'error');
 	assert.equal(out.fail, 'true');
 	assert.equal(out.message, 'rpc-url is empty');
+});
+
+test('main report: the outputs and the message carry each count by its own name', async () => {
+	const rep = {
+		version: 1,
+		steps: [
+			{ step: 'a', status: 'drift' },
+			{ step: 'b', status: 'drift' },
+			{ step: 'c', status: 'in-sync' },
+		],
+		pending: [1, 2, 3, 4].map((n) => ({ step: `p${n}`, change: 'changed' })),
+		safe: {
+			stages: [{ kind: 'batch', signatures: [{ accepted: false }, { accepted: true }] }],
+			unknownSignatures: [{}, {}],
+		},
+	};
+	const t = setup({
+		env: { PLAN_EXIT_CODE: '2', COMMENT: 'false' },
+		files: { 'plan.json': JSON.stringify(rep) },
+	});
+	assert.equal(await t.run(['report']), 0);
+	const out = t.outputs();
+	assert.equal(out['drift-count'], '2');
+	assert.equal(out['signature-count'], '3');
+	assert.equal(out['pending-count'], '4');
+	assert.equal(out.outcome, 'drift');
+	assert.equal(
+		out.message,
+		'drift: 2 drifted row(s), 3 refused or unknown Safe signature(s), 4 pending step(s)',
+	);
+	assert.ok(t.lines.includes('cannon-plan: outcome=drift exit=2 drift=2 pending=4 signatures=3'));
+});
+
+test('main report: a newline in a value stays on its output line', async () => {
+	for (const version of ['2\nfail=false', '2\r\nfail=false', '2\rfail=false']) {
+		const t = setup({
+			env: { PLAN_EXIT_CODE: '0', COMMENT: 'false' },
+			files: { 'plan.json': JSON.stringify({ version, steps: [], pending: [] }) },
+		});
+		assert.equal(await t.run(['report']), 0);
+		const raw = readFileSync(t.dir + '/output', 'utf8');
+		assert.equal(raw.split('\n').filter((l) => l.startsWith('message=')).length, 1);
+		assert.ok(!raw.includes('\r'), JSON.stringify(version));
+		assert.ok(!raw.split('\n').includes('fail=false'), JSON.stringify(version));
+		assert.equal(t.outputs().fail, 'true');
+	}
+});
+
+test('main report: the job summary has the limit of 1 MiB, not the one of the comment', async () => {
+	const lineOf = 'x'.repeat(99);
+	const mid = setup({
+		env: { PLAN_EXIT_CODE: '0', COMMENT: 'false' },
+		files: {
+			'plan.json': JSON.stringify(inSyncReport),
+			'plan.md': Array.from({ length: 1000 }, () => lineOf).join('\n'),
+		},
+	});
+	await mid.run(['report']);
+	const midBytes = Buffer.byteLength(mid.summary(), 'utf8');
+	assert.ok(midBytes > 65536 && midBytes <= 1048576, String(midBytes));
+	assert.ok(!mid.summary().includes('Truncated'));
+
+	const huge = setup({
+		env: { PLAN_EXIT_CODE: '0', COMMENT: 'false' },
+		files: { 'plan.json': JSON.stringify(inSyncReport), 'plan.md': '\n'.repeat(1100000) },
+	});
+	await huge.run(['report']);
+	const hugeBytes = Buffer.byteLength(huge.summary(), 'utf8');
+	assert.ok(hugeBytes <= 1048576, String(hugeBytes));
+	assert.ok(huge.summary().includes('Truncated'));
 });
 
 test('main report: a failed comment is a warning and the verdict stands', async () => {

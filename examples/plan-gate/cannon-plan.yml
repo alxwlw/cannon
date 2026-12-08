@@ -1,0 +1,48 @@
+# A workflow for a repository that deploys a cannon package: copy it to the .github/workflows directory.
+# It lives outside `.github/workflows` here, so it does not run in this repository.
+# Replace the placeholders: the package, the chain id, the commit of the action and the version of the CLI.
+name: cannon plan
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.0
+
+      # the CLI reads the record from IPFS on every run: a cache of its IPFS reads keeps a flapping gateway
+      # from failing the gate (the entries are content-addressed, so the key only has to be new)
+      - name: Cache the IPFS reads of the CLI
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/cannon/ipfs_cache
+          key: cannon-ipfs-${{ github.run_id }}
+          restore-keys: cannon-ipfs-
+
+      # pin the action to a commit of alxwlw/cannon
+      - uses: alxwlw/cannon/.github/actions/cannon-plan@<commit sha>
+        with:
+          package-ref: my-protocol:1.0.0@main
+          rpc-url: ${{ secrets.RPC_URL }}
+          chain-id: '1'
+          cannonfile: cannonfile.toml
+          cli-version: '<exact version of @alxwlw/cannon-cli with cannon plan>'
+          fail-on: drift

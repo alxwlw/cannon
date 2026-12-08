@@ -30,7 +30,7 @@ inputs:
     description: IPFS endpoint (`CANNON_IPFS_URL`)
     default: ''
   cli-version:
-    description: Version or dist-tag of `@alxwlw/cannon-cli` to install
+    description: Exact version of `@alxwlw/cannon-cli` to install, such as 1.2.3 or 1.2.3-tag.4; not a range or a dist-tag. Set this or cli-command.
     default: ''
   cli-command:
     description: A command to run instead of installing the CLI; split on spaces only
@@ -145,6 +145,7 @@ runs:
 
     - name: Report
       id: report
+      if: ${{ !cancelled() }}
       shell: bash
       env:
         PACKAGE_REF: ${{ inputs.package-ref }}
@@ -153,6 +154,7 @@ runs:
         COMMENT: ${{ inputs.comment }}
         CANNON_PLAN_TOKEN: ${{ inputs.github-token }}
         PLAN_EXIT_CODE: ${{ steps.plan.outputs.exit-code }}
+        PLAN_OUTCOME: ${{ steps.plan.outcome }}
         PLAN_DIR: ${{ steps.plan.outputs.dir }}
       run: node "$GITHUB_ACTION_PATH/run.mjs" report
 
@@ -165,7 +167,7 @@ runs:
         if-no-files-found: ignore
 
     - name: Verdict
-      if: steps.report.outputs.fail == 'true'
+      if: ${{ !cancelled() && steps.report.outputs.fail == 'true' }}
       shell: bash
       env:
         MESSAGE: ${{ steps.report.outputs.message }}

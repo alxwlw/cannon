@@ -37,6 +37,14 @@ export function verdict({ exitCode, report, failOn }) {
 	if (report && report.version !== undefined && report.version !== 1) {
 		return make('error', true, `plan.json version ${report.version} is not supported, expected 1`);
 	}
+	if (exitCode === 0 && !report) {
+		// the action always passes --out, and the CLI writes both files on every run that exits 0
+		return make(
+			'error',
+			true,
+			'the CLI exited 0 but wrote no plan.json: it did not run a plan (is cli-command the CLI of the fork?)',
+		);
+	}
 	if (exitCode === 0) return make('in-sync', false, 'in sync: nothing drifted, nothing is pending');
 	if (exitCode === 2 && report) {
 		const { drift, pending, signatures } = counts;
