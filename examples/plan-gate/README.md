@@ -18,7 +18,7 @@ The example needs no registry and no IPFS: the build is local and `cannon plan` 
 
 ## Run it by hand
 
-You need Foundry (`anvil`, `cast` and `forge`, the fork's CI pins `v1.10.0`) and a built CLI (`pnpm i` and `pnpm build`
+You need Foundry (`anvil`, `cast` and `forge`, the fork's CI pins `v1.10.0`), `jq` and a built CLI (`pnpm i` and `pnpm build`
 in the root of the repository). Run everything from `examples/plan-gate`, in one shell.
 
 Start anvil, and point the CLI at a clean directory and at an offline registry:
@@ -34,7 +34,7 @@ export CANNON_REGISTRY_ADDRESS=0x0000000000000000000000000000000000000c0c
 RPC=http://127.0.0.1:8545
 # the key of the second anvil test account
 PRIVATE_KEY=0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
-CANNON="node ../../packages/cli/bin/cannon.js"
+cannon() { node ../../packages/cli/bin/cannon.js "$@"; }
 REF=examples-plan-gate:0.0.1@main
 OUT_DIR=out-plan
 ```
@@ -52,7 +52,7 @@ echo "0.0.0:$(date +%s)" > "$CANNON_DIRECTORY/version"
 Build the package on anvil:
 
 ```bash
-$CANNON build --rpc-url "$RPC" --chain-id 31337 --private-key "$PRIVATE_KEY"
+cannon build --rpc-url "$RPC" --chain-id 31337 --private-key "$PRIVATE_KEY"
 ```
 
 Then check it. The exit code of each run is the one that the action turns into an outcome.
@@ -60,7 +60,7 @@ Then check it. The exit code of each run is the one that the action turns into a
 1. In sync. The record, the cannonfile and the chain agree (exit `0`, outcome `in-sync`):
 
    ```bash
-   $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.toml --hints plan-hints.mjs --out "$OUT_DIR"
+   cannon plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.toml --hints plan-hints.mjs --out "$OUT_DIR"
    ```
 
    The JSON report of the run has the steps `deploy.Counter`, `deploy.Greeter`, `deploy.Proxy`, `router.Router`,
@@ -69,7 +69,7 @@ Then check it. The exit code of each run is the one that the action turns into a
 2. Pending. The cannonfile changes an argument that is not deployed (exit `2`, outcome `pending`):
 
    ```bash
-   $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.pending.toml --hints plan-hints.mjs --out "$OUT_DIR"
+   cannon plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.pending.toml --hints plan-hints.mjs --out "$OUT_DIR"
    ```
 
    The Markdown report lists `| invoke.setGreeting | changed |` under `## Will change`.
@@ -79,15 +79,15 @@ Then check it. The exit code of each run is the one that the action turns into a
    ```bash
    proxy=$(jq -r '.steps[] | select(.step == "invoke.setCount") | .target.address' "$OUT_DIR"/plan.json)
    cast send "$proxy" 'setCount(uint256)' 3 --rpc-url "$RPC" --private-key "$PRIVATE_KEY"
-   $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.toml --hints plan-hints.mjs --out "$OUT_DIR"
+   cannon plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.toml --hints plan-hints.mjs --out "$OUT_DIR"
    ```
 
    The row `invoke.setCount` expects `["1"]` and finds `["3"]`.
 
-4. Error. The RPC is not the chain of the record (exit `1`, outcome `error`, no report is written):
+4. Error. `--chain-id` differs from the chain of the RPC (exit `1`, outcome `error`, no report is written):
 
    ```bash
-   $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 1 --cannonfile cannonfile.toml --hints plan-hints.mjs --out "$OUT_DIR"
+   cannon plan "$REF" --rpc-url "$RPC" --chain-id 1 --cannonfile cannonfile.toml --hints plan-hints.mjs --out "$OUT_DIR"
    ```
 
 Stop anvil when you are done. Use a fresh `CANNON_DIRECTORY` and a fresh anvil for a second pass: the drift of step 3

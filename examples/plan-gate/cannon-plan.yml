@@ -28,6 +28,15 @@ jobs:
         with:
           version: v1.10.0
 
+      # the CLI reads the record from IPFS on every run: a cache of its IPFS reads keeps a flapping gateway
+      # from failing the gate (the entries are content-addressed, so the key only has to be new)
+      - name: Cache the IPFS reads of the CLI
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/cannon/ipfs_cache
+          key: cannon-ipfs-${{ github.run_id }}
+          restore-keys: cannon-ipfs-
+
       # pin the action to a commit of alxwlw/cannon
       - uses: alxwlw/cannon/.github/actions/cannon-plan@<commit sha>
         with:
