@@ -79,7 +79,14 @@ describe('planSafe', () => {
 	});
 
 	const plan = (cap: Capture, extra: Partial<Parameters<typeof planSafe>[0]> = {}, r = reader) =>
-		planSafe({ reader: r, chainId: CHAIN_ID, capture: cap, safe: safeA, ...extra });
+		planSafe({
+			reader: r,
+			chainId: CHAIN_ID,
+			capture: cap,
+			safe: safeA,
+			recordState: {},
+			...extra,
+		});
 
 	it("cuts batches, numbers nonces from the chain and matches Safe's hashes", async () => {
 		const report = await plan(capture([tx(A, T1), tx(A, T2), tx(E, T3), tx(A, T1, '0x1234')]));
@@ -275,6 +282,7 @@ describe('planSafe', () => {
 			chainId: CHAIN_ID,
 			capture: capture([tx(A, T1)]),
 			safe: { ...safeA, domainSeparator: wrong },
+			recordState: {},
 		});
 
 		expect(report.errors.length).toBe(1);
@@ -446,6 +454,7 @@ describe('planSafe', () => {
 			chainId: CHAIN_ID,
 			capture: capture([call]),
 			safe: safeC,
+			recordState: {},
 			signatures: new Map([
 				[hashes.safeTxHash.toLowerCase(), sig],
 				[otherHash.toLowerCase(), stray],

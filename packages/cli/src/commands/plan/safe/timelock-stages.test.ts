@@ -213,6 +213,7 @@ async function run(
 		chainId: CHAIN_ID,
 		capture: capture(txs, cap),
 		safe,
+		recordState: {},
 		...extra,
 	});
 }
@@ -336,6 +337,24 @@ describe('planSafe with a timelock stage', () => {
 		expect(exec.safe).toBe(S2);
 		expect(exec.nonce).toBe('7');
 		expect((report.stages[1] as SafeBatchStage).nonce).toBe('8');
+	});
+
+	it('the first Safe with EXECUTOR_ROLE executes: the --safe Safe comes before a Safe found by from', async () => {
+		const report = await run(world({ executors: [S, S2] }), [
+			tx(TL, 'invoke.a'),
+			tx(S2, 'invoke.b'),
+		]);
+
+		expect(report.errors).toEqual([]);
+		expect((timelocks(report)[0].execute as SafeBatchStage).safe).toBe(S);
+	});
+
+	it('a done operation needs no executor', async () => {
+		const report = await run(world({ state: 'done', executors: [] }), [tx(TL, 'invoke.a')]);
+
+		expect(report.errors).toEqual([]);
+		expect(timelocks(report)[0].execute).toBeNull();
+		expect(exitOf(report)).toBe(0);
 	});
 
 	it('--safe without PROPOSER_ROLE is an error', async () => {

@@ -88,8 +88,8 @@ export async function planSafe(a: {
 	timelock?: TimelockInfo;
 	/** --timelock-salt: replaces the derived salt of every operation */
 	timelockSalt?: viem.Hex;
-	/** the record as read, before the fork build: the salt of an operation comes from it (default: empty) */
-	recordState?: DeploymentState;
+	/** the record as read, before the fork build: the salt of an operation comes from it */
+	recordState: DeploymentState;
 }): Promise<SafeReport> {
 	const { reader, capture } = a;
 	const errors: Errors = [];
@@ -151,7 +151,6 @@ export async function planSafe(a: {
 	for (const key of timelocks.keys()) {
 		if (!abis.has(key)) abis.set(key, { name: 'TimelockController', abi: TIMELOCK_ABI });
 	}
-	const recordState = a.recordState ?? {};
 	const mainKey = a.safe.address.toLowerCase();
 	const stages: SafeReport['stages'] = [];
 	const hashes = new Set<string>();
@@ -246,7 +245,7 @@ export async function planSafe(a: {
 	): Promise<TimelockStage | null> => {
 		const steps = [...new Set(calls.map((c) => c.step))];
 		const step = steps.join(', ');
-		const salt = a.timelockSalt ?? operationSalt(steps, recordState);
+		const salt = a.timelockSalt ?? operationSalt(steps, a.recordState);
 		const op = operationOf(calls, salt);
 		const id = operationId(op);
 		const onChain = await onChainOperationId(reader, tl.address, op);
