@@ -28,8 +28,8 @@ The input fields map to flags like this: `chainId` to `--chain-id`, `cannonfile`
 decimal string of wei, and a setting is `name=value` with a name of letters, digits and `_`. `cannon_decode` and `cannon_trace` need `chainId`: without
 it the CLI would ask for the chain on a prompt, and the child has no stdin.
 
-An RPC is required by `cannon_plan`, `cannon_build_dry_run` and `cannon_trace`, optional for `cannon_decode` and never used by
-`cannon_inspect`. It is the `rpcUrl` of the input or, when that is left out, `CANNON_RPC_URL` of the server. A tool that needs one and has
+An RPC is required by `cannon_plan`, `cannon_build_dry_run` and `cannon_trace`, optional for `cannon_decode`. `cannon_inspect` takes no RPC: the server passes it no `--rpc-url`, but the CLI still reads
+`CANNON_RPC_URL` and `CANNON_PROVIDER_URL` from the environment it inherits. The RPC is the `rpcUrl` of the input or, when that is left out, `CANNON_RPC_URL` of the server. A tool that needs one and has
 none answers with an error and starts no process.
 
 ## What is not open
@@ -82,19 +82,25 @@ Any client that starts a stdio server takes the same command in its mcpServers b
 
 ## Environment
 
-| Variable                                                   | Meaning                                                                                                                                                                                                                                                                                                      |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `CANNON_RPC_URL`                                           | The default RPC when a call has no `rpcUrl`. It follows the same rule as the input: an `http(s)://` or `ws(s)://` URL, otherwise the call fails with `CANNON_RPC_URL is not an http(s) or ws(s) url`. An empty value counts as unset. Putting the URL here keeps the key of the RPC out of the conversation. |
-| `CANNON_MCP_TIMEOUT_MS`                                    | Time limit of one command, `600000` (ten minutes) by default. A value that is not a positive integer up to `2147483647` falls back to the default.                                                                                                                                                           |
-| `CANNON_MCP_CLI`                                           | The JS entry of another CLI to run, resolved against the working directory of the server; by default the CLI of this workspace (after publishing, `@alxwlw/cannon-cli`).                                                                                                                                     |
-| `CANNON_DIRECTORY`, `CANNON_REGISTRY_*`, `CANNON_IPFS_URL` | Passed to the CLI as they are.                                                                                                                                                                                                                                                                               |
+| Variable                                                   | Meaning                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CANNON_RPC_URL`                                           | The default RPC when a call has no `rpcUrl`. It follows the same rule as the input: an `http(s)://` or `ws(s)://` URL, otherwise a tool that takes an RPC fails with `CANNON_RPC_URL is not an http(s) or ws(s) url` (`cannon_inspect` does not check it, but the CLI reads it). An empty value counts as unset. Putting the URL here keeps the key of the RPC out of the conversation. |
+| `CANNON_MCP_TIMEOUT_MS`                                    | Time limit of one command, `600000` (ten minutes) by default. A value that is not a positive integer up to `2147483647` falls back to the default.                                                                                                                                                                                                                                      |
+| `CANNON_MCP_CLI`                                           | The JS entry of another CLI to run, resolved against the working directory of the server; by default the CLI of this workspace (after publishing, `@alxwlw/cannon-cli`).                                                                                                                                                                                                                |
+| `CANNON_DIRECTORY`, `CANNON_REGISTRY_*`, `CANNON_IPFS_URL` | Passed to the CLI as they are.                                                                                                                                                                                                                                                                                                                                                          |
 
 The child gets a copy of the server's environment without every variable whose name contains `PRIVATE_KEY` (any case), and with
-`NO_COLOR=1` and `FORCE_COLOR=0`. The CLI still reads a `privateKey` from `<CANNON_DIRECTORY>/settings.json`, but none of the five tools
-signs anything.
+`NO_COLOR=1` and `FORCE_COLOR=0`. The CLI still reads a `privateKey` from `<CANNON_DIRECTORY>/settings.json`, or from `CANNON_SETTINGS` (JSON text in the environment, which
+the server passes on too), but none of the five tools signs anything.
 
-The RPC URL is masked as `<rpc-url>` in every answer text, whether it came from the input or from `CANNON_RPC_URL`. This includes a
-fragment of it that the output limit cut off at the end of the text.
+These URLs are masked as `<rpc-url>` in every answer text, including a fragment of one that the output limit cut off at the end of the
+text: the `rpcUrl` of the input, and every URL the CLI can resolve by itself, which the server collects once at start. The sources are
+the variables `CANNON_PROVIDER_URL`, `CANNON_RPC_URL`, `CANNON_REGISTRY_RPC_URL`, `CANNON_IPFS_URL`, `CANNON_WRITE_IPFS_URL` and
+`CANNON_PUBLISH_IPFS_URL` (a comma list is split), and the fields `providerUrl`, `rpcUrl`, `ipfsUrl`, `writeIpfsUrl`, `publishIpfsUrl`
+and every `rpcUrl` of `registries` in `CANNON_SETTINGS` or, when that is not set, in `<CANNON_DIRECTORY>/settings.json` (by default
+`~/.local/share/cannon/settings.json`). Only values that look like URLs (`scheme://`) count, so `frame` and `direct` are skipped, and a
+missing or unreadable file adds nothing. Other URLs, such as a public link in an answer, are not masked, and neither is a URL that the
+CLI takes from a source not listed here.
 
 ## Answers
 
@@ -138,7 +144,7 @@ The smoke test `packages/mcp/scripts/smoke.mjs` starts the server over stdio and
 example; run the script from `examples/plan-gate` with `CANNON_RPC_URL` set:
 
 ```bash
-CANNON_RPC_URL="$RPC" node ../../packages/mcp/scripts/smoke.mjs
+CANNON_RPC_URL=http://127.0.0.1:8545 node ../../packages/mcp/scripts/smoke.mjs
 ```
 
 CI runs it as the step `MCP smoke` of the job `anvil` in `.github/workflows/plan-gate.yml`.
