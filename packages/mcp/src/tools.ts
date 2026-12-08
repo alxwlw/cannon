@@ -23,7 +23,7 @@ const freeString = z
 	.string()
 	.min(1)
 	.refine((s) => !s.startsWith('-'), 'must not start with "-"');
-const rpcUrl = z
+export const rpcUrl = z
 	.string()
 	.regex(/^(https?|wss?):\/\//, 'must be an http(s) or ws(s) URL')
 	.describe('RPC endpoint; when left out the server uses its own CANNON_RPC_URL');
