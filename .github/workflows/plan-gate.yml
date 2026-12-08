@@ -1,0 +1,31 @@
+name: Plan gate
+
+on:
+  push:
+    branches: [main, alpha, dev]
+  pull_request:
+    branches: [main, alpha, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: unit
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        node: ['22']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Unit tests of the action
+        run: node --test '.github/actions/cannon-plan/*.test.mjs'
