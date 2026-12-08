@@ -1,0 +1,174 @@
+name: cannon plan
+description: Run `cannon plan` against a live chain as a CI gate, write the report to the job summary and one PR comment
+
+inputs:
+  package-ref:
+    description: The package to check, `name:version@preset`
+    required: true
+  rpc-url:
+    description: RPC endpoint of the chain; an empty value fails the gate, or skips it in a pull request from a fork
+    required: true
+  chain-id:
+    description: Chain id of the package record
+    default: ''
+  cannonfile:
+    description: A cannonfile to compare with the record (`--cannonfile`)
+    default: ''
+  hints:
+    description: A hints module (`--hints`)
+    default: ''
+  depth:
+    description: Levels of cloned packages to walk into (`--depth`)
+    default: ''
+  block:
+    description: Block to read every check at (`--block`)
+    default: ''
+  registry-rpc-url:
+    description: RPC endpoint of the registry (`CANNON_REGISTRY_RPC_URL`)
+    default: ''
+  ipfs-url:
+    description: IPFS endpoint (`CANNON_IPFS_URL`)
+    default: ''
+  cli-version:
+    description: Version or dist-tag of `@alxwlw/cannon-cli` to install
+    default: ''
+  cli-command:
+    description: A command to run instead of installing the CLI; split on spaces only
+    default: ''
+  node-version:
+    description: Node.js version
+    default: '22'
+  fail-on:
+    description: When the gate fails, `drift` (a drift or an error) or `any` (a drift, a pending change or an error)
+    default: drift
+  comment:
+    description: Write the report as one PR comment, `true` or `false`
+    default: 'true'
+  github-token:
+    description: Token that writes the PR comment
+    default: ${{ github.token }}
+  working-directory:
+    description: Directory to run the CLI in
+    default: .
+
+outputs:
+  outcome:
+    description: in-sync, pending, drift, error or skipped
+    value: ${{ steps.report.outputs.outcome }}
+  exit-code:
+    description: The exit code of `cannon plan`, as it came
+    value: ${{ steps.report.outputs.exit-code }}
+  drift-count:
+    description: Rows that drifted
+    value: ${{ steps.report.outputs.drift-count }}
+  pending-count:
+    description: Steps the cannonfile adds, changes or removes
+    value: ${{ steps.report.outputs.pending-count }}
+  signature-count:
+    description: Safe signatures a batch refuses, or that no batch has
+    value: ${{ steps.report.outputs.signature-count }}
+  plan-json:
+    description: Path of plan.json, empty when there is none
+    value: ${{ steps.report.outputs.plan-json }}
+  plan-md:
+    description: Path of plan.md, empty when there is none
+    value: ${{ steps.report.outputs.plan-md }}
+  artifact-name:
+    description: Name of the artifact that holds the report
+    value: ${{ steps.report.outputs.artifact-name }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Check the inputs
+      shell: bash
+      env:
+        PACKAGE_REF: ${{ inputs.package-ref }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        CLI_VERSION: ${{ inputs.cli-version }}
+        CLI_COMMAND: ${{ inputs.cli-command }}
+        COMMENT: ${{ inputs.comment }}
+      run: node "$GITHUB_ACTION_PATH/run.mjs" inputs
+
+    - name: Install the CLI
+      if: inputs.cli-command == ''
+      shell: bash
+      env:
+        CLI_VERSION: ${{ inputs.cli-version }}
+      run: npm install -g "@alxwlw/cannon-cli@$CLI_VERSION"
+
+    - name: Run cannon plan
+      id: plan
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        PACKAGE_REF: ${{ inputs.package-ref }}
+        RPC_URL: ${{ inputs.rpc-url }}
+        CHAIN_ID: ${{ inputs.chain-id }}
+        CANNONFILE: ${{ inputs.cannonfile }}
+        HINTS: ${{ inputs.hints }}
+        DEPTH: ${{ inputs.depth }}
+        BLOCK: ${{ inputs.block }}
+        REGISTRY_RPC_URL: ${{ inputs.registry-rpc-url }}
+        IPFS_URL: ${{ inputs.ipfs-url }}
+        CLI_COMMAND: ${{ inputs.cli-command }}
+      run: |
+        dir=$(mktemp -d "$RUNNER_TEMP/cannon-plan.XXXXXX")
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+        if [ -z "$RPC_URL" ]; then
+          echo "exit-code=" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        args=(plan "$PACKAGE_REF" --rpc-url "$RPC_URL" --out "$dir")
+        [ -n "$CHAIN_ID" ] && args+=(--chain-id "$CHAIN_ID")
+        [ -n "$CANNONFILE" ] && args+=(--cannonfile "$CANNONFILE")
+        [ -n "$HINTS" ] && args+=(--hints "$HINTS")
+        [ -n "$DEPTH" ] && args+=(--depth "$DEPTH")
+        [ -n "$BLOCK" ] && args+=(--block "$BLOCK")
+        # an empty value does not pass the url check of the CLI settings
+        [ -n "$REGISTRY_RPC_URL" ] && export CANNON_REGISTRY_RPC_URL="$REGISTRY_RPC_URL"
+        [ -n "$IPFS_URL" ] && export CANNON_IPFS_URL="$IPFS_URL"
+        if [ -n "$CLI_COMMAND" ]; then
+          read -ra cli <<< "$CLI_COMMAND"
+        else
+          cli=(cannon)
+        fi
+        set +e
+        "${cli[@]}" "${args[@]}"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Report
+      id: report
+      shell: bash
+      env:
+        PACKAGE_REF: ${{ inputs.package-ref }}
+        CHAIN_ID: ${{ inputs.chain-id }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        COMMENT: ${{ inputs.comment }}
+        CANNON_PLAN_TOKEN: ${{ inputs.github-token }}
+        PLAN_EXIT_CODE: ${{ steps.plan.outputs.exit-code }}
+        PLAN_DIR: ${{ steps.plan.outputs.dir }}
+      run: node "$GITHUB_ACTION_PATH/run.mjs" report
+
+    - uses: actions/upload-artifact@v4
+      if: steps.report.outputs.plan-json != '' || steps.report.outputs.plan-md != ''
+      with:
+        name: ${{ steps.report.outputs.artifact-name }}
+        path: ${{ steps.plan.outputs.dir }}
+        overwrite: true
+        if-no-files-found: ignore
+
+    - name: Verdict
+      if: steps.report.outputs.fail == 'true'
+      shell: bash
+      env:
+        MESSAGE: ${{ steps.report.outputs.message }}
+      run: |
+        echo "::error title=cannon plan::$MESSAGE"
+        exit 1
