@@ -7,6 +7,7 @@
 		{ "name": "@usecannon/builder", "path": "packages/builder" },
 		{ "name": "@usecannon/cli", "path": "packages/cli" },
 		{ "name": "@usecannon/registry", "path": "packages/registry" },
+		{ "name": "@usecannon/mcp", "path": "packages/mcp" },
 		{ "name": "hardhat-cannon", "path": "packages/hardhat-cannon" }
 	],
 	"workspace": [

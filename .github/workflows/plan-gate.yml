@@ -63,7 +63,7 @@ jobs:
       - run: forge --version
 
       - run: |
-          pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon --filter './examples/*'
+          pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter @usecannon/mcp --filter hardhat-cannon --filter './examples/*'
           pnpm build
 
       - name: Start anvil
