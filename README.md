@@ -13,6 +13,7 @@ For more information, please see documentation in the modules listed below:
 - [`builder`](packages/builder): Builds chain data from cannonfiles. (This is used by the CLI.)
 - [`hardhat-cannon`](packages/hardhat-cannon): Code for the Hardhat plug-in, which wraps the CLI functionality with defaults pulled from a Hardhat project configuration.
 - [`indexer`](packages/indexer): Processes all data for cannon into a Redis database. Used on the website.
+- [`mcp`](packages/mcp): A read-only MCP server (stdio) with five tools: plan, inspect, dry-run build, decode and trace.
 - [`registry`](packages/registry): The smart contract for the package registry.
 - [`repo`](packages/repo): Backend for our homegrown IPFS hosting service.
 - [`website`](packages/website): The website, hosted at https://usecannon.com.

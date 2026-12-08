@@ -1,6 +1,7 @@
 {
 	"name": "@usecannon/skill",
 	"version": "1.0.0",
+	"private": true,
 	"description": "AI agent skill for Cannon - enables AI assistants to help with Ethereum deployments using Cannon",
 	"main": "SKILL.md",
 	"files": [
@@ -20,7 +21,7 @@
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/usecannon/cannon.git",
+		"url": "https://github.com/alxwlw/cannon.git",
 		"directory": "packages/skill"
 	},
 	"homepage": "https://usecannon.com"

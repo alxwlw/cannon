@@ -5,7 +5,7 @@
 A cannonfile.toml defines a Cannon package with metadata, variables, and actions.
 
 ```toml
-#:schema https://raw.githubusercontent.com/usecannon/cannon/refs/heads/dev/packages/lsp/src/schema.json
+#:schema https://raw.githubusercontent.com/alxwlw/cannon/refs/heads/dev/packages/lsp/src/schema.json
 
 name = "my-package"
 version = "1.0.0"
