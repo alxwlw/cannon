@@ -51,7 +51,7 @@ The partial-build message of `cannon build` points here.
 ## Timelock operations
 
 Consecutive transactions of a timelock make one operation: its `targets`, `values` and `payloads` in the order
-sent. A transaction of another signer ends it. The operation goes through two Safe batches, with a wait between
+sent. A transaction of another signer ends it. The operation has a schedule step and an execute step, with a wait between
 them, so it takes two runs of `plan`:
 
 1. `plan` shows a batch of the Safe that calls `scheduleBatch(targets, values, payloads, predecessor, salt, delay)`.
@@ -107,9 +107,7 @@ on the root package (`--subpkg` is an error). It does not send transactions and 
   reference; the format `version` must be 1; the file must have a `safe` section. The `safeTxHash` of every batch
   is recomputed from its transaction fields, the `multiSend` data from its calls, the id of every timelock
   operation from its calls, salt and predecessor, and the `schedule` and `execute` batches of an operation must
-  schedule and execute exactly that operation. Any mismatch is an error and the record stays unchanged. A call
-  without `logs` in the file is an error too: it was written by a cannon that has no `import-safe`, so run
-  `cannon plan` again.
+  schedule and execute exactly that operation. Any mismatch is an error and the record stays unchanged.
 - **The search.** From block B of the file to the head, `eth_getLogs` in windows of 10,000 blocks, upwards,
   stopping at the first match. A Safe batch is found by `ExecutionSuccess` or `ExecutionFailure` with its
   `safeTxHash` (the hash is read from the topic or from the data, which depends on the Safe version). A timelock
@@ -118,6 +116,10 @@ on the root package (`--subpkg` is an error). It does not send transactions and 
   the later batches of the Safe print `not executed: …` and `skipped: …` lines, and the exit code stays 0. A
   batch that executed but failed (`ExecutionFailure`) is an error, exit 1: the nonce is used, the calls did not
   run, and the later batches of that Safe stop too.
+- **The logs of the file.** An executed Safe batch whose calls lack `logs` in the plan file is an error for that
+  batch, after the search: the file was written by a cannon without `import-safe`, so run `cannon plan` again.
+  The later batches of that Safe stop, the other units are still imported and written, and the exit code is 1.
+  The calls of a timelock operation are not checked for `logs`.
 - **The logs.** The logs of the receipt, without the events of the Safe itself, must match the sequence of
   `(address, topic0)` of the calls in the plan file, and are cut per call by their count. For a timelock operation
   the logs are cut by `CallExecuted(id, i)`: call `i` owns the logs after `CallExecuted(i-1)` and before
@@ -142,7 +144,8 @@ step import) or the file was refused. Units that held are still written in the f
 - Safe 1.3.0 and 1.4.1. `plan` refuses a Safe of another version.
 - `import-safe` imports `deploy` and `invoke` steps only. Other kinds have no import.
 - The artifact of a `deploy` must be in the misc data of the record. A `deploy` that a partial build skipped
-  because of a dependency has no artifact there, and its import fails; the step stays for the next build.
+  because of a dependency has no artifact there, and its import fails the whole batch, so that
+  batch cannot be imported with this record.
 - The RPC must serve `eth_getLogs` in windows of 10,000 blocks.
 - `cannon plan --safe` needs `anvil` for its local fork.
 - Cannon does not talk to the Transaction Service and does not hold a key; proposing, signing and executing are
