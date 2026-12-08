@@ -85,6 +85,7 @@ describe('planSafe', () => {
 			capture: cap,
 			safe: safeA,
 			recordState: {},
+			partialRecord: false,
 			...extra,
 		});
 
@@ -274,6 +275,26 @@ describe('planSafe', () => {
 		expect(report.stages).toEqual([]);
 	}, 60_000);
 
+	it('the safe section says whether the record is partial', async () => {
+		const wrong = viem.keccak256('0x98');
+		const ok = capture([tx(A, T1)]);
+
+		expect((await plan(ok, { partialRecord: true })).partialRecord).toBe(true);
+		expect((await plan(ok, { partialRecord: false })).partialRecord).toBe(false);
+		// the early return with errors carries the flag too
+		const refused = await plan(ok, {
+			partialRecord: true,
+			safe: { ...safeA, domainSeparator: wrong },
+		});
+		expect(refused.errors.length).toBe(1);
+		const early = await plan(
+			capture([tx(A, T1)], { failed: new Map([['invoke.x', 'reverted']]) }),
+			{ partialRecord: true },
+		);
+		expect(early.stages).toEqual([]);
+		expect(early.partialRecord).toBe(true);
+	}, 60_000);
+
 	it('a domain separator that differs from the Safe is an error', async () => {
 		const wrong = viem.keccak256('0x98');
 
@@ -283,6 +304,7 @@ describe('planSafe', () => {
 			capture: capture([tx(A, T1)]),
 			safe: { ...safeA, domainSeparator: wrong },
 			recordState: {},
+			partialRecord: false,
 		});
 
 		expect(report.errors.length).toBe(1);
@@ -455,6 +477,7 @@ describe('planSafe', () => {
 			capture: capture([call]),
 			safe: safeC,
 			recordState: {},
+			partialRecord: false,
 			signatures: new Map([
 				[hashes.safeTxHash.toLowerCase(), sig],
 				[otherHash.toLowerCase(), stray],

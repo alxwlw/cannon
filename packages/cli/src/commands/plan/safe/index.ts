@@ -69,7 +69,9 @@ function callRow(tx: CapturedTx, abis: ReturnType<typeof abisOf>): SafeCallRow {
 
 /**
  * The `safe` section of the plan: stages of the captured sends, a batch per Safe stage with its nonce and hashes
- * checked against the Safe itself, signatures, signatures under hashes that no batch has, and errors. An error of the
+ * checked against the Safe itself, a stage of the transactions of each other signer, a stage per timelock operation
+ * (its id, salt and state at the checked block, with the Safe batch that schedules it and the one or the `cast send`
+ * that executes it), signatures, signatures under hashes that no batch has, and errors. An error of the
  * sends or of the senders (steps 1-3) leaves no stages; a batch that fails its own check is left out and the others stay.
  */
 export async function planSafe(a: {
@@ -90,6 +92,8 @@ export async function planSafe(a: {
 	timelockSalt?: viem.Hex;
 	/** the record as read, before the fork build: the salt of an operation comes from it */
 	recordState: DeploymentState;
+	/** the record is partial (`deployInfo.status === 'partial'`): the report says so */
+	partialRecord: boolean;
 }): Promise<SafeReport> {
 	const { reader, capture } = a;
 	const errors: Errors = [];
@@ -144,7 +148,13 @@ export async function planSafe(a: {
 		...(unresolved.has(info.address.toLowerCase()) ? { multiSendUnresolved: true as const } : {}),
 	});
 	if (errors.length > 0) {
-		return { safes: [row(a.safe)], stages: [], unknownSignatures: [], errors };
+		return {
+			safes: [row(a.safe)],
+			stages: [],
+			unknownSignatures: [],
+			errors,
+			partialRecord: a.partialRecord,
+		};
 	}
 
 	const abis = abisOf(capture.state);
@@ -238,7 +248,10 @@ export async function planSafe(a: {
 	const synthetic = (from: viem.Address, to: viem.Address, data: viem.Hex, step: string) =>
 		({ step, from, to, value: 0n, data }) satisfies CapturedTx;
 
-	/** One timelock operation: checks first, so a refused operation spends no nonce; null (with an error) drops it. */
+	/**
+	 * One timelock operation. Its own checks run first, so an operation they refuse spends no nonce; a schedule or
+	 * execute batch that then fails its own check still spends its nonce (see makeBatch). Null (with an error) drops it.
+	 */
 	const timelockStage = async (
 		tl: TimelockInfo,
 		calls: CapturedTx[],
@@ -371,5 +384,6 @@ export async function planSafe(a: {
 		stages,
 		unknownSignatures,
 		errors,
+		partialRecord: a.partialRecord,
 	};
 }

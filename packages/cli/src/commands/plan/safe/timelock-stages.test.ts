@@ -214,6 +214,7 @@ async function run(
 		capture: capture(txs, cap),
 		safe,
 		recordState: {},
+		partialRecord: false,
 		...extra,
 	});
 }

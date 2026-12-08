@@ -58,7 +58,7 @@ export const planCommand: Command = {
 		{
 			flags: '--timelock <address>',
 			description:
-				'Needs --safe: TimelockController that signs the steps without a `from` instead of the Safe. The Safe proposes each operation of the timelock (scheduleBatch, then executeBatch after the delay); the plan shows the operation with its id, salt and state at the checked block',
+				'Needs --safe: TimelockController that signs the steps without a `from` instead of the Safe. The Safe proposes scheduleBatch of each operation; executeBatch after the delay is proposed by a Safe that holds EXECUTOR_ROLE, or is a `cast send` line when that role is open; the plan shows the operation with its id, salt and state at the checked block',
 		},
 		{
 			flags: '--timelock-salt <salt>',

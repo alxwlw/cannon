@@ -149,4 +149,6 @@ export interface SafeReport {
 	stages: (SafeBatchStage | SignerStage | TimelockStage)[];
 	unknownSignatures: SignatureRow[];
 	errors: { step?: string; detail: string }[];
+	/** the record was written by a partial build: a batch of these steps may already have been executed */
+	partialRecord: boolean;
 }

@@ -114,8 +114,9 @@ Options:
 - `--safe-signatures <file>` — With `--safe`: collected signatures to check, see "Safe batches"
 - `--safe-multisend <address>` — With `--safe`: `MultiSendCallOnly` to batch through instead of the canonical one
 - `--timelock <address>` — With `--safe`: TimelockController that signs the steps without a `from` instead of the Safe.
-  The Safe proposes each operation of the timelock (`scheduleBatch`, then `executeBatch` after the delay); the plan
-  shows the operation with its id, salt and state at the checked block
+  The Safe proposes `scheduleBatch` of each operation; `executeBatch` after the delay is proposed by a Safe that holds
+  `EXECUTOR_ROLE`, or is a `cast send` line when that role is open; the plan shows the operation with its id, salt and
+  state at the checked block
 - `--timelock-salt <salt>` — With `--safe`: the salt (`0x` + 64 hex digits) of the timelock operation, instead of the
   one derived from its step names and their recorded transactions
 
@@ -246,6 +247,24 @@ Safe batches (`--safe`):
 - Fewer signatures than the threshold change nothing (only the `confirmations of threshold` line); a refused signature
   or an unknown one is exit 2. The summary counts `safe:batch`, `safe:timelock` (the timelock stages),
   `safe:error`, `safe:refused-signature` and `safe:unknown-signature` when they are not 0. The JSON report stays `version: 1`; without `--safe` it has no `safe` key.
+- Timelock (`--timelock <address>`): a `from` of a step is recognised as a TimelockController by a probe at block B
+  (`getMinDelay`, `PROPOSER_ROLE`, `EXECUTOR_ROLE`); `--timelock` names one for the steps without a `from`. Consecutive
+  transactions of one timelock are one operation (`scheduleBatch`/`executeBatch` of its targets, values and payloads);
+  a transaction of another signer closes it. Each operation is a stage with its calls, `minDelay`, `id` (checked
+  against `hashOperationBatch` of the timelock), `salt`, `predecessor` (always 0), `delay` equal to `getMinDelay()`, and
+  the state at block B: `unscheduled` gets a batch of the Safe that schedules it and then the execute step, `pending`
+  and `ready` the execute step only, `done` an import hint (run `cannon alter <pkg> import-safe <plan.json of the run
+  that planned it>` before the next build) and no batch. The salt is derived from the names of the steps and the
+  hashes of their earlier transactions in the record, so it is the same in every run over the same record;
+  `--timelock-salt` replaces it. The execute step is a `cast send` line (no key) when `EXECUTOR_ROLE` is open to
+  anyone, otherwise a batch of the first Safe that holds the role (the `--safe` Safe, then the Safes found by `from`).
+  Exit 1: an address given by `--timelock` that is not a timelock (checked after the chain is read), a `--safe` without
+  `PROPOSER_ROLE`, nobody to execute, an `id` that differs from the timelock's own, a creation by a timelock, a
+  timelock step that reverts on the fork. A signature under the `safeTxHash` of a schedule or execute batch is checked
+  like one under a top-level batch.
+- A record written by a partial build (`partial` status) may already have had a batch of these steps executed: the
+  `## Safe` section then starts with a warning, and `safe.partialRecord` is true. Run `cannon alter <pkg> import-safe
+  <plan.json of that run>` first, otherwise the batch executes a second time.
 - Cannon only reports: nothing is signed or sent, there is no key, the live RPC receives reads only, and the signer
   accounts are impersonated on the local fork alone.
 

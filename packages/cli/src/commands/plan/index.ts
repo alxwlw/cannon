@@ -190,6 +190,7 @@ async function planRecord(
 				timelock,
 				timelockSalt: o.timelockSalt,
 				recordState: deployInfo.state,
+				partialRecord: deployInfo.status === 'partial',
 			});
 		} finally {
 			await fork.close();

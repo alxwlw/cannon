@@ -42,6 +42,7 @@ describe('the summary and exitCodeOf over timelock stages', () => {
 		stages,
 		unknownSignatures: [],
 		errors: [],
+		partialRecord: false,
 	});
 	const timelock = (schedule: SafeBatchStage | null, execute: SafeBatchStage | null) =>
 		({ kind: 'timelock', schedule, execute }) as unknown as TimelockStage;
