@@ -67,7 +67,7 @@ const failure = async (client, params) => {
 	try {
 		const result = await client.callTool(params, undefined, CALL);
 		assert.equal(result.isError, true, `${params.name} did not fail: ${text(result)}`);
-		return JSON.stringify(result);
+		return text(result);
 	} catch (err) {
 		if (err instanceof assert.AssertionError) throw err;
 		return String(err?.message ?? err);
@@ -149,7 +149,7 @@ const checks = [
 			const rpc = process.env.CANNON_RPC_URL;
 			assert.ok(rpc, 'CANNON_RPC_URL is not set');
 			// `cannon trace` by transaction hash fails on anvil inside the CLI (its rpc proxy gets an empty
-			// answer), so the call is traced by calldata, sent to the Proxy of the package
+			// answer; alxwlw/cannon#41), so the call is traced by calldata, sent to the Proxy of the package
 			const data = execFileSync('cast', ['calldata', 'setCount(uint256)', '3'], {
 				encoding: 'utf8',
 			}).trim();
@@ -194,10 +194,12 @@ const checks = [
 	[
 		'a private key is rejected',
 		async () => {
-			await failure(client, {
+			const outcome = await failure(client, {
 				name: 'cannon_build_dry_run',
 				arguments: { cannonfile: 'cannonfile.toml', privateKey: `0x${'22'.repeat(32)}` },
 			});
+			// the strict schema names the rejected field, so an unrelated failure of the build does not pass
+			assert.match(outcome, /Unrecognized key: "privateKey"/);
 		},
 	],
 ];
