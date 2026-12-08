@@ -136,7 +136,8 @@ export async function captureBuild(a: {
 	const state = await build(
 		runtime,
 		a.def,
-		// a copy: build() writes into the state it is given, and the record must stay as it was read
+		// a copy: build() clones the state it is given today (builder.ts), and this keeps the record as it was read
+		// should the builder ever stop doing so
 		_.cloneDeep(a.record.state),
 		await createInitialContext(a.def, a.record.meta, a.chainId, a.record.options, a.defaultSigner),
 	);
