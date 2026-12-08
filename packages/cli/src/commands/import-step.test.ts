@@ -200,4 +200,36 @@ describe('importStep', () => {
 		expect(new Set(made).size).toBe(factory.mock.calls.length);
 		expect(record.state['invoke.setValue'].artifacts.txns!.setValue.hash).toBe(hash);
 	});
+
+	it('importStep records a step absent from def and state with a SKIP hash when populateMissing is set', async () => {
+		record = await built(baseDef);
+		// the transaction emits an event, which an empty abi does not decode
+		const hash = await send('setDelay', [7n]);
+		const runtime = await restored(record);
+
+		await importStep(() => runtime, record, 'invoke.ghost', [hash], {
+			...opts,
+			populateMissing: true,
+		});
+
+		const step = record.state['invoke.ghost'];
+		expect(step.hash).toBe('SKIP');
+		// the target and the empty abi come from the receipt: the transaction went to the fixture
+		const txn = step.artifacts.txns!.ghost;
+		expect(txn.hash).toBe(hash);
+		expect(txn.events).toEqual({});
+		expect(txn.signer).toBe(FIXTURE_ACCOUNT.address);
+		expect(txn.deployedOn).toBe('invoke.ghost');
+	});
+
+	it('importStep refuses an operation whose action cannot import', async () => {
+		record = await built(baseDef);
+		const runtime = await restored(record);
+
+		await expect(
+			importStep(() => runtime, record, 'var.x', [], { ...opts, populateMissing: false }),
+		).rejects.toThrow(
+			'The given operation var.x does not support import. Consider using mark-complete, mark-incomplete',
+		);
+	});
 });
