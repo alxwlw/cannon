@@ -17,7 +17,7 @@ import {
 import { configureDryRunSigners } from '../../../util/build';
 import type { Fork } from '../fork';
 import { memoryLayer, trackSkipped } from '../synth';
-import type { CapturedTx } from './types';
+import type { CallLog, CapturedTx } from './types';
 
 export interface Capture {
 	/** every eth_sendTransaction the build made on the fork, in send order */
@@ -28,6 +28,13 @@ export interface Capture {
 	unattributed: string[];
 	/** the state the build left on the fork */
 	state: DeploymentState;
+}
+
+/** The (address, topic0) of each log, in receipt order; topic0 is null for an anonymous event without topics. */
+export function callLogs(
+	logs: readonly { address: string; topics: readonly viem.Hex[] }[],
+): CallLog[] {
+	return logs.map((l) => ({ address: viem.getAddress(l.address), topic0: l.topics[0] ?? null }));
 }
 
 /**
@@ -59,6 +66,7 @@ export function recordingClient(a: {
 							to: p.to ? viem.getAddress(p.to) : null,
 							value: p.value ? BigInt(p.value) : 0n,
 							data: p.data ?? p.input ?? '0x',
+							hash: res as viem.Hex,
 						});
 					}
 					return res;
@@ -128,9 +136,15 @@ export async function captureBuild(a: {
 	const state = await build(
 		runtime,
 		a.def,
-		a.record.state,
+		// a copy: build() writes into the state it is given, and the record must stay as it was read
+		_.cloneDeep(a.record.state),
 		await createInitialContext(a.def, a.record.meta, a.chainId, a.record.options, a.defaultSigner),
 	);
+
+	for (const tx of txs) {
+		const receipt = await a.fork.client.getTransactionReceipt({ hash: tx.hash! });
+		tx.logs = callLogs(receipt.logs);
+	}
 
 	return { txs, failed, unattributed, state };
 }

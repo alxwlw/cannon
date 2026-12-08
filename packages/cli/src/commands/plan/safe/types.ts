@@ -2,13 +2,24 @@ import type * as viem from 'viem';
 
 export type SafeVersion = '1.3.0' | '1.4.1';
 
-/** One transaction the fork build sent, in send order. `step` is `runtime.currentStep` (the root step). */
+/** One log of a send: the emitter and its first topic (null for an anonymous event without topics). */
+export interface CallLog {
+	address: viem.Address;
+	topic0: viem.Hex | null;
+}
+
+/**
+ * One transaction the fork build sent, in send order. `step` is `runtime.currentStep` (the root step). `hash` and
+ * `logs` are set on every send captured from the fork; a synthetic call (never executed on the fork) has neither.
+ */
 export interface CapturedTx {
 	step: string;
 	from: viem.Address;
 	to: viem.Address | null;
 	value: bigint;
 	data: viem.Hex;
+	hash?: viem.Hex;
+	logs?: CallLog[];
 }
 
 export interface SafeTx {
@@ -44,6 +55,8 @@ export interface SafeCallRow {
 	contract?: string;
 	func?: string;
 	args?: unknown[];
+	/** the (address, topic0) of the logs the send emitted on the fork, in receipt order; absent for a synthetic call */
+	logs?: { address: string; topic0: string | null }[];
 }
 
 export type SignatureKind = 'ecdsa' | 'eth_sign' | 'approved' | 'contract';

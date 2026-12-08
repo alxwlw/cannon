@@ -223,7 +223,9 @@ Safe batches (`--safe`):
 - Per batch the report has the nonce, the calls (`to`, `value`, `data`, the step, and the decoded `func` and `args` when
   the ABI of the target is in the record or the build), the whole Safe transaction, the domain hash, the message hash,
   the `safeTxHash` (checked against the Safe's own `getTransactionHash`: a difference is an error), the signatures,
-  the owners that approved the hash on chain, and `confirmations` of `threshold`. The Markdown has one line to propose
+  the owners that approved the hash on chain, and `confirmations` of `threshold`.
+  Each call also has the `(address, topic0)` of the logs its send emitted on the fork (`logs`; `topic0` is null for an
+  anonymous event), to match against the logs of the executed batch. The Markdown has one line to propose
   it, with a placeholder for the RPC URL (yours is never printed), and a pointer to `cast safe simulate` for a
   transaction already proposed:
 

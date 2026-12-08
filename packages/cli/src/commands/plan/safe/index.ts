@@ -35,6 +35,9 @@ function callRow(tx: CapturedTx, abis: ReturnType<typeof abisOf>): SafeCallRow {
 		value: tx.value.toString(),
 		data: tx.data,
 	};
+	if (tx.logs) {
+		row.logs = tx.logs.map((l) => ({ address: viem.getAddress(l.address), topic0: l.topic0 }));
+	}
 	const known = tx.to === null ? undefined : abis.get(tx.to.toLowerCase());
 	if (known) {
 		const { name, abi } = known;

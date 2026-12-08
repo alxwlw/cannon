@@ -1,3 +1,4 @@
+import _ from 'lodash';
 import * as viem from 'viem';
 import * as viemAccounts from 'viem/accounts';
 import { broadcastTransaction, ChainDefinition, RawChainDefinition } from '@usecannon/builder';
@@ -10,7 +11,7 @@ import {
 	fixtureStorage,
 } from '../__fixtures__/record';
 import { forkAt, Fork } from '../fork';
-import { captureBuild, recordingClient } from './capture';
+import { callLogs, captureBuild, recordingClient } from './capture';
 import type { CapturedTx } from './types';
 
 const CHAIN_ID = 13370;
@@ -89,10 +90,37 @@ describe('captureBuild', () => {
 		const { capture, built } = await run('capture-order', next);
 
 		const to = built.addresses.fixture;
+		const hashes = capture.txs.map((t) => t.hash);
+		expect(hashes.every((h) => /^0x[0-9a-f]{64}$/.test(h!))).toBe(true);
+		expect(new Set(hashes).size).toBe(3);
 		expect(capture.txs).toEqual([
-			{ step: 'invoke.setValue', from: SAFE, to, data: setValue('43'), value: 0n },
-			{ step: 'invoke.fromOther', from: OTHER, to, data: setValue('44'), value: 0n },
-			{ step: 'invoke.afterOther', from: SAFE, to, data: setValue('45'), value: 0n },
+			{
+				step: 'invoke.setValue',
+				from: SAFE,
+				to,
+				data: setValue('43'),
+				value: 0n,
+				hash: hashes[0],
+				logs: [],
+			},
+			{
+				step: 'invoke.fromOther',
+				from: OTHER,
+				to,
+				data: setValue('44'),
+				value: 0n,
+				hash: hashes[1],
+				logs: [],
+			},
+			{
+				step: 'invoke.afterOther',
+				from: SAFE,
+				to,
+				data: setValue('45'),
+				value: 0n,
+				hash: hashes[2],
+				logs: [],
+			},
 		]);
 		expect(Object.fromEntries(capture.failed)).toEqual({});
 		expect(capture.unattributed).toEqual([]);
@@ -100,6 +128,77 @@ describe('captureBuild', () => {
 			expect.arrayContaining(['deploy.fixture', 'invoke.afterOther']),
 		);
 	}, 120_000);
+
+	it('a captured send carries its hash and the (address, topic0) of its logs', async () => {
+		const next = base('capture-logs');
+		next.invoke!.setValue.args = ['43'];
+		next.invoke!.setDelay = {
+			target: ['fixture'],
+			func: 'setDelay',
+			args: ['9'],
+			depends: ['invoke.setValue'],
+		};
+
+		const { capture, built } = await run('capture-logs', next);
+
+		expect(Object.fromEntries(capture.failed)).toEqual({});
+		const [first, second] = capture.txs;
+		expect(first.step).toBe('invoke.setValue');
+		expect(first.logs).toEqual([]);
+		expect(second.step).toBe('invoke.setDelay');
+		expect(second.hash).toMatch(/^0x[0-9a-f]{64}$/);
+		const receipt = await fork!.client.getTransactionReceipt({ hash: second.hash! });
+		expect(receipt.transactionHash).toBe(second.hash);
+		expect(second.logs).toEqual([
+			{
+				address: built.addresses.fixture,
+				topic0: viem.keccak256(viem.toHex('DelaySet(uint256)')),
+			},
+		]);
+	}, 120_000);
+
+	it('captureBuild leaves the record untouched', async () => {
+		const next = base('capture-record');
+		next.invoke!.setValue.args = ['43'];
+		const storage = fixtureStorage();
+		const built = await buildFixtureRecord(live.url, base('capture-record'), storage);
+		const sources = await fixtureSources(live.url, storage);
+		fork = await forkAt(live.url, { chainId: CHAIN_ID, block: sources.chain.blockNumber });
+		const before = _.cloneDeep(built.record);
+
+		const capture = await captureBuild({
+			record: built.record,
+			def: new ChainDefinition(next),
+			chainId: CHAIN_ID,
+			fork,
+			storage: sources.storage,
+			getArtifact: (n) => sources.artifact(n, 'cannonfile.toml'),
+			defaultSigner: SAFE,
+		});
+
+		expect(capture.txs.map((t) => t.step)).toEqual(['invoke.setValue']);
+		expect(built.record).toEqual(before);
+	}, 120_000);
+
+	it('callLogs keeps an anonymous log as topic0 null, in receipt order', () => {
+		const a = '0x00000000000000000000000000000000000000aa';
+		const b = '0x00000000000000000000000000000000000000bb';
+		const t1 = viem.keccak256(viem.toHex('One()'));
+		const t2 = viem.keccak256(viem.toHex('Two()'));
+		const x = viem.keccak256(viem.toHex('Indexed'));
+
+		expect(
+			callLogs([
+				{ address: a, topics: [t1, x] },
+				{ address: b, topics: [] },
+				{ address: a, topics: [t2] },
+			]),
+		).toEqual([
+			{ address: viem.getAddress(a), topic0: t1 },
+			{ address: viem.getAddress(b), topic0: null },
+			{ address: viem.getAddress(a), topic0: t2 },
+		]);
+	});
 
 	it('a step that reverts on the fork is failed, and the build goes on', async () => {
 		const next = base('capture-revert');
@@ -143,7 +242,15 @@ describe('captureBuild', () => {
 
 		expect(Object.fromEntries(capture.failed)).toEqual({});
 		expect(capture.txs).toEqual([
-			{ step: 'invoke.pay', from: SAFE, to: OTHER, data: setValue('1'), value: 7n },
+			{
+				step: 'invoke.pay',
+				from: SAFE,
+				to: OTHER,
+				data: setValue('1'),
+				value: 7n,
+				hash: expect.stringMatching(/^0x[0-9a-f]{64}$/),
+				logs: [],
+			},
 		]);
 	}, 120_000);
 
@@ -274,7 +381,14 @@ describe('captureBuild', () => {
 
 		expect(sends).toBe(2);
 		expect(txs).toEqual([
-			{ step: 'invoke.retried', from: SAFE, to: OTHER, data: '0x1234', value: 0n },
+			{
+				step: 'invoke.retried',
+				from: SAFE,
+				to: OTHER,
+				data: '0x1234',
+				value: 0n,
+				hash: expect.stringMatching(/^0x[0-9a-f]{64}$/),
+			},
 		]);
 	}, 60_000);
 });

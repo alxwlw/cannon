@@ -179,6 +179,27 @@ describe('planSafe', () => {
 		expect(report.unknownSignatures[1].signer).not.toBe(owners[0].address);
 	}, 60_000);
 
+	it('every call row carries the logs of its send, and a call without them has no logs key', async () => {
+		const topic = viem.keccak256(viem.toHex('Ping(uint256)'));
+		const withLogs: CapturedTx = {
+			...tx(A, T1, '0x', 'invoke.a'),
+			logs: [
+				{ address: '0xdac17f958d2ee523a2206206994597c13d831ec7', topic0: topic },
+				{ address: T2, topic0: null },
+			],
+		};
+		const without = tx(A, T2, '0x', 'invoke.b');
+
+		const report = await plan(capture([withLogs, without]));
+
+		const [b] = batches(report);
+		expect(b.calls[0].logs).toEqual([
+			{ address: viem.getAddress('0xdac17f958d2ee523a2206206994597c13d831ec7'), topic0: topic },
+			{ address: T2, topic0: null },
+		]);
+		expect('logs' in b.calls[1]).toBe(false);
+	}, 60_000);
+
 	it('a failed step stops the batches', async () => {
 		const report = await plan(
 			capture([tx(A, T1)], { failed: new Map([['invoke.x', 'execution reverted: no']]) }),

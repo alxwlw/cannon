@@ -172,6 +172,10 @@ describe('plan() on a Safe of the chain', () => {
 			['invoke.setLimit', 'fixture', fixtureAddress, 'setLimit'],
 			['invoke.setDelay', 'fixture', fixtureAddress, 'setDelay'],
 		]);
+		expect(b.calls.map((c: any) => c.logs)).toEqual([
+			[],
+			[{ address: fixtureAddress, topic0: viem.keccak256(viem.toHex('DelaySet(uint256)')) }],
+		]);
 		expect(toMarkdown(report)).toContain(
 			`| invoke.setLimit | fixture (${fixtureAddress}) | setLimit("7", "5") | 0 |`,
 		);
