@@ -63,7 +63,7 @@ export function verdict({ exitCode, report, failOn }) {
 			return make(
 				'pending',
 				failOn === 'any',
-				`pending: ${pending} step(s) the cannonfile adds, changes or removes; nothing drifted`,
+				`pending: ${pending} step(s) the cannonfile adds, changes or removes, or the record did not execute; nothing drifted`,
 			);
 		}
 		return make(

@@ -47,7 +47,7 @@ test('verdict: exit 2 with only pending passes fail-on drift and fails fail-on a
 	assert.equal(a.fail, true);
 	assert.equal(
 		d.message,
-		'pending: 1 step(s) the cannonfile adds, changes or removes; nothing drifted',
+		'pending: 1 step(s) the cannonfile adds, changes or removes, or the record did not execute; nothing drifted',
 	);
 });
 
