@@ -243,9 +243,9 @@ Safe batches (`--safe`):
 - Errors: a step that does not run on the fork (a revert, a Safe that is not an owner of its target, a step of an EOA
   on which a step of the Safe depends), a send the plan cannot attribute to a signer, a creation by a Safe (use
   `create2`), a `MultiSendCallOnly` without code, a hash that differs from the Safe's own. They are `safe.errors` (`step`
-  and `detail`), listed first in the `## Safe` section, and the run exits 1. A batch left out for such an error still takes its nonce, so a later batch of that Safe keeps its own nonce and executes only after the missing one.
+  and `detail`), listed at the top of the `## Safe` section (under the partial-record warning when there is one), and the run exits 1. A batch left out for such an error still takes its nonce, so a later batch of that Safe keeps its own nonce and executes only after the missing one.
 - Fewer signatures than the threshold change nothing (only the `confirmations of threshold` line); a refused signature
-  or an unknown one is exit 2. The summary counts `safe:batch`, `safe:timelock` (the timelock stages),
+  or an unknown one is exit 2. The summary counts `safe:batch` (top-level batches and the schedule and execute batches nested in timelock stages), `safe:timelock` (the timelock stages),
   `safe:error`, `safe:refused-signature` and `safe:unknown-signature` when they are not 0. The JSON report stays `version: 1`; without `--safe` it has no `safe` key.
 - Timelock (`--timelock <address>`): a `from` of a step is recognised as a TimelockController by a probe at block B
   (`getMinDelay`, `PROPOSER_ROLE`, `EXECUTOR_ROLE`); `--timelock` names one for the steps without a `from`. Consecutive
@@ -260,7 +260,8 @@ Safe batches (`--safe`):
   anyone, otherwise a batch of the first Safe that holds the role (the `--safe` Safe, then the Safes found by `from`).
   Exit 1: an address given by `--timelock` that is not a timelock (checked after the chain is read), a `--safe` without
   `PROPOSER_ROLE`, nobody to execute, an `id` that differs from the timelock's own, a creation by a timelock, a
-  timelock step that reverts on the fork. A signature under the `safeTxHash` of a schedule or execute batch is checked
+  timelock step that reverts on the fork, a `--timelock-salt` when the plan has two or more timelock operations (it applies
+  to one; with none it is ignored). A signature under the `safeTxHash` of a schedule or execute batch is checked
   like one under a top-level batch.
 - A record written by a partial build (`partial` status) may already have had a batch of these steps executed: the
   `## Safe` section then starts with a warning, and `safe.partialRecord` is true. Run `cannon alter <pkg> import-safe
