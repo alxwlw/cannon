@@ -107,6 +107,18 @@ describe('createChainReader', () => {
 		expect(await reader.getCode(account.address)).toBeUndefined();
 	});
 
+	it('getBlockTimestamp reads the timestamp of the pinned block', async () => {
+		const earlier = await createChainReader(url, { block: 1n });
+		const head = await pub.getBlockNumber();
+		const latest = await createChainReader(url, { block: head });
+		const timestampAt = async (blockNumber: bigint) =>
+			(await pub.getBlock({ blockNumber })).timestamp;
+
+		expect(await earlier.getBlockTimestamp()).toBe(await timestampAt(1n));
+		expect(await latest.getBlockTimestamp()).toBe(await timestampAt(head));
+		expect(await earlier.getBlockTimestamp()).toBeLessThanOrEqual(await latest.getBlockTimestamp());
+	});
+
 	it('getTransaction returns the target and input', async () => {
 		const hash = await send('setValue', [3n]);
 		const reader = await createChainReader(url);
@@ -176,12 +188,14 @@ describe('transport failures', () => {
 			call: () => Promise.reject(boom),
 			getCode: () => Promise.reject(reverted()),
 			getTransaction: () => Promise.reject(boom),
+			getBlockTimestamp: () => Promise.reject(boom),
 		};
 		const counted = countTransportFailures(fake);
 		await expect(counted.call(ADDR, {} as viem.AbiFunction, [])).rejects.toBe(boom);
 		await expect(counted.getCode(ADDR)).rejects.toBeInstanceOf(viem.ContractFunctionRevertedError);
 		await expect(counted.getTransaction('0x01')).rejects.toBe(boom);
-		expect([counted.chainId, counted.blockNumber, counted.transportFailures()]).toEqual([1, 7n, 2]);
+		await expect(counted.getBlockTimestamp()).rejects.toBe(boom);
+		expect([counted.chainId, counted.blockNumber, counted.transportFailures()]).toEqual([1, 7n, 3]);
 	});
 });
 

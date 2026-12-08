@@ -40,6 +40,7 @@ function failingCall(reader: ChainReader, getter: string): ChainReader {
 				: reader.call(address, fn, args),
 		getCode: (address) => reader.getCode(address),
 		getTransaction: (hash) => reader.getTransaction(hash),
+		getBlockTimestamp: () => reader.getBlockTimestamp(),
 	};
 }
 

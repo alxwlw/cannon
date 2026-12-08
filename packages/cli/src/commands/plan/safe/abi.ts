@@ -18,6 +18,21 @@ export const MULTI_SEND_ABI = viem.parseAbi([
 	'function multiSend(bytes transactions) payable',
 ] as const);
 
+/** The TimelockController fragments the plan reads and encodes (OpenZeppelin 4.x and 5.x share them). */
+export const TIMELOCK_ABI = viem.parseAbi([
+	'function getMinDelay() view returns (uint256)',
+	'function PROPOSER_ROLE() view returns (bytes32)',
+	'function EXECUTOR_ROLE() view returns (bytes32)',
+	'function hasRole(bytes32 role, address account) view returns (bool)',
+	'function hashOperationBatch(address[] targets, uint256[] values, bytes[] payloads, bytes32 predecessor, bytes32 salt) pure returns (bytes32)',
+	'function isOperationPending(bytes32 id) view returns (bool)',
+	'function isOperationReady(bytes32 id) view returns (bool)',
+	'function isOperationDone(bytes32 id) view returns (bool)',
+	'function getTimestamp(bytes32 id) view returns (uint256)',
+	'function scheduleBatch(address[] targets, uint256[] values, bytes[] payloads, bytes32 predecessor, bytes32 salt, uint256 delay)',
+	'function executeBatch(address[] targets, uint256[] values, bytes[] payloads, bytes32 predecessor, bytes32 salt) payable',
+] as const);
+
 export const SAFE_TX_TYPEHASH: viem.Hex =
 	'0xbb8310d486368db6bd6f849402fdd73ad53d316b5a4b2644ad6efe0f941286d8';
 export const DOMAIN_SEPARATOR_TYPEHASH: viem.Hex =

@@ -45,6 +45,7 @@ describe('walkRecord', () => {
 				return reader.getCode(address);
 			},
 			getTransaction: (hash) => reader.getTransaction(hash),
+			getBlockTimestamp: () => reader.getBlockTimestamp(),
 		});
 
 		it('a step with a verdict is one row with that verdict and no read for it; an unchecked verdict comes out as is', async () => {

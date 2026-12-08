@@ -299,6 +299,9 @@ describe('safe signatures', () => {
 			async getTransaction() {
 				throw new Error('unused');
 			},
+			async getBlockTimestamp() {
+				throw new Error('unused');
+			},
 		});
 		const run = (message: string) =>
 			verifyBatch({
@@ -481,6 +484,9 @@ describe('safe signatures', () => {
 				return undefined;
 			},
 			async getTransaction() {
+				throw new Error('unused');
+			},
+			async getBlockTimestamp() {
 				throw new Error('unused');
 			},
 		};

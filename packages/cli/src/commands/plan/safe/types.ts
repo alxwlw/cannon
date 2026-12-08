@@ -8,6 +8,9 @@ export interface CallLog {
 	topic0: viem.Hex | null;
 }
 
+/** Where a timelock operation stands at the pinned block. */
+export type TimelockState = 'unscheduled' | 'pending' | 'ready' | 'done';
+
 /**
  * One transaction the fork build sent, in send order. `step` is `runtime.currentStep` (the root step). `hash` and
  * `logs` are set on every send captured from the fork; a synthetic call (never executed on the fork) has neither.

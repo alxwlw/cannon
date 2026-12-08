@@ -319,6 +319,7 @@ describe('plan() orchestration', () => {
 				call: down,
 				getCode: down,
 				getTransaction: down,
+				getBlockTimestamp: down,
 			},
 		});
 
@@ -349,6 +350,7 @@ describe('plan() orchestration', () => {
 				blockNumber: chain.blockNumber,
 				getCode: (a) => chain.getCode(a),
 				getTransaction: (h) => chain.getTransaction(h),
+				getBlockTimestamp: () => chain.getBlockTimestamp(),
 				call: (a, fn, args) =>
 					fn.name === 'absent'
 						? Promise.reject(new viem.HttpRequestError({ url, status: 503 }))
