@@ -213,7 +213,7 @@ describe('cannon plan --safe --timelock on a Safe 1.4.1 2-of-3 and a TimelockCon
 		expect(op.state).toBe('done');
 		expect(op.schedule).toBeNull();
 		expect(op.execute).toBeNull();
-		expect(toMarkdown(report)).toContain('import-safe');
+		expect(toMarkdown(report)).toContain('Executed on chain: run `cannon alter');
 		// the timelock sent the calls
 		expect(await read(fixtureAddress, abi, 'getValue')).toBe(42n);
 		expect(await read(fixtureAddress, abi, 'getLimit', [7n])).toBe(5n);
