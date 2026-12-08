@@ -62,7 +62,7 @@ Then check it. The exit code of each run is the one that the action turns into a
    $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.toml --hints plan-hints.mjs --out out-plan
    ```
 
-   `out-plan/plan.json` has the steps `deploy.Counter`, `deploy.Greeter`, `deploy.Proxy`, `router.Router`,
+   out-plan/plan.json has the steps `deploy.Counter`, `deploy.Greeter`, `deploy.Proxy`, `router.Router`,
    `invoke.setCount` and `invoke.setGreeting`, all in sync.
 
 2. Pending. The cannonfile changes an argument that is not deployed (exit `2`, outcome `pending`):
@@ -71,7 +71,7 @@ Then check it. The exit code of each run is the one that the action turns into a
    $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.pending.toml --hints plan-hints.mjs --out out-plan
    ```
 
-   `plan.md` lists `| invoke.setGreeting | changed |` under `## Will change`.
+   plan.md lists `| invoke.setGreeting | changed |` under `## Will change`.
 
 3. Drift. Someone changes the count on chain behind the plan's back (exit `2`, outcome `drift`):
 
@@ -83,7 +83,7 @@ Then check it. The exit code of each run is the one that the action turns into a
 
    The row `invoke.setCount` expects `["1"]` and finds `["3"]`.
 
-4. Error. The RPC is not the chain of the record (exit `1`, outcome `error`, no `plan.json`):
+4. Error. The RPC is not the chain of the record (exit `1`, outcome `error`, no plan.json):
 
    ```bash
    $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 1 --cannonfile cannonfile.toml --hints plan-hints.mjs --out out-plan

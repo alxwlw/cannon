@@ -1,4 +1,4 @@
-# A workflow for a repository that deploys a cannon package: copy it to `.github/workflows/cannon-plan.yml`.
+# A workflow for a repository that deploys a cannon package: copy it to the .github/workflows directory.
 # It lives outside `.github/workflows` here, so it does not run in this repository.
 # Replace the placeholders: the package, the chain id, the commit of the action and the version of the CLI.
 name: cannon plan
