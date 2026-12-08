@@ -22,7 +22,7 @@ let client: Client;
 
 async function connect(
 	env: NodeJS.ProcessEnv = {},
-	over: { timeoutMs?: number; maxOutputBytes?: number } = {},
+	over: { timeoutMs?: number; maxOutputBytes?: number; urlSecrets?: string[] } = {},
 ) {
 	const [ct, st] = InMemoryTransport.createLinkedPair();
 	await createServer({
@@ -229,6 +229,39 @@ test('masks the rpc url of CANNON_RPC_URL too', async () => {
 	runner.mockResolvedValueOnce({ ...ok, stdout: 'at http://env.example:8545/K3Y done' });
 	const r = await client.callTool({ name: 'cannon_plan', arguments: { packageRef: 'p:1' } });
 	expect(text(r)).toBe('at <rpc-url> done');
+});
+
+test('masks the URLs the CLI resolves by itself', async () => {
+	await client.close();
+	await connect({}, { urlSecrets: ['http://reg.example/v3/K9', 'https://ipfs.example/I7'] });
+	runner.mockResolvedValueOnce({
+		...ok,
+		exitCode: 1,
+		stdout: 'ipfs https://ipfs.example/I7 ok',
+		stderr: 'URL: http://reg.example/v3/K9\nDetails: fetch failed',
+	});
+	const r = await client.callTool({
+		name: 'cannon_inspect',
+		arguments: { packageRef: 'nosuch-pkg:1.0.0@main', chainId: 1 },
+	});
+	expect(JSON.stringify(r)).not.toContain('K9');
+	expect(JSON.stringify(r)).not.toContain('I7');
+	expect(text(r)).toContain('URL: <rpc-url>\nDetails: fetch failed');
+	expect(text(r)).toContain('ipfs <rpc-url> ok');
+});
+
+test('a public link that is not a secret stays readable', async () => {
+	await client.close();
+	await connect({}, { urlSecrets: ['http://reg.example/v3/K9'] });
+	runner.mockResolvedValueOnce({
+		...ok,
+		stdout: 'see https://docs.example/guide and http://reg.example/v3/K9',
+	});
+	const r = await client.callTool({
+		name: 'cannon_plan',
+		arguments: { packageRef: 'p:1', rpcUrl: RPC },
+	});
+	expect(text(r)).toBe('see https://docs.example/guide and <rpc-url>');
 });
 
 test('masks a secret cut at the end of the output', () => {

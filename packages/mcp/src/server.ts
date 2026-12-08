@@ -19,6 +19,8 @@ export interface ServerOptions {
 	version: string;
 	timeoutMs: number;
 	maxOutputBytes: number;
+	/** URLs the CLI resolves by itself (`collectUrlSecrets`), masked in every answer. */
+	urlSecrets?: string[];
 }
 
 const MASK = '<rpc-url>';
@@ -112,7 +114,7 @@ async function execute<S extends z.ZodObject>(
 	if (rpc === undefined && tool.rpc === 'required') {
 		return failure(`${tool.name} needs an RPC: pass rpcUrl or set CANNON_RPC_URL for the server`);
 	}
-	const secrets = [rpc, own, fromEnv].filter((s): s is string => !!s);
+	const secrets = [rpc, own, fromEnv, ...(opts.urlSecrets ?? [])].filter((s): s is string => !!s);
 	try {
 		const args = tool.toArgs(input, rpc);
 		const result = await opts.runner(args, { signal });

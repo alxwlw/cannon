@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { configFromEnv, createRunner } from './run-cli';
+import { collectUrlSecrets } from './secrets';
 import { createServer } from './server';
 
 /** What `wireShutdown` needs from the process; `process` itself fits. */
@@ -56,6 +57,8 @@ export async function main(): Promise<void> {
 		version: readVersion(path.join(__dirname, '..', 'package.json')),
 		timeoutMs: config.timeoutMs,
 		maxOutputBytes: config.maxOutputBytes,
+		urlSecrets: collectUrlSecrets(process.env),
+		
 	});
 	wireShutdown(runner, server, process);
 	await server.connect(new StdioServerTransport());
