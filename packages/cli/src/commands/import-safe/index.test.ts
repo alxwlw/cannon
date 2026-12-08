@@ -88,6 +88,22 @@ describe('importSafe: the steps of Safe batches and of a timelock operation', ()
 		]);
 	}, 120_000);
 
+	it('a plan.json without logs imports the operation and fails the batch', async () => {
+		const bad = _.cloneDeep(file);
+		for (const call of batchAt(bad, 0).calls) delete call.logs;
+		for (const call of (bad.safe!.stages[1] as TimelockStage).calls) delete call.logs;
+		const info = _.cloneDeep(flow.record);
+		const result = await flow.importNow(bad, info);
+		expect(result.errors).toEqual([
+			`plan.json has no logs for call 0 of batch ${batchAt(file, 0).safeTxHash}: it was written by a cannon without import-safe; run cannon plan again`,
+		]);
+		expect(result.imported).toEqual([
+			`imported: timelock operation ${(file.safe!.stages[1] as TimelockStage).id}: invoke.byOwner`,
+		]);
+		expect(info.state['invoke.byOwner']).toBeDefined();
+		expect(info.state['invoke.bySafe']).toBeUndefined();
+	}, 120_000);
+
 	it('a second import of the same plan.json leaves the steps as they were', async () => {
 		const first = _.cloneDeep(flow.record);
 		await flow.importNow(file, first);
@@ -180,6 +196,41 @@ describe('importSafe: a deploy through create2 in a batch', () => {
 		} finally {
 			await pub.request({ method: 'evm_revert', params: [snapshot] } as never);
 		}
+	}, 120_000);
+});
+
+describe('importSafe: a create2 artifact that is a template', () => {
+	let flow: Flow;
+	let file: PlanReport;
+
+	beforeAll(async () => {
+		flow = await openFlow('import-safe-template', ({ safe }) => ({
+			var: { dir: { dir: 'contracts/PlanFixture' } },
+			deploy: {
+				child: {
+					artifact: '<%= settings.dir %>.sol:PlanFixture',
+					args: [safe],
+					create2: true,
+					from: safe,
+					depends: ['deploy.flow'],
+				},
+			},
+		}));
+		file = await flow.planNow();
+		await flow.exec(batchAt(file, 0));
+	}, 240_000);
+
+	afterAll(async () => {
+		await flow?.close();
+	}, 60_000);
+
+	it('a templated artifact is not looked up in the misc data and the deploy imports', async () => {
+		const info = _.cloneDeep(flow.record);
+		const result = await flow.importNow(file, info);
+		expect(result.errors).toEqual([]);
+		expect(info.state['deploy.child'].artifacts.contracts!.child.address).toMatch(
+			/^0x[0-9a-fA-F]{40}$/,
+		);
 	}, 120_000);
 });
 

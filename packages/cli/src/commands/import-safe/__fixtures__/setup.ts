@@ -51,10 +51,15 @@ export async function openFlow(
 	let cannonfile: string;
 	const storage = fixtureStorage();
 	try {
-		// the build runs over the deploy of the flow alone, as the record of a build that stopped before the rest
+		// the build runs over the deploy of the flow and the `var` steps alone, as the record of a build that stopped before the rest
 		built = await buildFixtureRecord(
 			live.url,
-			{ name, version: '1.0.0', deploy: { flow: def.deploy!.flow } },
+			{
+				name,
+				version: '1.0.0',
+				...(def.var && { var: def.var }),
+				deploy: { flow: def.deploy!.flow },
+			},
 			storage,
 			{ recordDef: def },
 		);

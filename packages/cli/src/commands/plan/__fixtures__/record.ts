@@ -158,7 +158,8 @@ const artifacts: Record<string, ContractArtifact> = {
 };
 
 function artifactOf(name: string): ContractArtifact {
-	const found = artifacts[name];
+	// `File.sol:Name` is the contract `Name`
+	const found = artifacts[name.replace(/^.*\.sol:/, '')];
 	if (!found) throw new Error(`no fixture artifact ${name}`);
 	return found;
 }
@@ -209,8 +210,10 @@ export async function buildFixtureRecord(
 
 	const def = new ChainDefinition(rawDef);
 	const state = await build(runtime, def, {}, await createInitialContext(def, {}, chainId, {}));
+	// the settings of the `var` steps, to resolve a templated artifact name the way the builder does
+	const settings = Object.assign({}, ...Object.values(opts.recordDef?.var ?? {}));
 	for (const d of Object.values(opts.recordDef?.deploy ?? {}))
-		await runtime.getArtifact!(d.artifact);
+		await runtime.getArtifact!(_.template(d.artifact)({ settings }));
 	const miscUrl = await runtime.recordMisc();
 	if (!miscUrl) throw new Error('fixture misc was not stored');
 
