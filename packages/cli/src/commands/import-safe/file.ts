@@ -11,7 +11,7 @@ import type {
 } from '../plan/safe/types';
 import type { PlanReport } from '../plan/types';
 
-/** A plan.json that cannot be imported: wrong file, or a file that does not hold together. */
+/** A plan file that cannot be imported: wrong file, or a file that does not hold together. */
 export class ImportSafeError extends Error {}
 
 /** A Safe batch of the file. `operation` is the id of the timelock operation a `schedule` or `execute` batch belongs to. */
@@ -38,7 +38,7 @@ export type ImportUnit = BatchUnit | OperationUnit;
 
 const NO_SAFE = 'plan.json has no safe section: there is nothing to import';
 
-/** Parses plan.json: the version and the `safe` section are checked, the rest is `checkPlanFile`. */
+/** Parses the plan file: the version and the `safe` section are checked, the rest is `checkPlanFile`. */
 export function readPlanFile(text: string): PlanReport {
 	let plan: PlanReport;
 	try {
@@ -171,7 +171,7 @@ function checkOperation(plan: PlanReport, s: TimelockStage): ImportUnit[] {
 }
 
 /**
- * Checks a plan.json against the command (chain, package) and against itself: every batch is recomputed from its
+ * Checks a plan file against the command (chain, package) and against itself: every batch is recomputed from its
  * calls (transaction fields, `safeTxHash`), every timelock operation from its calls and salt, and its `schedule` and
  * `execute` batches must schedule and execute exactly that operation. The first error is thrown. The units come in
  * stage order; a timelock stage gives `schedule`, `execute`, then the operation; a `signer` stage gives none.
