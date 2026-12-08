@@ -1,14 +1,15 @@
 // Checks what `DRY_RUN=1 PACK_OUT=<dir> scripts/publish-fork.sh` saved: the rewritten manifests and the
-// `npm pack --dry-run --json` file lists of @alxwlw/cannon-{builder,cli}, optionally against the same
-// lists of a published tag.
+// `npm pack --dry-run --json` file lists of @alxwlw/cannon-{builder,cli,mcp}, optionally against the
+// same lists of a published tag (a package with `published: false` has none and is not compared).
 // Usage: node scripts/check-pack.mjs <pack-dir> [<reference-dir>]
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const PACKAGES = [
-	{ dir: 'builder', name: '@alxwlw/cannon-builder' },
-	{ dir: 'cli', name: '@alxwlw/cannon-cli' },
+	{ dir: 'builder', name: '@alxwlw/cannon-builder', published: true },
+	{ dir: 'cli', name: '@alxwlw/cannon-cli', published: true },
+	{ dir: 'mcp', name: '@alxwlw/cannon-mcp', published: false },
 ];
 
 const strip = (p) => p.replace(/^\.\//, '');
@@ -58,20 +59,28 @@ export function checkPackage({ manifest, files, referenceFiles }) {
 	return { errors, added, removed };
 }
 
-export function checkPair(builderManifest, cliManifest) {
+export function checkSet({ builder, cli, mcp }) {
 	const errors = [];
-	if (builderManifest.name !== PACKAGES[0].name) {
-		errors.push(`builder name is ${builderManifest.name}, expected ${PACKAGES[0].name}`);
+	const set = { builder, cli, mcp };
+	for (const { dir, name } of PACKAGES) {
+		if (set[dir].name !== name) {
+			errors.push(`${dir} name is ${set[dir].name}, expected ${name}`);
+		}
 	}
-	if (cliManifest.name !== PACKAGES[1].name) {
-		errors.push(`cli name is ${cliManifest.name}, expected ${PACKAGES[1].name}`);
+	if (builder.version !== cli.version || builder.version !== mcp.version) {
+		errors.push(
+			`versions differ: builder ${builder.version}, cli ${cli.version}, mcp ${mcp.version}`,
+		);
 	}
-	if (builderManifest.version !== cliManifest.version) {
-		errors.push(`versions differ: builder ${builderManifest.version}, cli ${cliManifest.version}`);
-	}
-	const expected = `npm:${PACKAGES[0].name}@${builderManifest.version}`;
-	const actual = cliManifest.dependencies?.['@usecannon/builder'];
-	if (actual !== expected) errors.push(`cli depends on ${actual}, expected ${expected}`);
+	const dep = (label, m, from, on, version) => {
+		const expected = `npm:${PACKAGES.find((x) => x.dir === on).name}@${version}`;
+		const actual = m.dependencies?.[from];
+		return actual === expected ? [] : [`${label} depends on ${actual}, expected ${expected}`];
+	};
+	errors.push(
+		...dep('cli', cli, '@usecannon/builder', 'builder', builder.version),
+		...dep('mcp', mcp, '@usecannon/cli', 'cli', cli.version),
+	);
 	return errors;
 }
 
@@ -96,11 +105,12 @@ function main(argv) {
 	const report = [];
 	const manifests = {};
 	const results = [];
-	for (const { dir, name } of PACKAGES) {
+	for (const { dir, name, published } of PACKAGES) {
 		const errors = [];
 		const manifest = readJson(path.join(packDir, `${dir}.package.json`), errors);
 		const pack = readJson(path.join(packDir, `${dir}.pack.json`), errors);
-		const ref = refDir ? readJson(path.join(refDir, `${dir}.pack.json`), errors) : undefined;
+		const ref =
+			refDir && published ? readJson(path.join(refDir, `${dir}.pack.json`), errors) : undefined;
 		manifests[dir] = manifest;
 		let line = `${name}: no data`;
 		let res = { added: [], removed: [] };
@@ -126,6 +136,8 @@ function main(argv) {
 			line = `${manifest.name}@${manifest.version}: ${files.length} files`;
 			if (referenceFiles) {
 				line += `; reference ${ref[0].version}: +${res.added.length} -${res.removed.length}`;
+			} else if (refDir && !published) {
+				line += '; no reference: not published yet';
 			}
 		}
 		all.push(...errors.map((e) => `error: ${name}: ${e}`));
@@ -139,8 +151,8 @@ function main(argv) {
 			refVersion: ref?.[0]?.version,
 		});
 	}
-	if (manifests.builder && manifests.cli) {
-		all.push(...checkPair(manifests.builder, manifests.cli).map((e) => `error: pair: ${e}`));
+	if (manifests.builder && manifests.cli && manifests.mcp) {
+		all.push(...checkSet(manifests).map((e) => `error: set: ${e}`));
 	}
 	for (const l of report) console.log(l);
 	for (const e of all) console.log(e);

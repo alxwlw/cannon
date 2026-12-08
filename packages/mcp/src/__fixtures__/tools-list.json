@@ -1,0 +1,224 @@
+[
+	{
+		"name": "cannon_plan",
+		"description": "Runs \"cannon plan --json\": compares a package with the state of a chain and reports drift or pending steps. It does not write to the chain or to a registry. Exit code 2 means drift or pending changes and is a report, not a failure.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"packageRef": {
+					"type": "string",
+					"minLength": 1,
+					"description": "Package reference, name:version@preset"
+				},
+				"chainId": {
+					"description": "Chain id of the target chain",
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 9007199254740991
+				},
+				"rpcUrl": {
+					"type": "string",
+					"pattern": "^(https?|wss?):\\/\\/",
+					"description": "RPC endpoint; when left out the server uses its own CANNON_RPC_URL"
+				},
+				"cannonfile": {
+					"description": "Path of the cannonfile to compare against",
+					"type": "string",
+					"minLength": 1
+				},
+				"block": {
+					"description": "Block number to plan against",
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254740991
+				},
+				"depth": {
+					"description": "Depth of the dependency walk",
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254740991
+				}
+			},
+			"required": ["packageRef"],
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false
+		},
+		"execution": {
+			"taskSupport": "forbidden"
+		}
+	},
+	{
+		"name": "cannon_inspect",
+		"description": "Runs \"cannon inspect\": prints the deployment data of a built package as JSON. It reads the local store and the registry, writes no files and needs no RPC endpoint.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"packageRef": {
+					"type": "string",
+					"minLength": 1,
+					"description": "Package reference, name:version@preset"
+				},
+				"chainId": {
+					"description": "Chain id of the package deployment",
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 9007199254740991
+				},
+				"out": {
+					"default": "deploy-json",
+					"description": "Which part of the package to print",
+					"type": "string",
+					"enum": ["deploy-json", "misc-json", "artifact-json"]
+				},
+				"sources": {
+					"description": "Include contract sources in the output",
+					"type": "boolean"
+				}
+			},
+			"required": ["packageRef"],
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false
+		},
+		"execution": {
+			"taskSupport": "forbidden"
+		}
+	},
+	{
+		"name": "cannon_build_dry_run",
+		"description": "Runs \"cannon build --dry-run --impersonate-all\": simulates a build of a cannonfile against a chain. Nothing is sent to the chain and nothing is published to a registry; it may write compiler output (out, cache) in the project directory. The output is text, not JSON.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"cannonfile": {
+					"type": "string",
+					"minLength": 1,
+					"description": "Path of the cannonfile to build"
+				},
+				"settings": {
+					"description": "Settings as name=value",
+					"type": "array",
+					"items": {
+						"type": "string",
+						"minLength": 1,
+						"pattern": "^[A-Za-z_][A-Za-z0-9_]*="
+					}
+				},
+				"chainId": {
+					"description": "Chain id of the chain to simulate against",
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 9007199254740991
+				},
+				"rpcUrl": {
+					"type": "string",
+					"pattern": "^(https?|wss?):\\/\\/",
+					"description": "RPC endpoint; when left out the server uses its own CANNON_RPC_URL"
+				},
+				"upgradeFrom": {
+					"description": "Package reference to upgrade from",
+					"type": "string",
+					"minLength": 1
+				}
+			},
+			"required": ["cannonfile"],
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false
+		},
+		"execution": {
+			"taskSupport": "forbidden"
+		}
+	},
+	{
+		"name": "cannon_decode",
+		"description": "Runs \"cannon decode --json\": decodes calldata against the ABIs of a package. It only reads. Status lines are printed before the JSON in the output.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"packageRef": {
+					"type": "string",
+					"minLength": 1,
+					"description": "Package reference, name:version@preset"
+				},
+				"data": {
+					"type": "string",
+					"pattern": "^(0x)?([0-9a-fA-F]{2})+$",
+					"description": "Transaction calldata or revert data as hex"
+				},
+				"chainId": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 9007199254740991,
+					"description": "Chain id of the package deployment"
+				},
+				"rpcUrl": {
+					"type": "string",
+					"pattern": "^(https?|wss?):\\/\\/",
+					"description": "RPC endpoint; when left out the server uses its own CANNON_RPC_URL"
+				}
+			},
+			"required": ["packageRef", "data", "chainId"],
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false
+		},
+		"execution": {
+			"taskSupport": "forbidden"
+		}
+	},
+	{
+		"name": "cannon_trace",
+		"description": "Runs \"cannon trace --json\": simulates a call against a chain and prints the decoded trace. Nothing is sent to the chain. Status lines are printed before the JSON in the output.",
+		"inputSchema": {
+			"type": "object",
+			"properties": {
+				"packageRef": {
+					"type": "string",
+					"minLength": 1,
+					"description": "Package reference, name:version@preset"
+				},
+				"data": {
+					"type": "string",
+					"pattern": "^(0x)?([0-9a-fA-F]{2})+$",
+					"description": "Transaction calldata as hex"
+				},
+				"chainId": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 9007199254740991,
+					"description": "Chain id of the package deployment"
+				},
+				"rpcUrl": {
+					"type": "string",
+					"pattern": "^(https?|wss?):\\/\\/",
+					"description": "RPC endpoint; when left out the server uses its own CANNON_RPC_URL"
+				},
+				"from": {
+					"description": "Sender address of the simulated call",
+					"type": "string",
+					"pattern": "^0x[0-9a-fA-F]{40}$"
+				},
+				"to": {
+					"description": "Target address of the simulated call",
+					"type": "string",
+					"pattern": "^0x[0-9a-fA-F]{40}$"
+				},
+				"value": {
+					"description": "Value of the simulated call, in wei",
+					"type": "string",
+					"pattern": "^[0-9]+$"
+				},
+				"blockNumber": {
+					"description": "Block number to simulate at",
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254740991
+				}
+			},
+			"required": ["packageRef", "data", "chainId"],
+			"$schema": "http://json-schema.org/draft-07/schema#",
+			"additionalProperties": false
+		},
+		"execution": {
+			"taskSupport": "forbidden"
+		}
+	}
+]

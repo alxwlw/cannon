@@ -114,7 +114,7 @@ failed before cannon plan ran: see the run log". A pull request from a fork gets
 - `cannon plan` is not in `2.26.1-nonce.4` (dist-tag `nonce`) or in `2.26.1-nonce.3` (`latest`). The first version with
   `plan` is the next release of the fork. Until it is out, build the CLI of this repository and pass it as `cli-command`:
   the job `anvil` of [`plan-gate.yml`](../../workflows/plan-gate.yml) does it with `actions/checkout`, `pnpm/action-setup`,
-  `actions/setup-node` (with `cache: pnpm`), then `pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon --filter './examples/*'`
+  `actions/setup-node` (with `cache: pnpm`), then `pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter @usecannon/mcp --filter hardhat-cannon --filter './examples/*'`
   and `pnpm build`, and passes `cli-command: node ${{ github.workspace }}/packages/cli/bin/cannon.js`.
 - `cli-command` is split on spaces only, with no quotes or escapes: `node /path/to/cannon.js` works, and a path with a
   space does not. It runs without a shell, so `x$(id)` and `;` have no meaning in it.

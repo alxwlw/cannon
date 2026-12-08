@@ -16,6 +16,8 @@ description: Cannon package manager for Ethereum deployments. Use when building,
 
 Safe commands: `cannon build --dry-run`, `cannon inspect`, `cannon plan`, `cannon run`, `cannon test`, `cannon decode`, `cannon trace`, `cannon clean`
 
+The MCP server (next section) has no dangerous commands at all: it registers five read-only tools only. The lists above are for the shell.
+
 Rules:
 
 1. **Always use `--dry-run` first** — Simulate before executing on real networks
@@ -23,6 +25,18 @@ Rules:
 3. **Confirm before deploying** — Never use a real private key without explicit approval
 4. **Test locally first** — Use chain 13370 (Cannon Network) before target chains
 5. **Protect private keys** — Use `CANNON_PRIVATE_KEY` env var or `--impersonate` (recommended)
+
+## MCP Server
+
+When the `cannon` MCP server (`@alxwlw/cannon-mcp`, source: https://github.com/alxwlw/cannon/tree/dev/packages/mcp) is connected, do the read-only work through its tools. The shell rules in this file apply when it is not connected.
+
+- `cannon_plan` — `cannon plan --json`: compare a package with a chain (drift or pending steps). Exit code 2 is a report, not an error.
+- `cannon_inspect` — `cannon inspect`: print the deployment data of a built package (`deploy-json`, `misc-json` or `artifact-json`).
+- `cannon_build_dry_run` — `cannon build --dry-run --impersonate-all`: simulate a build of a cannonfile against a chain.
+- `cannon_decode` — `cannon decode --json`: decode calldata or revert data against a package (needs `chainId`).
+- `cannon_trace` — `cannon trace --json`: simulate a call and print the decoded trace (needs `chainId`).
+
+An RPC comes from the `rpcUrl` input or from `CANNON_RPC_URL` of the server. Nothing can be signed, deployed or published through these tools.
 
 ## Model Recommendation
 
@@ -32,13 +46,13 @@ Rules:
 
 For complete cannonfile syntax validation and autocomplete, refer to the official JSON schemas:
 
-- **Full schema:** https://raw.githubusercontent.com/usecannon/cannon/refs/heads/dev/packages/lsp/src/schema.json
-- **Fragment schema:** https://raw.githubusercontent.com/usecannon/cannon/refs/heads/dev/packages/lsp/src/schema-fragment.json
+- **Full schema:** https://raw.githubusercontent.com/alxwlw/cannon/refs/heads/dev/packages/lsp/src/schema.json
+- **Fragment schema:** https://raw.githubusercontent.com/alxwlw/cannon/refs/heads/dev/packages/lsp/src/schema-fragment.json
 
 For editor validation, add the schema reference at the top of your `cannonfile.toml`:
 
 ```toml
-#:schema https://raw.githubusercontent.com/usecannon/cannon/refs/heads/dev/packages/lsp/src/schema.json
+#:schema https://raw.githubusercontent.com/alxwlw/cannon/refs/heads/dev/packages/lsp/src/schema.json
 
 name = "my-package"
 version = "1.0.0"
@@ -57,7 +71,7 @@ Before using this skill, ensure these tools are installed:
 
 - **Node.js 22+** and **pnpm** - `npm install -g pnpm`
 - **Foundry** (forge, anvil, cast) - `curl -L https://foundry.paradigm.xyz | bash && foundryup`
-- **Cannon CLI** - `pnpm add -g @usecannon/cli`
+- **Cannon CLI** - `pnpm add -g @alxwlw/cannon-cli@nonce` (the binary is still `cannon`)
 
 Verify installation:
 
@@ -89,10 +103,14 @@ cannon build              # Build package locally (starts anvil, deploys contrac
 cannon run <pkg:ver>      # Run a deployed package (shorthand: cannon <pkg:ver>)
 cannon test               # Run forge tests with deployment context
 cannon inspect <pkg:ver>  # View package details
+cannon plan <name:version@preset> --rpc-url <url> [--cannonfile <file>] [--out <dir>] [--json]
+                          # Read-only drift check; exit 0 in sync, 2 drift or pending, 1 run failed
 cannon publish            # Publish to on-chain registry + IPFS ⚠️ IRREVERSIBLE
 cannon clean              # Delete cache directories
 cannon verify             # Verify contracts on Etherscan/Sourcify
 ```
+
+`cannon plan` takes no key and writes nothing to a chain; see [references/cli.md](references/cli.md) for all options.
 
 ### Package Reference Format
 

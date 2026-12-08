@@ -43,7 +43,7 @@ jobs:
       - run: forge --version
 
       - run: |
-          pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon --filter './examples/*'
+          pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter @usecannon/mcp --filter hardhat-cannon --filter './examples/*'
           pnpm build
           pnpm test
 
@@ -77,7 +77,7 @@ jobs:
       - run: forge --version
 
       - run: |
-          pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon --filter './examples/*'
+          pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter @usecannon/mcp --filter hardhat-cannon --filter './examples/*'
           pnpm build
       - run: pnpm --filter @usecannon/cli run test-e2e-local
 
@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
-      PACK_REFERENCE_TAG: nonce # dist-tag of the published @alxwlw/cannon-{builder,cli} to compare the file roots with
+      PACK_REFERENCE_TAG: nonce # dist-tag of the published @alxwlw/cannon-{builder,cli} to compare the file roots with; mcp joins after its first release
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -94,8 +94,8 @@ jobs:
         with:
           cache: pnpm
           node-version: '26'
-      - run: pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli
-      - run: node --test scripts/check-pack.test.mjs
+      - run: pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/mcp
+      - run: node --test 'scripts/check-pack*.test.mjs'
       - name: Pack with publish-fork.sh (dry run, nothing is published)
         run: |
           command -v jq

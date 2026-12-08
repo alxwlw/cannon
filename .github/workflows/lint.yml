@@ -25,7 +25,7 @@ jobs:
         with:
           cache: pnpm
           node-version: '26'
-      - run: pnpm i --frozen-lockfile --filter root --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon --filter './examples/*'
+      - run: pnpm i --frozen-lockfile --filter root --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter @usecannon/mcp --filter hardhat-cannon --filter './examples/*'
       - name: Lint TypeScript and JavaScript with oxlint
         run: pnpm lint:js
       - name: Lint Solidity with solhint

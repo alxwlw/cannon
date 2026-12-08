@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Publishes packages/builder and packages/cli of alxwlw/cannon as @alxwlw/cannon-{builder,cli}.
+# Publishes packages/builder, packages/cli and packages/mcp of alxwlw/cannon as @alxwlw/cannon-{builder,cli,mcp}.
 # Manifest shape mirrors what 2.26.1-nonce.1 was published with: renamed, versioned, cli's builder
-# dependency turned into the npm: alias, scripts/devDependencies stripped, repo URLs on the fork.
+# dependency and mcp's cli dependency turned into npm: aliases, scripts/devDependencies stripped, repo URLs on the fork.
 # Usage: VERSION=2.26.1-nonce.2 [TAG=nonce] [DRY_RUN=1 [PACK_OUT=<dir>]] scripts/publish-fork.sh
-# PACK_OUT (dry run): <dir>/<builder|cli>.package.json is the manifest that would be published and
-# <dir>/<builder|cli>.pack.json the `npm pack --dry-run --json` output; scripts/check-pack.mjs reads them.
+# PACK_OUT (dry run): <dir>/<builder|cli|mcp>.package.json is the manifest that would be published and
+# <dir>/<builder|cli|mcp>.pack.json the `npm pack --dry-run --json` output; scripts/check-pack.mjs reads them.
 set -euo pipefail
 : "${VERSION:?VERSION=2.26.1-nonce.N}"
 TAG="${TAG:-nonce}"
@@ -35,12 +35,13 @@ publish() {
   mv -f package.json.orig package.json; trap - EXIT
 }
 
-cd "$ROOT" && pnpm -r --filter @usecannon/builder --filter @usecannon/cli run build
+cd "$ROOT" && pnpm -r --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/mcp run build
 publish builder '.name="@alxwlw/cannon-builder"'
 publish cli '.name="@alxwlw/cannon-cli" | .types="./dist/src/index.d.ts"
   | .dependencies["@usecannon/builder"]="npm:@alxwlw/cannon-builder@"+$v'
+publish mcp '.name="@alxwlw/cannon-mcp" | .dependencies["@usecannon/cli"]="npm:@alxwlw/cannon-cli@"+$v'
 if [ -n "${DRY_RUN:-}" ]; then
-  echo "dry run: packed @alxwlw/cannon-{builder,cli}@$VERSION, nothing published"
+  echo "dry run: packed @alxwlw/cannon-{builder,cli,mcp}@$VERSION, nothing published"
 else
-  echo "published @alxwlw/cannon-{builder,cli}@$VERSION under dist-tag $TAG"
+  echo "published @alxwlw/cannon-{builder,cli,mcp}@$VERSION under dist-tag $TAG"
 fi
