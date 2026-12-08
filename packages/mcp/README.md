@@ -61,12 +61,12 @@ node packages/mcp/bin/cannon-mcp.js
 claude mcp add cannon -e CANNON_RPC_URL=<url> -- npx -y @alxwlw/cannon-mcp@nonce
 ```
 
-A long `cannon_build_dry_run` or `cannon_trace` needs a larger tool timeout in the environment of Claude Code: set `MCP_TOOL_TIMEOUT` (in
+A long `cannon_build_dry_run` or `cannon_trace` needs a larger tool timeout in the environment of Claude Code: set MCP_TOOL_TIMEOUT (in
 milliseconds) before you start it.
 
 ### Other clients
 
-Any client that starts a stdio server takes the same command in its `mcpServers` block:
+Any client that starts a stdio server takes the same command in its mcpServers block:
 
 ```json
 {
