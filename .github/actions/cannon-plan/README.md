@@ -90,8 +90,8 @@ The outcome follows from the exit code of `cannon plan` and from the JSON report
 A JSON report whose `version` is not `1` is an `error` whatever the exit code is, because the counts cannot be read from
 it. The run that exits `2` with a drift row and pending steps is a `drift`.
 
-Exit `0` with no report is an `error` too: the action always passes `--out`, and the CLI writes `plan.json` and `plan.md`
-on every run that exits `0`, so a missing report means the command did not run a plan (a `cli-command` that is not the
+Exit `0` with no report is an `error` too: the action always passes `--out`, and the CLI writes the JSON and the Markdown
+report on every run that exits `0`, so a missing report means the command did not run a plan (a `cli-command` that is not the
 CLI of the fork, or `plan --help`).
 
 ### Exit code 1
