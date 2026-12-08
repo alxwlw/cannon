@@ -90,17 +90,23 @@ test('verdict: a conflicting orphan counts as a drift', () => {
 
 test('verdict: exit 2 with a refused Safe signature and pending fails fail-on drift', () => {
 	const safe = {
-		stages: [{ kind: 'batch', signatures: [{ accepted: false }, { accepted: true }] }],
+		stages: [
+			{ kind: 'batch', signatures: [{ accepted: false }, { accepted: false }, { accepted: true }] },
+		],
 		unknownSignatures: [],
 	};
-	const v = run(2, report({ safe, pending: [changed] }));
+	const v = run(
+		2,
+		report({ safe, pending: [changed, { change: 'added' }, { change: 'removed' }] }),
+	);
 	assert.equal(v.outcome, 'drift');
-	assert.equal(v.signatures, 1);
-	assert.equal(v.pending, 1);
+	assert.equal(v.drift, 0);
+	assert.equal(v.signatures, 2);
+	assert.equal(v.pending, 3);
 	assert.equal(v.fail, true);
 	assert.equal(
 		v.message,
-		'drift: 0 drifted row(s), 1 refused or unknown Safe signature(s), 1 pending step(s)',
+		'drift: 0 drifted row(s), 2 refused or unknown Safe signature(s), 3 pending step(s)',
 	);
 });
 
@@ -134,15 +140,27 @@ test('verdict: a report without version is accepted', () => {
 	assert.equal(run(2, noVersion).outcome, 'pending');
 });
 
+test('verdict: exit 0 without plan.json is an error at any fail-on', () => {
+	for (const failOn of ['drift', 'any']) {
+		const v = run(0, null, failOn);
+		assert.equal(v.outcome, 'error');
+		assert.equal(v.fail, true);
+		assert.equal(
+			v.message,
+			'the CLI exited 0 but wrote no plan.json: it did not run a plan (is cli-command the CLI of the fork?)',
+		);
+	}
+});
+
 test('verdict: exit 0 is in sync even with a drift row in the report', () => {
 	const v = run(0, report({ steps: [{ status: 'drift' }] }));
 	assert.equal(v.outcome, 'in-sync');
 	assert.equal(v.fail, false);
 });
 
-test('verdict: an unknown Safe signature counts', () => {
-	const v = run(2, report({ safe: { stages: [], unknownSignatures: [{}] } }));
-	assert.equal(v.signatures, 1);
+test('verdict: every unknown Safe signature counts', () => {
+	const v = run(2, report({ safe: { stages: [], unknownSignatures: [{}, {}] } }));
+	assert.equal(v.signatures, 2);
 	assert.equal(v.outcome, 'drift');
 });
 
@@ -297,6 +315,14 @@ test('checkInputs: refuses ranges, dist-tags and partial versions', () => {
 	for (const cliVersion of ['^2.26.1', 'latest', 'nonce', '2.26']) {
 		const errors = checkInputs({ ...okInputs, cliVersion });
 		assert.equal(errors.length, 1, cliVersion);
+		assert.match(errors[0], /cli-version must be an exact version/);
+	}
+});
+
+test('checkInputs: refuses a range that starts with an exact version', () => {
+	for (const cliVersion of ['1.2.3 || 2.0.0', '1.2.3 - 2.0.0', '1.2.3\n']) {
+		const errors = checkInputs({ ...okInputs, cliVersion });
+		assert.equal(errors.length, 1, JSON.stringify(cliVersion));
 		assert.match(errors[0], /cli-version must be an exact version/);
 	}
 });
