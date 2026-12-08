@@ -11,14 +11,17 @@ import {
 	addOutputsToContext,
 	createJsonRpcSigner,
 } from '@usecannon/builder';
+import fs from 'node:fs/promises';
 import Debug from 'debug';
 import _ from 'lodash';
 import * as viem from 'viem';
 import { getMainLoader } from '../loader';
 import { importStep } from './import-step';
+import { importSafe } from './import-safe';
+import { readPlanFile } from './import-safe/file';
 import { createDefaultReadRegistry } from '../registry';
 import { CliSettings } from '../settings';
-import { warnSpinner } from '../util/console';
+import { logSpinner, warnSpinner } from '../util/console';
 import { ProviderAction, resolveProvider } from '../util/provider';
 
 const debug = Debug('cannon:cli:alter');
@@ -34,6 +37,7 @@ export async function alter(
 		| 'set-misc'
 		| 'set-contract-address'
 		| 'import'
+		| 'import-safe'
 		| 'mark-complete'
 		| 'mark-incomplete'
 		| 'migrate-212'
@@ -43,6 +47,10 @@ export async function alter(
 	populateMissing = false,
 ) {
 	const { fullPackageRef } = new PackageReference(packageRef);
+
+	if (command === 'import-safe' && subpkg.length) {
+		throw new Error('import-safe works on the root package; --subpkg is not supported');
+	}
 
 	const { provider } = await resolveProvider({
 		action: ProviderAction.ReadProvider,
@@ -145,6 +153,8 @@ export async function alter(
 
 	debug('alter with ctx', ctx);
 
+	let importErrors = false;
+
 	// get a list of all deployments the user is requesting
 	switch (command) {
 		case 'set-url':
@@ -228,6 +238,29 @@ export async function alter(
 			});
 
 			break;
+		case 'import-safe': {
+			if (targets.length !== 1) {
+				throw new Error('incorrect number of arguments for import-safe. Should be <plan.json>');
+			}
+			const result = await importSafe({
+				runtime,
+				deployInfo,
+				plan: readPlanFile(await fs.readFile(targets[0], 'utf8')),
+				chainId,
+				packageRef: fullPackageRef,
+				meta,
+			});
+			for (const line of [...result.imported, ...result.lines]) logSpinner(line);
+			for (const error of result.errors) warnSpinner(error);
+			if (!result.imported.length) {
+				// nothing to write: the record stays what the registry holds
+				if (result.errors.length) process.exitCode = 1;
+				return (await resolver.getUrl(fullPackageRef, chainId)).url || '';
+			}
+			// the record is written below, then the errors of the units that failed set the exit code
+			importErrors = result.errors.length > 0;
+			break;
+		}
 		case 'set-contract-address': {
 			if (targets.length !== 2) {
 				throw new Error(
@@ -369,6 +402,8 @@ export async function alter(
 	}
 
 	await resolver.publish([fullPackageRef], chainId, subpkgUrl, metaUrl || '');
+
+	if (importErrors) process.exitCode = 1;
 
 	return subpkgUrl;
 }

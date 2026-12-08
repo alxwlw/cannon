@@ -270,7 +270,7 @@ export const commandsConfig: CommandsConfig = {
 			{
 				flags: '<command>',
 				description:
-					'Alteration command to execute. Current options: set-url, set-contract-address, mark-complete, mark-incomplete',
+					'Alteration command to execute. Options: set-url, set-contract-address, mark-complete, mark-incomplete, import-safe',
 			},
 			{
 				flags: '[options...]',
