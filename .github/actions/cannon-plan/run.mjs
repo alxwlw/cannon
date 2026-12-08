@@ -1,7 +1,7 @@
 // The glue step of the cannon-plan action: env in; GITHUB_OUTPUT, GITHUB_STEP_SUMMARY and one PR comment out.
 // Subcommands: `inputs` (check the inputs) and `report` (verdict, outputs, summary, comment).
 
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -85,7 +85,7 @@ async function report({ env, fetch, log }) {
 
 	writeOutputs(env.GITHUB_OUTPUT, {
 		outcome: v.outcome,
-		'exit-code': v.exitCode,
+		'exit-code': env.PLAN_EXIT_CODE ?? '',
 		'drift-count': v.drift,
 		'pending-count': v.pending,
 		'signature-count': v.signatures,
@@ -96,7 +96,7 @@ async function report({ env, fetch, log }) {
 		'plan-md': planMd,
 	});
 	log(
-		`cannon-plan: outcome=${v.outcome} exit=${v.exitCode} drift=${v.drift} pending=${v.pending} signatures=${v.signatures}`,
+		`cannon-plan: outcome=${v.outcome} exit=${env.PLAN_EXIT_CODE ?? ''} drift=${v.drift} pending=${v.pending} signatures=${v.signatures}`,
 	);
 
 	const body = (extra) => renderBody({ ...extra, verdict: v, markdown, runUrl, artifact });
@@ -134,7 +134,7 @@ export async function main({ argv, env, fetch, log }) {
 	return 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
 	process.exitCode = await main({
 		argv: process.argv.slice(2),
 		env: process.env,

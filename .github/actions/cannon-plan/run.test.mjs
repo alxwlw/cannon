@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+	copyFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	symlinkSync,
+	writeFileSync,
+} from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -262,4 +270,61 @@ test('main report: pending under fail-on any fails, under fail-on drift passes',
 test('main: an unknown subcommand returns 1', async () => {
 	const t = setup();
 	assert.equal(await t.run(['nope']), 1);
+});
+
+test('main report: a non-numeric exit code is written raw and is an error', async () => {
+	const t = setup({ env: { PLAN_EXIT_CODE: 'abc', COMMENT: 'false' } });
+	assert.equal(await t.run(['report']), 0);
+	assert.equal(t.outputs()['exit-code'], 'abc');
+	assert.equal(t.outputs().outcome, 'error');
+	assert.equal(t.outputs().fail, 'true');
+});
+
+/** Runs run.mjs as a file, through a symlinked parent directory and through the real one. */
+function spawnEntry(argv, env) {
+	const dir = mkdtempSync(join(tmpdir(), 'cannon-plan-entry-'));
+	const real = join(dir, 'real');
+	mkdirSync(real);
+	for (const f of ['run.mjs', 'gate.mjs', 'github.mjs']) {
+		copyFileSync(new URL(f, import.meta.url), join(real, f));
+	}
+	symlinkSync(real, join(dir, 'lnk'));
+	const spawn = (sub) =>
+		spawnSync(process.execPath, [join(dir, sub, 'run.mjs'), ...argv], {
+			env: { PATH: process.env.PATH, ...env },
+			encoding: 'utf8',
+		});
+	return { dir, viaLink: spawn('lnk'), viaReal: spawn('real') };
+}
+
+test('run.mjs as a file: inputs through a symlinked directory print the errors and exit 1', () => {
+	const { viaLink, viaReal } = spawnEntry(['inputs'], {
+		PACKAGE_REF: '',
+		FAIL_ON: 'x',
+		COMMENT: 'q',
+	});
+	for (const r of [viaLink, viaReal]) {
+		assert.equal(r.status, 1);
+		assert.equal(r.stdout.match(/::error title=cannon plan::/g).length, 4);
+	}
+});
+
+test('run.mjs as a file: report writes the outputs', () => {
+	const out = join(mkdtempSync(join(tmpdir(), 'cannon-plan-out-')), 'output');
+	writeFileSync(out, '');
+	const { viaReal } = spawnEntry(['report'], {
+		PACKAGE_REF: 'p:1@main',
+		CHAIN_ID: '1',
+		FAIL_ON: 'drift',
+		COMMENT: 'false',
+		PLAN_EXIT_CODE: '',
+		GITHUB_OUTPUT: out,
+		GITHUB_STEP_SUMMARY: out + '.md',
+		GITHUB_EVENT_PATH: '',
+		GITHUB_REPOSITORY: 'o/r',
+		GITHUB_SERVER_URL: 'https://gh.test',
+		GITHUB_RUN_ID: '1',
+	});
+	assert.equal(viaReal.status, 0);
+	assert.match(readFileSync(out, 'utf8'), /^outcome=error$/m);
 });
