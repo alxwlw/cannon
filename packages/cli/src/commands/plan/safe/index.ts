@@ -21,14 +21,7 @@ import {
 	probeTimelock,
 	scheduleCallData,
 } from './timelock';
-import type {
-	CapturedTx,
-	SafeBatchStage,
-	SafeCallRow,
-	SafeReport,
-	SignerStage,
-	TimelockStage,
-} from './types';
+import type { CapturedTx, SafeBatchStage, SafeCallRow, SafeReport, TimelockStage } from './types';
 
 type Errors = SafeReport['errors'];
 

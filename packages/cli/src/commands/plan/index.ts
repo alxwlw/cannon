@@ -159,6 +159,12 @@ async function planRecord(
 				`--safe-nonce ${o.safeNonce} is below the nonce ${info.nonce} of Safe ${o.safe} at block ${reader.blockNumber}`,
 			);
 		}
+		const timelock = o.timelock ? await probeTimelock(reader, o.timelock) : undefined;
+		if (timelock === null) {
+			throw new Error(
+				`--timelock ${o.timelock} is not a TimelockController at block ${reader.blockNumber} (no code, or no getMinDelay/PROPOSER_ROLE/EXECUTOR_ROLE)`,
+			);
+		}
 		const signatures = o.safeSignatures ? await loadSignatures(o.safeSignatures) : undefined;
 		const { def } = await loadCannonfile(o.cannonfile);
 		const cannonfile = o.cannonfile;
@@ -181,6 +187,9 @@ async function planRecord(
 				nonce: o.safeNonce,
 				multiSend: o.safeMultisend,
 				signatures,
+				timelock,
+				timelockSalt: o.timelockSalt,
+				recordState: deployInfo.state,
 			});
 		} finally {
 			await fork.close();
