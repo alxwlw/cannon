@@ -36,6 +36,7 @@ RPC=http://127.0.0.1:8545
 PRIVATE_KEY=0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
 CANNON="node ../../packages/cli/bin/cannon.js"
 REF=examples-plan-gate:0.0.1@main
+OUT_DIR=out-plan
 ```
 
 `cannon build` reads the registry contract before it builds. A stub with an empty answer (no package, owner 0) stands in
@@ -59,16 +60,16 @@ Then check it. The exit code of each run is the one that the action turns into a
 1. In sync. The record, the cannonfile and the chain agree (exit `0`, outcome `in-sync`):
 
    ```bash
-   $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.toml --hints plan-hints.mjs --out out-plan
+   $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.toml --hints plan-hints.mjs --out "$OUT_DIR"
    ```
 
-   out-plan/plan.json has the steps `deploy.Counter`, `deploy.Greeter`, `deploy.Proxy`, `router.Router`,
+   The JSON report of the run has the steps `deploy.Counter`, `deploy.Greeter`, `deploy.Proxy`, `router.Router`,
    `invoke.setCount` and `invoke.setGreeting`, all in sync.
 
 2. Pending. The cannonfile changes an argument that is not deployed (exit `2`, outcome `pending`):
 
    ```bash
-   $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.pending.toml --hints plan-hints.mjs --out out-plan
+   $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.pending.toml --hints plan-hints.mjs --out "$OUT_DIR"
    ```
 
    plan.md lists `| invoke.setGreeting | changed |` under `## Will change`.
@@ -76,9 +77,9 @@ Then check it. The exit code of each run is the one that the action turns into a
 3. Drift. Someone changes the count on chain behind the plan's back (exit `2`, outcome `drift`):
 
    ```bash
-   proxy=$(jq -r '.steps[] | select(.step == "invoke.setCount") | .target.address' out-plan/plan.json)
+   proxy=$(jq -r '.steps[] | select(.step == "invoke.setCount") | .target.address' "$OUT_DIR"/plan.json)
    cast send "$proxy" 'setCount(uint256)' 3 --rpc-url "$RPC" --private-key "$PRIVATE_KEY"
-   $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.toml --hints plan-hints.mjs --out out-plan
+   $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.toml --hints plan-hints.mjs --out "$OUT_DIR"
    ```
 
    The row `invoke.setCount` expects `["1"]` and finds `["3"]`.
@@ -86,7 +87,7 @@ Then check it. The exit code of each run is the one that the action turns into a
 4. Error. The RPC is not the chain of the record (exit `1`, outcome `error`, no plan.json):
 
    ```bash
-   $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 1 --cannonfile cannonfile.toml --hints plan-hints.mjs --out out-plan
+   $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 1 --cannonfile cannonfile.toml --hints plan-hints.mjs --out "$OUT_DIR"
    ```
 
 Stop anvil when you are done. Use a fresh `CANNON_DIRECTORY` and a fresh anvil for a second pass: the drift of step 3
