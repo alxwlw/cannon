@@ -144,6 +144,25 @@ test('verdict: every refused signature of a batch counts, one lacking accepted t
 	assert.equal(v.outcome, 'drift');
 });
 
+test('verdict: countReasons counts the refused signatures of nested batches', () => {
+	const batch = (...accepted) => ({
+		kind: 'batch',
+		signatures: accepted.map((a) => ({ accepted: a })),
+	});
+	const safe = {
+		stages: [
+			{ kind: 'timelock', schedule: batch(true), execute: batch(false) },
+			{ kind: 'timelock', schedule: null, execute: { kind: 'send', command: 'cast send' } },
+			{ kind: 'timelock', schedule: null, execute: null },
+		],
+		unknownSignatures: [],
+	};
+	const v = run(2, report({ safe }));
+	assert.equal(v.outcome, 'drift');
+	assert.equal(v.signatures, 1);
+	assert.equal(v.fail, true);
+});
+
 test('verdict: a report without version is accepted', () => {
 	const noVersion = report({ pending: [changed] });
 	delete noVersion.version;
