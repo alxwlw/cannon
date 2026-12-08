@@ -96,6 +96,10 @@ jobs:
           ! cmp -s cannonfile.toml cannonfile.pending.toml
           sed 's/^args = \["<%= settings.greeting %>"\]$/args = ["hello, gate"]/' cannonfile.toml | cmp - cannonfile.pending.toml
 
+      - name: MCP smoke
+        working-directory: examples/plan-gate
+        run: CANNON_RPC_URL="$RPC" node "$GITHUB_WORKSPACE/packages/mcp/scripts/smoke.mjs"
+
       - name: Scenario clean
         id: clean
         continue-on-error: true
