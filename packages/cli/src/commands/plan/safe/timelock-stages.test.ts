@@ -433,6 +433,30 @@ describe('planSafe with a timelock stage', () => {
 		expect(forced.id).not.toBe(derived.id);
 	});
 
+	it('--timelock-salt over two operations is an error, and neither gets the salt', async () => {
+		const salt = `0x${'5a'.repeat(32)}` as viem.Hex;
+		// a call of another signer closes the first operation: two operations on the same timelock
+		const calls = [tx(TL, 'invoke.a'), tx(E, 'invoke.b'), tx(TL, 'invoke.c')];
+		const report = await run(world(), calls, { timelockSalt: salt });
+
+		expect(report.errors).toEqual([
+			{ detail: '--timelock-salt applies to one timelock operation; the plan has 2' },
+		]);
+		expect(timelocks(report)).toHaveLength(2);
+		expect(timelocks(report).map((o) => o.salt)).not.toContain(salt);
+		expect(exitOf(report)).toBe(1);
+	});
+
+	it('--timelock-salt over one operation is no error; over none it is ignored', async () => {
+		const salt = `0x${'5a'.repeat(32)}` as viem.Hex;
+		const one = await run(world(), [tx(TL, 'invoke.a'), tx(E, 'invoke.b')], { timelockSalt: salt });
+		expect(one.errors).toEqual([]);
+		expect(timelocks(one).map((o) => o.salt)).toEqual([salt]);
+		const none = await run(world(), [tx(E, 'invoke.b')], { timelockSalt: salt });
+		expect(none.errors).toEqual([]);
+		expect(timelocks(none)).toEqual([]);
+	});
+
 	it('the salt comes from the record as read: two runs over the same record give the same id', async () => {
 		const recordState = {
 			'invoke.a': {

@@ -88,7 +88,7 @@ export async function planSafe(a: {
 	signatures?: Map<string, viem.Hex>;
 	/** --timelock, probed by the caller: the stages of this address are timelock operations */
 	timelock?: TimelockInfo;
-	/** --timelock-salt: replaces the derived salt of every operation */
+	/** --timelock-salt: replaces the derived salt of the operation; an error when the plan has several */
 	timelockSalt?: viem.Hex;
 	/** the record as read, before the fork build: the salt of an operation comes from it */
 	recordState: DeploymentState;
@@ -252,13 +252,16 @@ export async function planSafe(a: {
 	 * One timelock operation. Its own checks run first, so an operation they refuse spends no nonce; a schedule or
 	 * execute batch that then fails its own check still spends its nonce (see makeBatch). Null (with an error) drops it.
 	 */
+	let operations = 0;
 	const timelockStage = async (
 		tl: TimelockInfo,
 		calls: CapturedTx[],
 	): Promise<TimelockStage | null> => {
 		const steps = [...new Set(calls.map((c) => c.step))];
 		const step = steps.join(', ');
-		const salt = a.timelockSalt ?? operationSalt(steps, a.recordState);
+		// one salt cannot id several operations: with two or more the flag is an error (below) and none gets it
+		const salt =
+			(operations === 1 ? a.timelockSalt : undefined) ?? operationSalt(steps, a.recordState);
 		const op = operationOf(calls, salt);
 		const id = operationId(op);
 		const onChain = await onChainOperationId(reader, tl.address, op);
@@ -342,6 +345,12 @@ export async function planSafe(a: {
 				? 'timelock'
 				: 'signer',
 	);
+	operations = cut.filter((s) => s.kind === 'timelock').length;
+	if (a.timelockSalt && operations > 1) {
+		errors.push({
+			detail: `--timelock-salt applies to one timelock operation; the plan has ${operations}`,
+		});
+	}
 	for (const stage of cut) {
 		if (stage.kind === 'signer') {
 			stages.push({
