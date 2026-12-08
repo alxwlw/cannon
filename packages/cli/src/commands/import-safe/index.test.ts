@@ -4,6 +4,7 @@ import type { ChainBuilderRuntime, DeploymentInfo } from '@usecannon/builder';
 import { FIXTURE_ACCOUNT } from '../plan/__fixtures__/record';
 import type { SafeCallRow, TimelockStage } from '../plan/safe/types';
 import type { PlanReport } from '../plan/types';
+import * as stepModule from '../import-step';
 import { ImportSafeError, importSafe } from './index';
 import { batchAt, Flow, openFlow } from './__fixtures__/setup';
 
@@ -146,6 +147,17 @@ describe('importSafe: a deploy through create2 in a batch', () => {
 		expect(await flow.clients.pub.getCode({ address })).not.toBe('0x');
 	}, 120_000);
 
+	it("an artifact that the record's misc data lacks fails its batch", async () => {
+		const info = _.cloneDeep(flow.record);
+		info.miscUrl = '';
+		const result = await flow.importNow(file, info);
+		expect(result.errors).toEqual([
+			"the artifact PlanFixture of step deploy.child is not in the record's misc data",
+		]);
+		expect(result.imported).toEqual([]);
+		expect(info.state).toEqual(flow.record.state);
+	}, 120_000);
+
 	it('a create2 address without code fails its batch', async () => {
 		const address = viem.getContractAddress({
 			opcode: 'CREATE2',
@@ -249,6 +261,43 @@ describe('importSafe: units that cannot be imported', () => {
 		);
 		expect(result.imported).toEqual([]);
 		expect(info.state).toEqual(flow.record.state);
+	}, 120_000);
+
+	/** `importStep` as it is, except that it throws for `step` */
+	const failOn = (step: string) => {
+		const real = stepModule.importStep;
+		return jest
+			.spyOn(stepModule, 'importStep')
+			.mockImplementation(async (runtimeFor, info, name, ...rest) => {
+				if (name === step) throw new Error('the builder refused the step');
+				return real(runtimeFor, info, name, ...rest);
+			});
+	};
+	afterEach(() => jest.restoreAllMocks());
+
+	it('a step that the builder refuses fails its batch, undoes its steps and skips the next batch of the same Safe', async () => {
+		failOn('invoke.bySafeAgain');
+		const info = _.cloneDeep(flow.record);
+		const result = await flow.importNow(file, info);
+		expect(result.errors).toEqual([
+			`step invoke.bySafeAgain of batch ${hashN()}: the builder refused the step`,
+		]);
+		expect(result.lines).toContain(
+			`skipped: batch ${batchAt(file, 2).safeTxHash} (Safe ${flow.safe}, nonce ${batchAt(file, 2).nonce}) follows batch ${hashN()} that was not imported`,
+		);
+		expect(result.imported).toEqual([]);
+		// invoke.bySafe was imported before invoke.bySafeAgain failed
+		expect(info.state['invoke.bySafe']).toBeUndefined();
+		expect(info.state).toEqual(flow.record.state);
+	}, 120_000);
+
+	it('a step that the builder refuses first in its batch leaves the next step of the batch not imported', async () => {
+		failOn('invoke.bySafe');
+		const info = _.cloneDeep(flow.record);
+		const result = await flow.importNow(file, info);
+		expect(result.errors).toHaveLength(1);
+		expect(info.state['invoke.bySafeAgain']).toBeUndefined();
+		expect(result.imported).toEqual([]);
 	}, 120_000);
 
 	it('a plan.json that does not hold together throws before reading the chain', async () => {

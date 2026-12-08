@@ -46,17 +46,27 @@ export async function openFlow(
 		eoa,
 		extra: extra?.({ safe, timelock }) as Partial<RawChainDefinition> | undefined,
 	});
+	let tmp: string | undefined;
+	let built: Awaited<ReturnType<typeof buildFixtureRecord>>;
+	let cannonfile: string;
 	const storage = fixtureStorage();
-	// the build runs over the deploy of the flow alone, as the record of a build that stopped before the rest
-	const built = await buildFixtureRecord(
-		live.url,
-		{ name, version: '1.0.0', deploy: { flow: def.deploy!.flow } },
-		storage,
-		{ recordDef: def },
-	);
-	const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'cannon-import-safe-'));
-	const cannonfile = path.join(tmp, 'cannonfile.toml');
-	await fs.writeFile(cannonfile, toml.stringify(def as never));
+	try {
+		// the build runs over the deploy of the flow alone, as the record of a build that stopped before the rest
+		built = await buildFixtureRecord(
+			live.url,
+			{ name, version: '1.0.0', deploy: { flow: def.deploy!.flow } },
+			storage,
+			{ recordDef: def },
+		);
+		tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'cannon-import-safe-'));
+		cannonfile = path.join(tmp, 'cannonfile.toml');
+		await fs.writeFile(cannonfile, toml.stringify(def as never));
+	} catch (err) {
+		// the caller never gets `close`: the node would keep the test run alive
+		if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+		await live.stop();
+		throw err;
+	}
 	const clients = fixtureClients(live.url, CHAIN_ID);
 
 	/**
@@ -127,7 +137,7 @@ export async function openFlow(
 			return h ? h[0] : null;
 		},
 		async close() {
-			await fs.rm(tmp, { recursive: true, force: true });
+			await fs.rm(tmp!, { recursive: true, force: true });
 			await live.stop();
 		},
 	};

@@ -1,7 +1,7 @@
 import _ from 'lodash';
 import * as viem from 'viem';
 import { ChainDefinition } from '@usecannon/builder';
-import type { ChainBuilderRuntime, DeploymentInfo, StepState } from '@usecannon/builder';
+import type { ChainBuilderRuntime, DeploymentInfo } from '@usecannon/builder';
 import { importStep } from '../import-step';
 import type { PlanReport } from '../plan/types';
 import { checkPlanFile } from './file';
@@ -126,35 +126,52 @@ export async function importSafe(a: {
 		}
 	}
 
-	// 2. import the steps in the order of the definition, over all the units
+	// 2. import the steps in the order of the definition, over all the units. A step that fails takes its unit out, and
+	// with a batch the later batches of its Safe; the record goes back to what it was and the rest is imported again.
 	const before = _.cloneDeep(deployInfo.state);
-	const failed = new Set<Checked>();
-	const done = new Map<Checked, string[]>();
 	const order = new ChainDefinition(deployInfo.def).topologicalActions;
-	for (const step of order) {
-		const owner = checked.find((c) => c.steps.has(step));
-		if (!owner || failed.has(owner)) continue;
-		const views = owner.steps.get(step)!;
-		try {
-			await importStep(
-				() => viewRuntime(runtime, views, step),
-				deployInfo,
-				step,
-				views.map((v) => v.txHash),
-				{
-					meta: a.meta,
-					chainId: a.chainId,
-					fullPackageRef: a.packageRef,
-					populateMissing: false,
-				},
-			);
-			done.set(owner, [...(done.get(owner) ?? []), step]);
-		} catch (err) {
-			failed.add(owner);
-			result.errors.push(`step ${step} of ${unitName(owner.unit)}: ${(err as Error).message}`);
-			// the unit imports nothing: its steps go back to what the record had
-			for (const s of owner.steps.keys()) restoreStep(deployInfo.state, before, s);
-			done.delete(owner);
+	const active = new Set(checked);
+	let done = new Map<Checked, string[]>();
+	for (let again = true; again;) {
+		again = false;
+		done = new Map();
+		deployInfo.state = _.cloneDeep(before);
+		for (const step of order) {
+			const owner = [...active].find((c) => c.steps.has(step));
+			if (!owner) continue;
+			const views = owner.steps.get(step)!;
+			try {
+				await importStep(
+					() => viewRuntime(runtime, views, step),
+					deployInfo,
+					step,
+					views.map((v) => v.txHash),
+					{
+						meta: a.meta,
+						chainId: a.chainId,
+						fullPackageRef: a.packageRef,
+						populateMissing: false,
+					},
+				);
+				done.set(owner, [...(done.get(owner) ?? []), step]);
+			} catch (err) {
+				result.errors.push(`step ${step} of ${unitName(owner.unit)}: ${(err as Error).message}`);
+				active.delete(owner);
+				if (owner.unit.kind === 'batch') {
+					const failedBatch = owner.unit;
+					for (const c of [...active]) {
+						const u = c.unit;
+						if (u.kind === 'batch' && u.safe === failedBatch.safe && u.nonce > failedBatch.nonce) {
+							result.lines.push(
+								`skipped: ${batchWhere(u)} follows ${batchName(failedBatch)} that was not imported`,
+							);
+							active.delete(c);
+						}
+					}
+				}
+				again = true;
+				break;
+			}
 		}
 	}
 
@@ -166,15 +183,6 @@ export async function importSafe(a: {
 		result.imported.push(`imported: ${head}: ${steps.join(', ')}`);
 	}
 	return result;
-}
-
-function restoreStep(
-	state: Record<string, StepState>,
-	before: Record<string, StepState>,
-	step: string,
-) {
-	if (step in before) state[step] = _.cloneDeep(before[step]);
-	else delete state[step];
 }
 
 /** Reads the receipt of an executed unit, cuts its logs, checks its steps; a unit that holds goes to `checked`. */
