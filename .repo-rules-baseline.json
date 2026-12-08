@@ -7,10 +7,10 @@
       "packages/builder/src/definition.ts": 859,
       "packages/builder/src/registry.ts": 942,
       "packages/builder/src/schemas.ts": 1161,
-      "packages/cli/src/commands/config/index.ts": 953,
+      "packages/cli/src/commands/config/index.ts": 876,
       "packages/cli/src/commands/plan/rows.test.ts": 823,
       "packages/cli/src/commands/plan/walk.test.ts": 899,
-      "packages/cli/src/index.ts": 1152,
+      "packages/cli/src/index.ts": 1104,
       "packages/website/next.lock/data/https_unpkg.com/ganache_7.9.1_dist_web_ganache.min_d919d608e147e6e309db.js": 323572,
       "packages/website/src/abi/Safe.ts": 930
     },
