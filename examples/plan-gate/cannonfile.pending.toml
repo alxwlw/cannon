@@ -1,0 +1,33 @@
+name = "examples-plan-gate"
+version = "0.0.1"
+description = "A router behind a proxy, checked by cannon plan before a deploy"
+
+[var.initial]
+count = "1"
+greeting = "hello, plan"
+
+[deploy.Counter]
+artifact = "Counter"
+
+[deploy.Greeter]
+artifact = "Greeter"
+
+[router.Router]
+contracts = ["Counter", "Greeter"]
+includeReceive = false
+includeDiamondCompatibility = false
+
+[deploy.Proxy]
+artifact = "Proxy"
+args = ["<%= contracts.Router.address %>"]
+abiOf = ["Router"]
+
+[invoke.setCount]
+target = ["Proxy"]
+func = "setCount"
+args = ["<%= settings.count %>"]
+
+[invoke.setGreeting]
+target = ["Proxy"]
+func = "setGreeting"
+args = ["hello, gate"]

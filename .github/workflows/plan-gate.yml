@@ -1,0 +1,278 @@
+name: Plan gate
+
+on:
+  push:
+    branches: [main, alpha, dev]
+  pull_request:
+    branches: [main, alpha, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: unit
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        node: ['22']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Unit tests of the action
+        run: node --test '.github/actions/cannon-plan/*.test.mjs'
+
+  anvil:
+    name: anvil
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        node: ['22']
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      CANNON_DIRECTORY: ${{ github.workspace }}/.cannon
+      CANNON_REGISTRY_PRIORITY: offline
+      CANNON_REGISTRY_RPC_URL: http://127.0.0.1:8545
+      CANNON_REGISTRY_CHAIN_ID: '31337'
+      CANNON_REGISTRY_ADDRESS: '0x0000000000000000000000000000000000000c0c'
+      RPC: http://127.0.0.1:8545
+      PRIVATE_KEY: '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          cache: pnpm
+          node-version: ${{ matrix.node }}
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.0
+      - run: forge --version
+
+      - run: |
+          pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter hardhat-cannon --filter './examples/*'
+          pnpm build
+
+      - name: Start anvil
+        run: |
+          anvil --chain-id 31337 --port 8545 > "$RUNNER_TEMP/anvil.log" 2>&1 &
+          for _ in $(seq 30); do
+            [ "$(cast chain-id --rpc-url "$RPC" 2>/dev/null)" = 31337 ] && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/anvil.log"
+          exit 1
+
+      - name: Prepare the local registry and the CLI directory
+        run: |
+          # `cannon build` reads the registry contract before it builds: a stub that answers
+          # `getPackageInfo` with an empty record (no package, owner 0) stands in for it
+          word() { printf '%064x' "$1"; }
+          empty_record="$(word 32)$(word 0)$(word 160)$(word 192)$(word 0)$(word 0)$(word 0)$(word 0)"
+          cast rpc anvil_setCode "$CANNON_REGISTRY_ADDRESS" "0x61010080600c6000396000f3$empty_record" --rpc-url "$RPC"
+          mkdir -p "$CANNON_DIRECTORY"
+          echo "0.0.0:$(date +%s)" > "$CANNON_DIRECTORY/version"
+
+      - name: Build the example
+        working-directory: examples/plan-gate
+        run: node "$GITHUB_WORKSPACE/packages/cli/bin/cannon.js" build --rpc-url "$RPC" --chain-id 31337 --private-key "$PRIVATE_KEY"
+
+      - name: The pending cannonfile differs from the built one in one literal invoke argument
+        working-directory: examples/plan-gate
+        run: |
+          ! cmp -s cannonfile.toml cannonfile.pending.toml
+          sed 's/^args = \["<%= settings.greeting %>"\]$/args = ["hello, gate"]/' cannonfile.toml | cmp - cannonfile.pending.toml
+
+      - name: Scenario clean
+        id: clean
+        continue-on-error: true
+        uses: ./.github/actions/cannon-plan
+        with:
+          package-ref: examples-plan-gate:0.0.1@main
+          rpc-url: http://127.0.0.1:8545
+          chain-id: '31337'
+          cli-command: node ${{ github.workspace }}/packages/cli/bin/cannon.js
+          working-directory: examples/plan-gate
+          hints: plan-hints.mjs
+          comment: 'false'
+          cannonfile: cannonfile.toml
+
+      - name: Scenario pending
+        id: pending
+        continue-on-error: true
+        uses: ./.github/actions/cannon-plan
+        with:
+          package-ref: examples-plan-gate:0.0.1@main
+          rpc-url: http://127.0.0.1:8545
+          chain-id: '31337'
+          cli-command: node ${{ github.workspace }}/packages/cli/bin/cannon.js
+          working-directory: examples/plan-gate
+          hints: plan-hints.mjs
+          comment: 'true'
+          cannonfile: cannonfile.pending.toml
+
+      - name: Scenario pending, again
+        id: pending_again
+        continue-on-error: true
+        uses: ./.github/actions/cannon-plan
+        with:
+          package-ref: examples-plan-gate:0.0.1@main
+          rpc-url: http://127.0.0.1:8545
+          chain-id: '31337'
+          cli-command: node ${{ github.workspace }}/packages/cli/bin/cannon.js
+          working-directory: examples/plan-gate
+          hints: plan-hints.mjs
+          comment: 'true'
+          cannonfile: cannonfile.pending.toml
+
+      - name: Scenario pending, fail-on any
+        id: pending_any
+        continue-on-error: true
+        uses: ./.github/actions/cannon-plan
+        with:
+          package-ref: examples-plan-gate:0.0.1@main
+          rpc-url: http://127.0.0.1:8545
+          chain-id: '31337'
+          cli-command: node ${{ github.workspace }}/packages/cli/bin/cannon.js
+          working-directory: examples/plan-gate
+          hints: plan-hints.mjs
+          comment: 'false'
+          cannonfile: cannonfile.pending.toml
+          fail-on: any
+
+      - name: Change the count behind the plan's back
+        env:
+          PLAN_JSON: ${{ steps.clean.outputs.plan-json }}
+        run: |
+          proxy=$(jq -r '.steps[] | select(.step == "invoke.setCount") | .target.address' "$PLAN_JSON")
+          [ -n "$proxy" ]
+          cast send "$proxy" 'setCount(uint256)' 3 --rpc-url "$RPC" --private-key "$PRIVATE_KEY"
+
+      - name: Scenario drift
+        id: drift
+        continue-on-error: true
+        uses: ./.github/actions/cannon-plan
+        with:
+          package-ref: examples-plan-gate:0.0.1@main
+          rpc-url: http://127.0.0.1:8545
+          chain-id: '31337'
+          cli-command: node ${{ github.workspace }}/packages/cli/bin/cannon.js
+          working-directory: examples/plan-gate
+          hints: plan-hints.mjs
+          comment: 'false'
+          cannonfile: cannonfile.toml
+
+      - name: Scenario error
+        id: error
+        continue-on-error: true
+        uses: ./.github/actions/cannon-plan
+        with:
+          package-ref: examples-plan-gate:0.0.1@main
+          rpc-url: http://127.0.0.1:8545
+          chain-id: '1'
+          cli-command: node ${{ github.workspace }}/packages/cli/bin/cannon.js
+          working-directory: examples/plan-gate
+          hints: plan-hints.mjs
+          comment: 'false'
+          cannonfile: cannonfile.toml
+
+      - name: Scenario injection
+        id: injection
+        continue-on-error: true
+        uses: ./.github/actions/cannon-plan
+        with:
+          package-ref: 'x$(touch /tmp/cannon-plan-injected)'
+          rpc-url: http://127.0.0.1:8545
+          chain-id: '31337'
+          cli-command: node ${{ github.workspace }}/packages/cli/bin/cannon.js
+          working-directory: examples/plan-gate
+          hints: plan-hints.mjs
+          comment: 'false'
+          cannonfile: cannonfile.toml
+
+      - name: Assert
+        env:
+          OUTCOME_clean: ${{ steps.clean.outputs.outcome }}
+          EXIT_clean: ${{ steps.clean.outputs.exit-code }}
+          STEP_clean: ${{ steps.clean.outcome }}
+          OUTCOME_pending: ${{ steps.pending.outputs.outcome }}
+          EXIT_pending: ${{ steps.pending.outputs.exit-code }}
+          STEP_pending: ${{ steps.pending.outcome }}
+          OUTCOME_pending_again: ${{ steps.pending_again.outputs.outcome }}
+          EXIT_pending_again: ${{ steps.pending_again.outputs.exit-code }}
+          STEP_pending_again: ${{ steps.pending_again.outcome }}
+          OUTCOME_pending_any: ${{ steps.pending_any.outputs.outcome }}
+          EXIT_pending_any: ${{ steps.pending_any.outputs.exit-code }}
+          STEP_pending_any: ${{ steps.pending_any.outcome }}
+          OUTCOME_drift: ${{ steps.drift.outputs.outcome }}
+          EXIT_drift: ${{ steps.drift.outputs.exit-code }}
+          STEP_drift: ${{ steps.drift.outcome }}
+          OUTCOME_error: ${{ steps.error.outputs.outcome }}
+          EXIT_error: ${{ steps.error.outputs.exit-code }}
+          STEP_error: ${{ steps.error.outcome }}
+          OUTCOME_injection: ${{ steps.injection.outputs.outcome }}
+          EXIT_injection: ${{ steps.injection.outputs.exit-code }}
+          STEP_injection: ${{ steps.injection.outcome }}
+          PLAN_JSON_CLEAN: ${{ steps.clean.outputs.plan-json }}
+          PLAN_MD_PENDING: ${{ steps.pending.outputs.plan-md }}
+        run: |
+          failed=0
+          scenario() {
+            local id=$1 outcome=$2 code=$3 step=$4
+            local o="OUTCOME_$id" e="EXIT_$id" s="STEP_$id" verdict=ok
+            [ "${!o}" = "$outcome" ] && [ "${!e}" = "$code" ] && [ "${!s}" = "$step" ] || verdict=MISMATCH
+            echo "scenario $id: outcome=${!o} exit=${!e} step=${!s} — $verdict"
+            [ "$verdict" = ok ] || failed=1
+          }
+          scenario clean in-sync 0 success
+          scenario pending pending 2 success
+          scenario pending_again pending 2 success
+          scenario pending_any pending 2 failure
+          scenario drift drift 2 failure
+          scenario error error 1 failure
+          scenario injection error 1 failure
+
+          # the hints module ran: every invoke row of the clean plan is in-sync, setGreeting included
+          if [ "$(jq '[.steps[] | select(.kind == "invoke")] | length' "$PLAN_JSON_CLEAN")" -lt 2 ]; then
+            echo "clean plan: fewer than two invoke rows"; failed=1
+          fi
+          if [ "$(jq '[.steps[] | select(.kind == "invoke" and .status != "in-sync")] | length' "$PLAN_JSON_CLEAN")" != 0 ]; then
+            echo "clean plan: an invoke row is not in-sync"; failed=1
+          fi
+          # the router bytecode was compared
+          if [ "$(jq -r '[.steps[] | select(.kind == "router") | .status] | join(",")' "$PLAN_JSON_CLEAN")" != in-sync ]; then
+            echo "clean plan: the router row is not in-sync"; failed=1
+          fi
+          # the pending plan names the invoke with the changed args under "Will change"
+          if ! sed -n '/^## Will change$/,/^## /p' "$PLAN_MD_PENDING" | grep -qx '| invoke.setGreeting | changed |'; then
+            echo "pending plan: no 'invoke.setGreeting | changed' row under Will change"; failed=1
+          fi
+          if [ -e /tmp/cannon-plan-injected ]; then
+            echo "injection: /tmp/cannon-plan-injected exists"; failed=1
+          fi
+          exit "$failed"
+
+      - name: One comment in the pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          marker='<!-- cannon-plan:examples-plan-gate:0.0.1@main@31337 -->'
+          count=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            | jq --arg marker "$marker" '[.[][] | select(.body | startswith($marker))] | length')
+          echo "comments with the marker: $count"
+          [ "$count" = 1 ]
