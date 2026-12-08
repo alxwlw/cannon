@@ -72,7 +72,7 @@ Then check it. The exit code of each run is the one that the action turns into a
    $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 31337 --cannonfile cannonfile.pending.toml --hints plan-hints.mjs --out "$OUT_DIR"
    ```
 
-   plan.md lists `| invoke.setGreeting | changed |` under `## Will change`.
+   The Markdown report lists `| invoke.setGreeting | changed |` under `## Will change`.
 
 3. Drift. Someone changes the count on chain behind the plan's back (exit `2`, outcome `drift`):
 
@@ -84,7 +84,7 @@ Then check it. The exit code of each run is the one that the action turns into a
 
    The row `invoke.setCount` expects `["1"]` and finds `["3"]`.
 
-4. Error. The RPC is not the chain of the record (exit `1`, outcome `error`, no plan.json):
+4. Error. The RPC is not the chain of the record (exit `1`, outcome `error`, no report is written):
 
    ```bash
    $CANNON plan "$REF" --rpc-url "$RPC" --chain-id 1 --cannonfile cannonfile.toml --hints plan-hints.mjs --out "$OUT_DIR"

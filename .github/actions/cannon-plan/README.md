@@ -72,20 +72,20 @@ reads them.
 
 ## Outcomes
 
-The outcome follows from the exit code of `cannon plan` and from plan.json, by the rules of `verdict` in
+The outcome follows from the exit code of `cannon plan` and from the JSON report, by the rules of `verdict` in
 [`gate.mjs`](./gate.mjs). `fail-on` decides only whether a `pending` run fails the job.
 
-| exit code of `cannon plan`                               | what is in plan.json                                                                           | `outcome` | `fail-on: drift` | `fail-on: any` |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | --------- | ---------------- | -------------- |
-| `0`                                                      | not read for the outcome, only for the counts                                                  | `in-sync` | passes           | passes         |
-| `2`                                                      | only pending steps: `added`, `changed` or `removed`, no drift, no refused or unknown signature | `pending` | passes           | fails          |
-| `2`                                                      | a drift, an orphan that conflicts with a declared step, a refused or an unknown Safe signature | `drift`   | fails            | fails          |
-| `2`                                                      | none of these (no reason is named)                                                             | `drift`   | fails            | fails          |
-| `1`, any other code, or `2` without a readable plan.json | whatever is there: it is shown, not trusted                                                    | `error`   | fails            | fails          |
-| none: `rpc-url` is empty, in a pull request from a fork  | no run                                                                                         | `skipped` | passes           | passes         |
-| none: `rpc-url` is empty, anywhere else                  | no run                                                                                         | `error`   | fails            | fails          |
+| exit code of `cannon plan`                                 | what is in the JSON report                                                                     | `outcome` | `fail-on: drift` | `fail-on: any` |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | --------- | ---------------- | -------------- |
+| `0`                                                        | not read for the outcome, only for the counts                                                  | `in-sync` | passes           | passes         |
+| `2`                                                        | only pending steps: `added`, `changed` or `removed`, no drift, no refused or unknown signature | `pending` | passes           | fails          |
+| `2`                                                        | a drift, an orphan that conflicts with a declared step, a refused or an unknown Safe signature | `drift`   | fails            | fails          |
+| `2`                                                        | none of these (no reason is named)                                                             | `drift`   | fails            | fails          |
+| `1`, any other code, or `2` without a readable JSON report | whatever is there: it is shown, not trusted                                                    | `error`   | fails            | fails          |
+| none: `rpc-url` is empty, in a pull request from a fork    | no run                                                                                         | `skipped` | passes           | passes         |
+| none: `rpc-url` is empty, anywhere else                    | no run                                                                                         | `error`   | fails            | fails          |
 
-A plan.json whose `version` is not `1` is an `error` whatever the exit code is, because the counts cannot be read from
+A JSON report whose `version` is not `1` is an `error` whatever the exit code is, because the counts cannot be read from
 it. The run that exits `2` with a drift row and pending steps is a `drift`.
 
 ### Exit code 1
@@ -97,7 +97,7 @@ Exit code 1 is an `error`, never a drift. It means that the checks did not finis
   in the summary of the report). The report is still written, and the comment shows it under the line "the run failed".
 
 A flaky RPC gives a red gate without a drift. Re-run the job: this is not a drift, and the comment of the next run replaces
-this one. A run that fails before plan.json is written updates the same comment with the failure, so an old "in sync"
+this one. A run that fails before the JSON report is written updates the same comment with the failure, so an old "in sync"
 does not stay on the pull request.
 
 ## The version of the CLI
@@ -123,7 +123,7 @@ run with the secrets.
 - Two gates of one package on different chains set `chain-id` each, so that the markers differ. Without `chain-id`, two
   gates of one package share a comment.
 - The report is in three places: the pull request comment, the job summary, and the artifact `cannon-plan-<package-ref>[-<chain-id>]`
-  (characters outside `A-Z a-z 0-9 . _ -` become `-`) with plan.json and plan.md. The artifact name is in the output
+  (characters outside `A-Z a-z 0-9 . _ -` become `-`) with the JSON and the Markdown report. The artifact name is in the output
   `artifact-name`.
 - A comment is cut at 65 536 bytes, at the last whole line, with a line that links to the artifact and the run. The job
   summary has the limit of 1 MiB.
