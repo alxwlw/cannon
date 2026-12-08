@@ -25,20 +25,22 @@ The partial-build message of `cannon build` points here.
    ```
 
 2. Plan the skipped steps. `plan` runs them on a local anvil fork of the chain at one block, B, with the Safe as
-   signer of every step without a `from`, and writes the batches to `plan.json` and `plan.md`. It sends nothing.
+   signer of every step without a `from`, and writes the batches to a JSON plan file and a Markdown plan report
+   in the `--out` directory. It sends nothing.
 
    ```bash
+   OUT=plan
    cannon plan my-protocol:1.0.0@main --cannonfile cannonfile.toml --rpc-url "$RPC_URL" \
-     --safe 0x… [--timelock 0x…] --out plan
+     --safe 0x… [--timelock 0x…] --out "$OUT"
    ```
 
-3. Propose, sign and execute each batch of `plan.md`, in nonce order. `plan.md` prints a `cast safe propose` line
-   per batch; you can run it, or use Safe{Wallet}. Signing and executing are yours to do with `cast safe sign`,
-   `cast safe execute` or Safe{Wallet}.
+3. Propose, sign and execute each batch of the plan report, in nonce order. The report prints a `cast safe propose`
+   line per batch. Proposing, signing and executing are yours: `cast safe propose`, `cast safe sign` and
+   `cast safe execute`, or Safe{Wallet}.
 4. Import what was executed, before the next `plan` and before the next build:
 
    ```bash
-   cannon alter my-protocol:1.0.0@main import-safe plan/plan.json --rpc-url "$RPC_URL"
+   cannon alter my-protocol:1.0.0@main import-safe "$OUT/plan.json" --rpc-url "$RPC_URL"
    ```
 
 5. Run `cannon build` with the EOA key again. It executes the EOA steps that waited for the batch. If steps of a
@@ -58,10 +60,10 @@ them, so it takes two runs of `plan`:
 2. Wait for `minDelay` (`getMinDelay()` of the timelock at B). A `plan` run now shows the operation as pending
    with its ready time (`getTimestamp(id)`), and then as ready.
 3. `executeBatch(targets, values, payloads, predecessor, salt)` runs it. When `EXECUTOR_ROLE` is open to
-   everyone (`hasRole(EXECUTOR_ROLE, address(0))`), `plan.md` prints a `cast send <timelock> "executeBatch(…)" …
+   everyone (`hasRole(EXECUTOR_ROLE, address(0))`), the plan report prints a `cast send <timelock> "executeBatch(…)" …
    --rpc-url "$RPC_URL"` line that needs no key of the Safe, only the signer flags you add. Otherwise it is a
    batch of a Safe that holds `EXECUTOR_ROLE`.
-4. Run `import-safe` with the `plan.json` of the run that planned the operation.
+4. Run `import-safe` with the plan file of the run that planned the operation.
 
 How `plan` fixes the parameters of an operation:
 
@@ -90,7 +92,7 @@ The hash of a Safe batch includes the Safe nonce. Once a batch executes, the non
 higher, so a `plan` run before the import shows the same calls as a new batch with the next nonce. If you
 propose and execute that batch, the calls execute a second time.
 
-When the record is `partial`, `plan.md` therefore starts its Safe section with a warning, and `plan.json` has
+When the record is `partial`, the plan report therefore starts its Safe section with a warning, and the plan file has
 `safe.partialRecord: true`. After you execute a batch, run `import-safe` first, then plan again.
 
 A timelock operation has no such window: its id depends on the content only, and `plan` shows an executed
@@ -98,10 +100,10 @@ operation as `done`.
 
 ## What `import-safe` checks
 
-`cannon alter <ref> import-safe <plan.json>` takes exactly one argument, the path of the `plan.json`. It works
+`cannon alter <ref> import-safe <plan.json>` takes exactly one argument, the path of the plan file. It works
 on the root package (`--subpkg` is an error). It does not send transactions and takes no key. It exits 0 or 1.
 
-- **The file.** The `chainId` and the package of `plan.json` must equal the chain of the command and the package
+- **The file.** The `chainId` and the package of the plan file must equal the chain of the command and the package
   reference; the format `version` must be 1; the file must have a `safe` section. The `safeTxHash` of every batch
   is recomputed from its transaction fields, the `multiSend` data from its calls, the id of every timelock
   operation from its calls, salt and predecessor, and the `schedule` and `execute` batches of an operation must
@@ -117,7 +119,7 @@ on the root package (`--subpkg` is an error). It does not send transactions and 
   batch that executed but failed (`ExecutionFailure`) is an error, exit 1: the nonce is used, the calls did not
   run, and the later batches of that Safe stop too.
 - **The logs.** The logs of the receipt, without the events of the Safe itself, must match the sequence of
-  `(address, topic0)` of the calls in `plan.json`, and are cut per call by their count. For a timelock operation
+  `(address, topic0)` of the calls in the plan file, and are cut per call by their count. For a timelock operation
   the logs are cut by `CallExecuted(id, i)`: call `i` owns the logs after `CallExecuted(i-1)` and before
   `CallExecuted(i)`. A mismatch means the chain differs from the plan; that unit is an error, exit 1.
 - **The steps.** Only `deploy` and `invoke` steps (and the older `contract` and `call`) can be imported. A
@@ -125,8 +127,8 @@ on the root package (`--subpkg` is an error). It does not send transactions and 
   derived address. A unit that fails a check imports nothing, and the later batches of its Safe print
   `skipped: …`. All checks run before the first step is written.
 - **A timelock operation executed before B.** If the operation was already `done` at block B of the file, it is
-  not searched. The line `timelock operation <id> was executed before block <B> of this plan.json: import it
-  with the plan.json of the run that planned it` names the file to use.
+  not searched. The line `timelock operation <id> was executed before block <B> of this …` tells you to import it with the
+  plan file of the run that planned it.
 - **The write.** Each imported step gets its artifacts from its own logs, and the transaction hash of the step is
   the hash of the executing transaction. A step that already has `state` has its artifacts overwritten, so
   running the same import again gives the same record. When nothing was imported, no record is written and the

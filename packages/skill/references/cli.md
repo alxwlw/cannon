@@ -452,7 +452,7 @@ Subcommands:
 - `import-safe <plan.json>` — Import the steps that Safe batches and timelock operations of a `cannon plan --safe` run
   executed on chain. It reads the chain, sends nothing and takes no key; it does not set `complete` (the next
   `cannon build` does). It prints `imported:`, `not executed:` and `skipped:` lines; exit 1 when a batch failed on
-  chain, its logs do not match `plan.json`, a step cannot be imported or the file does not hold together (wrong
+  chain, its logs do not match the plan file, a step cannot be imported or the file does not hold together (wrong
   chain or package, a hash that does not recompute). Flow and checks: `docs/safe-deploy.md` of the fork
   (https://github.com/alxwlw/cannon/blob/dev/docs/safe-deploy.md)
 
