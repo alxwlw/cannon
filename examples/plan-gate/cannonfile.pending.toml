@@ -3,7 +3,7 @@ version = "0.0.1"
 description = "A router behind a proxy, checked by cannon plan before a deploy"
 
 [var.initial]
-count = "2"
+count = "1"
 greeting = "hello, plan"
 
 [deploy.Counter]
@@ -30,4 +30,4 @@ args = ["<%= settings.count %>"]
 [invoke.setGreeting]
 target = ["Proxy"]
 func = "setGreeting"
-args = ["<%= settings.greeting %>"]
+args = ["hello, gate"]

@@ -90,11 +90,11 @@ jobs:
         working-directory: examples/plan-gate
         run: node "$GITHUB_WORKSPACE/packages/cli/bin/cannon.js" build --rpc-url "$RPC" --chain-id 31337 --private-key "$PRIVATE_KEY"
 
-      - name: The pending cannonfile differs from the built one in the count only
+      - name: The pending cannonfile differs from the built one in one literal invoke argument
         working-directory: examples/plan-gate
         run: |
           ! cmp -s cannonfile.toml cannonfile.pending.toml
-          sed 's/^count = "1"$/count = "2"/' cannonfile.toml | cmp - cannonfile.pending.toml
+          sed 's/^args = \["<%= settings.greeting %>"\]$/args = ["hello, gate"]/' cannonfile.toml | cmp - cannonfile.pending.toml
 
       - name: Scenario clean
         id: clean
@@ -246,6 +246,9 @@ jobs:
           scenario injection error 1 failure
 
           # the hints module ran: every invoke row of the clean plan is in-sync, setGreeting included
+          if [ "$(jq '[.steps[] | select(.kind == "invoke")] | length' "$PLAN_JSON_CLEAN")" -lt 2 ]; then
+            echo "clean plan: fewer than two invoke rows"; failed=1
+          fi
           if [ "$(jq '[.steps[] | select(.kind == "invoke" and .status != "in-sync")] | length' "$PLAN_JSON_CLEAN")" != 0 ]; then
             echo "clean plan: an invoke row is not in-sync"; failed=1
           fi
@@ -253,9 +256,9 @@ jobs:
           if [ "$(jq -r '[.steps[] | select(.kind == "router") | .status] | join(",")' "$PLAN_JSON_CLEAN")" != in-sync ]; then
             echo "clean plan: the router row is not in-sync"; failed=1
           fi
-          # the pending plan names the changed variable under "Will change"
-          if ! sed -n '/^## Will change$/,/^## /p' "$PLAN_MD_PENDING" | grep -qx '| var.initial | changed |'; then
-            echo "pending plan: no 'var.initial | changed' row under Will change"; failed=1
+          # the pending plan names the invoke with the changed args under "Will change"
+          if ! sed -n '/^## Will change$/,/^## /p' "$PLAN_MD_PENDING" | grep -qx '| invoke.setGreeting | changed |'; then
+            echo "pending plan: no 'invoke.setGreeting | changed' row under Will change"; failed=1
           fi
           if [ -e /tmp/cannon-plan-injected ]; then
             echo "injection: /tmp/cannon-plan-injected exists"; failed=1
