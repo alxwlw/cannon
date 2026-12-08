@@ -40,6 +40,10 @@ export interface PlanOptions {
 	safeSignatures?: string;
 	/** MultiSendCallOnly to batch through instead of the canonical one. */
 	safeMultisend?: viem.Address;
+	/** Needs `safe`: the TimelockController that signs the steps without a `from` instead of the Safe. */
+	timelock?: viem.Address;
+	/** Needs `safe`: the salt of the timelock operation, instead of the derived one (lower case). */
+	timelockSalt?: viem.Hex;
 }
 
 /** A package reference that names a cannonfile: the run synthesizes the record instead of reading one. */
@@ -69,6 +73,8 @@ export function checkSafeFlags(o: PlanOptions): void {
 				['--safe-nonce', o.safeNonce],
 				['--safe-signatures', o.safeSignatures],
 				['--safe-multisend', o.safeMultisend],
+				['--timelock', o.timelock],
+				['--timelock-salt', o.timelockSalt],
 			] as const
 		)
 			.filter(([, v]) => v !== undefined)

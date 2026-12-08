@@ -113,6 +113,11 @@ Options:
   block; not below it)
 - `--safe-signatures <file>` — With `--safe`: collected signatures to check, see "Safe batches"
 - `--safe-multisend <address>` — With `--safe`: `MultiSendCallOnly` to batch through instead of the canonical one
+- `--timelock <address>` — With `--safe`: TimelockController that signs the steps without a `from` instead of the Safe.
+  The Safe proposes each operation of the timelock (`scheduleBatch`, then `executeBatch` after the delay); the plan
+  shows the operation with its id, salt and state at the checked block
+- `--timelock-salt <salt>` — With `--safe`: the salt (`0x` + 64 hex digits) of the timelock operation, instead of the
+  one derived from its step names and their recorded transactions
 
 Exit codes:
 
@@ -204,8 +209,9 @@ Safe batches (`--safe`):
   it, so the report is a sequence of stages: a batch of a Safe, the transactions of an EOA, the next batch.
 - It is refused (exit 1) before anything is read: `--safe` without `--cannonfile`, `--safe` with a cannonfile in place
   of the package (every step would run, and the batch would be the whole deployment), `--safe-nonce`,
-  `--safe-signatures` or `--safe-multisend` without `--safe`, a `--safe` or `--safe-multisend` that is not an address,
-  and `--safe-nonce` that is not a non-negative integer. Once the chain is read: an address that is not a Safe (no code
+  `--safe-signatures`, `--safe-multisend`, `--timelock` or `--timelock-salt` without `--safe`, a `--safe`,
+  `--safe-multisend` or `--timelock` that is not an address, a `--timelock-salt` that is not 32 bytes of hex, and
+  `--safe-nonce` that is not a non-negative integer. Once the chain is read: an address that is not a Safe (no code
   or no `VERSION()`) or a Safe of another version than 1.3.0 or 1.4.1 (L2 variants included), and a `--safe-nonce`
   below the `nonce()` of the Safe at block B.
 - A batch of one transaction is that call. A batch of several is a call of `MultiSendCallOnly` (canonical address of

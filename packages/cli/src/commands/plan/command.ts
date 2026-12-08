@@ -23,6 +23,8 @@ export interface PlanCommandOptions {
 	safeNonce?: bigint;
 	safeSignatures?: string;
 	safeMultisend?: viem.Address;
+	timelock?: viem.Address;
+	timelockSalt?: viem.Hex;
 }
 
 /**

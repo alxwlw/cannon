@@ -570,6 +570,28 @@ describe('plan() orchestration', () => {
 			).rejects.toThrow(new Error('--safe-nonce, --safe-multisend need --safe'));
 		});
 
+		it('--timelock and --timelock-salt need --safe', async () => {
+			const storage = fixtureStorage();
+			await buildFixtureRecord(url, def('plan-safe-timelock-stray'), storage);
+			const sources = await fixtureSources(url, storage);
+			const ref = 'plan-safe-timelock-stray:1.0.0';
+			const timelock = '0x' + 'ab'.repeat(20);
+			const timelockSalt = '0x' + '00'.repeat(32);
+			await expect(
+				plan(options({ packageRef: ref, timelock: viem.getAddress(timelock) }), sources),
+			).rejects.toThrow(new Error('--timelock needs --safe'));
+			await expect(
+				plan(
+					options({
+						packageRef: ref,
+						timelock: viem.getAddress(timelock),
+						timelockSalt: timelockSalt as viem.Hex,
+					}),
+					sources,
+				),
+			).rejects.toThrow(new Error('--timelock, --timelock-salt need --safe'));
+		});
+
 		it('--safe on an address that is not a Safe is refused before the fork', async () => {
 			const storage = fixtureStorage();
 			await buildFixtureRecord(url, def('plan-safe-eoa'), storage);
@@ -639,6 +661,8 @@ describe('plan() orchestration', () => {
 				'--safe-nonce <n>',
 				'--safe-signatures <file>',
 				'--safe-multisend <address>',
+				'--timelock <address>',
+				'--timelock-salt <salt>',
 			]),
 		);
 		expect(flags.filter((f) => /key|signer|sender/i.test(f))).toEqual([]);

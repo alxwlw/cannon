@@ -56,6 +56,16 @@ export const planCommand: Command = {
 				'Needs --safe: MultiSendCallOnly to batch through, instead of the canonical one of the Safe version (it must have code at the checked block)',
 		},
 		{
+			flags: '--timelock <address>',
+			description:
+				'Needs --safe: TimelockController that signs the steps without a `from` instead of the Safe. The Safe proposes each operation of the timelock (scheduleBatch, then executeBatch after the delay); the plan shows the operation with its id, salt and state at the checked block',
+		},
+		{
+			flags: '--timelock-salt <salt>',
+			description:
+				'Needs --safe: the salt (0x + 64 hex digits) of the timelock operation, instead of the one derived from its step names and their recorded transactions',
+		},
+		{
 			flags: '--block <number>',
 			description:
 				'Block to read every check at, not above the head (default: the latest block, fixed once at start)',

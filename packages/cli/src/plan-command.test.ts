@@ -381,6 +381,12 @@ describe('cannon plan command', () => {
 		['--safe-multisend', '0xzz', '--safe-multisend must be an address, got "0xzz"'],
 		['--safe-nonce', '-1', '--safe-nonce must be a non-negative integer, got "-1"'],
 		['--safe-nonce', '1.5', '--safe-nonce must be a non-negative integer, got "1.5"'],
+		['--timelock', '0xzz', '--timelock must be an address, got "0xzz"'],
+		[
+			'--timelock-salt',
+			'0x12',
+			'--timelock-salt must be 32 bytes of hex (0x + 64 hex digits), got "0x12"',
+		],
 	])('refuses %s %s with a named one-line error, before the run', async (flag, value, message) => {
 		// plan() would go to this URL: another error would mean the flag check did not stop the command first
 		await expect(
@@ -402,6 +408,12 @@ describe('cannon plan command', () => {
 		await expect(
 			run('pkg:1.0.0', ...rpc, '--safe-multisend', '0x9641d764fc13c8B624c04430C7356C1C7C8102e2'),
 		).rejects.toThrow(new Error('--safe-multisend needs --safe'));
+		await expect(run('pkg:1.0.0', ...rpc, '--timelock', '0x' + 'ab'.repeat(20))).rejects.toThrow(
+			new Error('--timelock needs --safe'),
+		);
+		await expect(
+			run('pkg:1.0.0', ...rpc, '--timelock-salt', '0x' + '00'.repeat(32)),
+		).rejects.toThrow(new Error('--timelock-salt needs --safe'));
 		await expect(
 			run('pkg:1.0.0', ...rpc, '--safe', '0x41675C099F32341bf84BFc5382aF534df5C7461a'),
 		).rejects.toThrow(
@@ -560,6 +572,8 @@ describe('cannon plan command', () => {
 			'--safe-nonce <n>',
 			'--safe-signatures <file>',
 			'--safe-multisend <address>',
+			'--timelock <address>',
+			'--timelock-salt <salt>',
 		]) {
 			expect((config.options ?? []).find((o) => o.flags === flag)?.description).toBeTruthy();
 		}
