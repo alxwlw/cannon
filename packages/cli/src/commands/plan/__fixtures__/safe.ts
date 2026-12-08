@@ -5,8 +5,8 @@ import FactoryArtifact from '@safe-global/safe-contracts/build/artifacts/contrac
 import MultiSendCallOnlyArtifact from '@safe-global/safe-contracts/build/artifacts/contracts/libraries/MultiSendCallOnly.sol/MultiSendCallOnly.json';
 import HandlerArtifact from '@safe-global/safe-contracts/build/artifacts/contracts/handler/CompatibilityFallbackHandler.sol/CompatibilityFallbackHandler.json';
 import { multiSendCandidates } from '../safe/abi';
-import type { SafeTx } from '../safe/types';
-import { FIXTURE_ACCOUNT } from './record';
+import type { SafeBatchStage, SafeTx } from '../safe/types';
+import { FIXTURE_ACCOUNT, fixtureClients } from './record';
 
 const MNEMONIC = 'test test test test test test test test test test test junk';
 
@@ -143,4 +143,66 @@ export function contractSignature(contractOwner: viem.Address, inner: viem.Hex):
 		viem.numberToHex(viem.size(inner), { size: 32 }),
 		inner,
 	]);
+}
+
+const EXEC_ABI = viem.parseAbi([
+	'function execTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures) payable returns (bool success)',
+] as const);
+
+// the Safe checks signatures in ascending order of the owner address
+const joinSignatures = (sigs: { signer: viem.Address; sig: viem.Hex }[]): viem.Hex =>
+	viem.concat(
+		[...sigs].sort((a, b) => (BigInt(a.signer) < BigInt(b.signer) ? -1 : 1)).map((s) => s.sig),
+	);
+
+/** Test-only. The Safe transaction of a batch the command printed. */
+export const toTx = (b: SafeBatchStage): SafeTx => ({
+	to: b.tx.to as viem.Address,
+	value: BigInt(b.tx.value),
+	data: b.tx.data as viem.Hex,
+	operation: b.tx.operation,
+	safeTxGas: BigInt(b.tx.safeTxGas),
+	baseGas: BigInt(b.tx.baseGas),
+	gasPrice: BigInt(b.tx.gasPrice),
+	gasToken: b.tx.gasToken as viem.Address,
+	refundReceiver: b.tx.refundReceiver as viem.Address,
+	nonce: BigInt(b.tx.nonce),
+});
+
+/** Test-only. Signs the batch by `owners` and executes it on the chain from `FIXTURE_ACCOUNT`. */
+export async function execBatch(
+	url: string,
+	chainId: number,
+	safe: viem.Address,
+	batch: SafeBatchStage,
+	owners: viem.HDAccount[],
+): Promise<viem.TransactionReceipt> {
+	const { pub, wallet } = fixtureClients(url, chainId);
+	const t = toTx(batch);
+	const signatures = joinSignatures(
+		await Promise.all(
+			owners.map(async (o) => ({
+				signer: o.address,
+				sig: await signSafeTx(o, { chainId, safe, tx: t }),
+			})),
+		),
+	);
+	const hash = await wallet.writeContract({
+		address: safe,
+		abi: EXEC_ABI,
+		functionName: 'execTransaction',
+		args: [
+			t.to,
+			t.value,
+			t.data,
+			t.operation,
+			t.safeTxGas,
+			t.baseGas,
+			t.gasPrice,
+			t.gasToken,
+			t.refundReceiver,
+			signatures,
+		],
+	});
+	return pub.waitForTransactionReceipt({ hash });
 }
