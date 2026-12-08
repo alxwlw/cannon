@@ -40,6 +40,7 @@ export interface SafeTx {
 
 export type Stage =
 	| { kind: 'safe'; safe: viem.Address; calls: CapturedTx[] }
+	| { kind: 'timelock'; timelock: viem.Address; calls: CapturedTx[] }
 	| { kind: 'signer'; signer: viem.Address; calls: CapturedTx[] };
 
 export interface SafeHashes {
@@ -106,6 +107,31 @@ export interface SignerStage {
 	calls: SafeCallRow[];
 }
 
+/** The `cast send` of `executeBatch` for an open EXECUTOR_ROLE: anyone may send it, no Safe batch is needed. */
+export interface TimelockSend {
+	kind: 'send';
+	command: string;
+}
+
+/** A run of timelock transactions as one operation: scheduled by a Safe batch (when unscheduled), then executed. */
+export interface TimelockStage {
+	kind: 'timelock';
+	timelock: string;
+	/** seconds */
+	minDelay: string;
+	id: string;
+	salt: string;
+	predecessor: string;
+	/** the calls of the operation in the order of `targets`, with their steps and logs */
+	calls: SafeCallRow[];
+	/** the state of the operation at the pinned block */
+	state: TimelockState;
+	/** unix seconds; null when the operation is done */
+	readyAt: string | null;
+	schedule: SafeBatchStage | null;
+	execute: SafeBatchStage | TimelockSend | null;
+}
+
 export interface SafeReport {
 	/**
 	 * `multiSend` is null when no batch of this Safe resolved a MultiSendCallOnly: either none had more than one call, or
@@ -120,7 +146,7 @@ export interface SafeReport {
 		multiSend: string | null;
 		multiSendUnresolved?: true;
 	}[];
-	stages: (SafeBatchStage | SignerStage)[];
+	stages: (SafeBatchStage | SignerStage | TimelockStage)[];
 	unknownSignatures: SignatureRow[];
 	errors: { step?: string; detail: string }[];
 }

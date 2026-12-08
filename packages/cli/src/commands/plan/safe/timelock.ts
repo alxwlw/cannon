@@ -70,6 +70,16 @@ export async function probeTimelock(
 	};
 }
 
+/** `hasRole(role, account)` of the timelock. */
+export async function hasRole(
+	reader: ChainReader,
+	timelock: viem.Address,
+	role: viem.Hex,
+	account: viem.Address,
+): Promise<boolean> {
+	return (await reader.call(timelock, timelockFn('hasRole'), [role, account])) as boolean;
+}
+
 /** The calls in order as the arrays of `scheduleBatch`; `predecessor` is zero. Throws on a contract creation. */
 export function operationOf(calls: CapturedTx[], salt: viem.Hex): TimelockOperation {
 	return {

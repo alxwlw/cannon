@@ -1,25 +1,43 @@
 import * as viem from 'viem';
 import { MULTI_SEND_ABI } from './abi';
-import type { CapturedTx, SafeTx, Stage } from './types';
+import type { CapturedTx, SafeBatchStage, SafeReport, SafeTx, Stage } from './types';
 
 /**
  * Cuts the captured transactions into stages: neighbours with the same `from` are one stage, a change of `from`
- * closes it. A stage of a Safe is `safe`, of anything else `signer`.
+ * closes it. A stage of a Safe is `safe`, of a TimelockController `timelock`, of anything else `signer`.
  */
-export function cutStages(txs: CapturedTx[], isSafe: (a: viem.Address) => boolean): Stage[] {
+export function cutStages(
+	txs: CapturedTx[],
+	kindOf: (from: viem.Address) => 'safe' | 'timelock' | 'signer',
+): Stage[] {
 	const stages: Stage[] = [];
+	const fromOf = (s: Stage) =>
+		s.kind === 'safe' ? s.safe : s.kind === 'timelock' ? s.timelock : s.signer;
 	for (const tx of txs) {
 		const last = stages[stages.length - 1];
-		const lastFrom = last && (last.kind === 'safe' ? last.safe : last.signer);
-		if (last && lastFrom && viem.isAddressEqual(lastFrom, tx.from)) {
+		if (last && viem.isAddressEqual(fromOf(last), tx.from)) {
 			last.calls.push(tx);
-		} else if (isSafe(tx.from)) {
-			stages.push({ kind: 'safe', safe: tx.from, calls: [tx] });
-		} else {
-			stages.push({ kind: 'signer', signer: tx.from, calls: [tx] });
+			continue;
 		}
+		const kind = kindOf(tx.from);
+		if (kind === 'safe') stages.push({ kind, safe: tx.from, calls: [tx] });
+		else if (kind === 'timelock') stages.push({ kind, timelock: tx.from, calls: [tx] });
+		else stages.push({ kind, signer: tx.from, calls: [tx] });
 	}
 	return stages;
+}
+
+/** The Safe batches of a report in stage order: the batches of the top level and the `schedule` and `execute` batches nested in a timelock stage. */
+export function batchesOf(safe: Pick<SafeReport, 'stages'>): SafeBatchStage[] {
+	const out: SafeBatchStage[] = [];
+	for (const s of safe.stages) {
+		if (s.kind === 'batch') out.push(s);
+		else if (s.kind === 'timelock') {
+			if (s.schedule) out.push(s.schedule);
+			if (s.execute?.kind === 'batch') out.push(s.execute);
+		}
+	}
+	return out;
 }
 
 /** Calldata of `multiSend(bytes)` for MultiSendCallOnly: each call is operation 0 (CALL) packed back to back. */

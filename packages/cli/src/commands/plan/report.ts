@@ -1,3 +1,4 @@
+import { batchesOf } from './safe/batch';
 import { bigintReplacer } from './value';
 import type {
 	SafeBatchStage,
@@ -5,6 +6,7 @@ import type {
 	SafeReport,
 	SignatureRow,
 	SignerStage,
+	TimelockStage,
 } from './safe/types';
 import { PendingChange, PlanReport, StepResult } from './types';
 
@@ -31,9 +33,10 @@ export function buildReport(a: {
 		counts[key] = (counts[key] ?? 0) + 1;
 	}
 	if (a.safe) {
-		const batches = a.safe.stages.filter((x): x is SafeBatchStage => x.kind === 'batch');
+		const batches = batchesOf(a.safe);
 		const tally: [string, number][] = [
 			['safe:batch', batches.length],
+			['safe:timelock', a.safe.stages.filter((x) => x.kind === 'timelock').length],
 			['safe:error', a.safe.errors.length],
 			[
 				'safe:refused-signature',
@@ -198,6 +201,20 @@ function signerLines(n: number, s: SignerStage): string[] {
 	];
 }
 
+/** A placeholder until the stage gets its own rendering: the operation and its nested batches. */
+function timelockLines(n: number, t: TimelockStage): string[] {
+	const lines = [
+		`### Stage ${n}: timelock operation ${t.id} of ${t.timelock} (${t.state})`,
+		'',
+		...callsTable(t.calls),
+		'',
+	];
+	if (t.schedule) lines.push(...batchLines(n, t.schedule));
+	if (t.execute?.kind === 'batch') lines.push(...batchLines(n, t.execute));
+	else if (t.execute) lines.push('```', t.execute.command, '```', '');
+	return lines;
+}
+
 function safeLines(safe: SafeReport): string[] {
 	const lines = ['## Safe', ''];
 	if (safe.errors.length > 0) {
@@ -219,7 +236,13 @@ function safeLines(safe: SafeReport): string[] {
 		);
 	}
 	safe.stages.forEach((st, i) =>
-		lines.push(...(st.kind === 'batch' ? batchLines(i + 1, st) : signerLines(i + 1, st))),
+		lines.push(
+			...(st.kind === 'batch'
+				? batchLines(i + 1, st)
+				: st.kind === 'timelock'
+					? timelockLines(i + 1, st)
+					: signerLines(i + 1, st)),
+		),
 	);
 	if (safe.unknownSignatures.length > 0) {
 		lines.push(

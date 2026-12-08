@@ -9,6 +9,7 @@ import { buildReport } from './report';
 import { captureBuild } from './safe/capture';
 import { planSafe } from './safe/index';
 import { probeSafe } from './safe/probe';
+import { probeTimelock } from './safe/timelock';
 import { loadSignatures } from './safe/signatures';
 import { Finding, toRows, Verdict } from './rows';
 import { PlanSources } from './sources';
@@ -170,7 +171,7 @@ async function planRecord(
 				fork,
 				storage: sources.storage,
 				getArtifact: (n) => sources.artifact(n, cannonfile),
-				defaultSigner: o.safe,
+				defaultSigner: o.timelock ?? o.safe,
 			});
 			safe = await planSafe({
 				reader,
