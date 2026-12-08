@@ -37,7 +37,7 @@ cannon setup
 ## Deploy through a Safe
 
 To deploy steps that a Safe or a timelock signs, run `cannon build` with an EOA key, then
-`cannon plan <ref> --safe <address> [--timelock <address>] --out <dir>` to list the batches to propose and execute. After the
+`cannon plan <ref> --cannonfile <cannonfile> --safe <address> [--timelock <address>] --out <dir>` to list the batches to propose and execute. After the
 Safe has executed them, run `cannon alter <ref> import-safe <dir>/plan.json` to import the executed steps, and
 `cannon build` again for the steps that waited for them. The whole flow is described in
 [docs/safe-deploy.md](https://github.com/alxwlw/cannon/blob/dev/docs/safe-deploy.md).
