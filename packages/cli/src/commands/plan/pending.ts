@@ -141,8 +141,20 @@ export async function computePending(
 		return changedIf(hash !== 'SKIP' && !!cur && !cur.includes(hash || ''));
 	};
 
+	const scopedElsewhere = (n: string, ctx: ChainBuilderContext): boolean => {
+		try {
+			const cfg = gitDef.getConfig(n, ctx) as { chains?: number[] };
+			return !!cfg.chains && !cfg.chains.includes(chainId);
+		} catch {
+			// a step that cannot be rendered stays listed
+			return false;
+		}
+	};
+
 	for await (const { step: n, recorded, ctx } of stepContexts(gitDef, record, chainId)) {
 		if (!recorded) {
+			// `build()` skips a step scoped to another chain without recording it, so its absence is not news (as in walk.ts)
+			if (scopedElsewhere(n, ctx)) continue;
 			// a step of the record's own definition without state was skipped by a partial build
 			listed.set(n, recordDef.allActionNames.includes(n) ? 'not-executed' : 'added');
 			continue;

@@ -194,6 +194,39 @@ describe('plan pending changes', () => {
 		]);
 	});
 
+	describe('a step scoped with `chains`', () => {
+		const withChains = (chains: number[]) => editedDef((d) => (d.invoke.setValue.chains = chains));
+		const withoutState = () => {
+			const record = _.cloneDeep(main.record);
+			delete record.state['invoke.setValue'];
+			return record;
+		};
+		const newStep = (chains: number[]) =>
+			editedDef(
+				(d) =>
+					(d.invoke.setValue2 = {
+						target: ['fixture'],
+						func: 'setValue',
+						args: ['44'],
+						chains,
+					}),
+			);
+
+		it('another chain: a step without state is not news, not-executed or added', async () => {
+			expect(await pending(withoutState(), mainStorage, withChains([1]))).toEqual([]);
+			expect(await pending(main.record, mainStorage, newStep([1]))).toEqual([]);
+		});
+
+		it('this chain: a step without state is not-executed, and a new one added', async () => {
+			expect(await pending(withoutState(), mainStorage, withChains([CHAIN_ID]))).toEqual([
+				{ step: 'invoke.setValue', change: 'not-executed' },
+			]);
+			expect(await pending(main.record, mainStorage, newStep([CHAIN_ID]))).toEqual([
+				{ step: 'invoke.setValue2', change: 'added' },
+			]);
+		});
+	});
+
 	it('a step dropped from the cannonfile is removed, listed last', async () => {
 		const def = editedDef((d) => delete d.invoke.allowA);
 		expect(await pending(main.record, mainStorage, def)).toEqual([
