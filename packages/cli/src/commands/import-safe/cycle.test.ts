@@ -381,8 +381,13 @@ describe('cannon alter import-safe: a partial build, the Safe and the timelock e
 				first.calls[0].step = 'invoke.ghost';
 			});
 			const printed = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+			const warned = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+			// the same content has the same url: the registry is what shows that the record was written
+			const publish = jest.spyOn(LocalRegistry.prototype, 'publish');
 			await importSafe(broken);
 			expect(process.exitCode).toBe(1);
+			expect(publish).toHaveBeenCalledTimes(1);
+			expect(warned.mock.calls.map((c) => String(c[0])).join('\n')).toContain('invoke.ghost');
 			const lines = printed.mock.calls.map((c) => String(c[0]));
 			expect(lines).toContainEqual(
 				expect.stringContaining(`imported: timelock operation ${operation.id}: invoke.byOwner`),
