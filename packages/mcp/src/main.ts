@@ -58,7 +58,6 @@ export async function main(): Promise<void> {
 		timeoutMs: config.timeoutMs,
 		maxOutputBytes: config.maxOutputBytes,
 		urlSecrets: collectUrlSecrets(process.env),
-		
 	});
 	wireShutdown(runner, server, process);
 	await server.connect(new StdioServerTransport());
