@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 
 export interface RunResult {
@@ -13,6 +13,9 @@ export interface RunResult {
 
 export type Runner = (args: string[], opts?: { signal?: AbortSignal }) => Promise<RunResult>;
 
+/** A runner that can also kill whatever it is running right now (safe in a process exit handler). */
+export type CliRunner = Runner & { stopAll(): void };
+
 export interface RunnerConfig {
 	entry: string;
 	cwd: string;
@@ -25,6 +28,9 @@ export interface RunnerConfig {
 export const DEFAULT_TIMEOUT_MS = 600_000;
 export const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 export const KILL_GRACE_MS = 5_000;
+const MAX_TIMER_MS = 2_147_483_647;
+// The node flags of the shebang of packages/cli/bin/cannon.js.
+const NODE_FLAGS = ['--enable-source-maps', '--max-old-space-size=8192'];
 
 /** A copy of `env` without any private-key variable, with colors off. */
 export function childEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -50,7 +56,10 @@ export function configFromEnv(env: NodeJS.ProcessEnv, cwd: string): RunnerConfig
 		entry: resolveCliEntry(env, cwd),
 		cwd,
 		env: childEnv(env),
-		timeoutMs: Number.isSafeInteger(parsed) && parsed > 0 ? parsed : DEFAULT_TIMEOUT_MS,
+		timeoutMs:
+			Number.isSafeInteger(parsed) && parsed > 0 && parsed <= MAX_TIMER_MS
+				? parsed
+				: DEFAULT_TIMEOUT_MS,
 		maxOutputBytes: MAX_OUTPUT_BYTES,
 		killGraceMs: KILL_GRACE_MS,
 	};
@@ -58,7 +67,20 @@ export function configFromEnv(env: NodeJS.ProcessEnv, cwd: string): RunnerConfig
 
 type StopReason = 'timedOut' | 'aborted' | 'overflow';
 
-function runOnce(config: RunnerConfig, args: string[], signal?: AbortSignal): Promise<RunResult> {
+function killGroupOf(pid: number, sig: NodeJS.Signals) {
+	try {
+		process.kill(-pid, sig);
+	} catch (e) {
+		if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e;
+	}
+}
+
+function runOnce(
+	config: RunnerConfig,
+	args: string[],
+	signal: AbortSignal | undefined,
+	active: { pid?: number },
+): Promise<RunResult> {
 	return new Promise<RunResult>((resolve) => {
 		const out: Record<'stdout' | 'stderr', Buffer[]> = { stdout: [], stderr: [] };
 		const size = { stdout: 0, stderr: 0 };
@@ -68,20 +90,30 @@ function runOnce(config: RunnerConfig, args: string[], signal?: AbortSignal): Pr
 		let killTimer: NodeJS.Timeout | undefined;
 		let done = false;
 
-		const child = spawn(process.execPath, [config.entry, ...args], {
-			cwd: config.cwd,
-			env: config.env,
-			stdio: ['ignore', 'pipe', 'pipe'],
-			detached: true,
-		});
+		let child: ChildProcess;
+		try {
+			child = spawn(process.execPath, [...NODE_FLAGS, config.entry, ...args], {
+				cwd: config.cwd,
+				env: config.env,
+				stdio: ['ignore', 'pipe', 'pipe'],
+				detached: true,
+			});
+		} catch (e) {
+			// A bad argument (NUL byte, E2BIG) throws here; the runner never rejects.
+			const err = e as NodeJS.ErrnoException;
+			resolve({
+				exitCode: null,
+				signal: null,
+				stdout: '',
+				stderr: `${err.code ?? err.name}: ${err.message}`,
+				...reasons,
+			});
+			return;
+		}
+		active.pid = child.pid;
 
 		const killGroup = (sig: NodeJS.Signals) => {
-			if (child.pid === undefined) return;
-			try {
-				process.kill(-child.pid, sig);
-			} catch (e) {
-				if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e;
-			}
+			if (child.pid !== undefined) killGroupOf(child.pid, sig);
 		};
 
 		const stop = (reason: StopReason) => {
@@ -95,6 +127,7 @@ function runOnce(config: RunnerConfig, args: string[], signal?: AbortSignal): Pr
 		const finish = (exitCode: number | null, sig: NodeJS.Signals | null) => {
 			if (done) return;
 			done = true;
+			active.pid = undefined;
 			clearTimeout(timeoutTimer);
 			clearTimeout(killTimer);
 			// Anything of the group that outlived the leader goes with it.
@@ -141,11 +174,17 @@ function runOnce(config: RunnerConfig, args: string[], signal?: AbortSignal): Pr
 	});
 }
 
-export function createRunner(config: RunnerConfig): Runner {
+export function createRunner(config: RunnerConfig): CliRunner {
 	let tail: Promise<unknown> = Promise.resolve();
-	return (args, opts) => {
-		const result = tail.then(() => runOnce(config, args, opts?.signal));
+	const active: { pid?: number } = {};
+	const run: Runner = (args, opts) => {
+		const result = tail.then(() => runOnce(config, args, opts?.signal, active));
 		tail = result.catch(() => undefined);
 		return result;
 	};
+	return Object.assign(run, {
+		stopAll() {
+			if (active.pid !== undefined) killGroupOf(active.pid, 'SIGKILL');
+		},
+	});
 }

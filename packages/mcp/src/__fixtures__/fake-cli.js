@@ -24,12 +24,44 @@ switch (mode) {
 		setInterval(() => {}, 1000);
 		break;
 	}
+	case 'execArgv':
+		process.stdout.write(JSON.stringify(process.execArgv));
+		break;
+	case 'hang-deaf': {
+		// Ignores SIGTERM, and so does its grandchild: only SIGKILL ends them.
+		process.on('SIGTERM', () => {});
+		const grandchild = spawn(
+			process.execPath,
+			['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"],
+			{ stdio: 'inherit' },
+		);
+		process.stdout.write(`${grandchild.pid}\n`);
+		setInterval(() => {}, 1000);
+		break;
+	}
+	case 'orphan': {
+		// Exits on SIGTERM, but leaves a SIGTERM-deaf grandchild that holds no pipe.
+		const grandchild = spawn(
+			process.execPath,
+			['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"],
+			{ stdio: 'ignore' },
+		);
+		grandchild.unref();
+		process.stdout.write(`${grandchild.pid}\n`);
+		setInterval(() => {}, 1000);
+		break;
+	}
+	case 'chatter':
+		// Ignores SIGTERM and prints a lot once it gets one.
+		process.on('SIGTERM', () => process.stdout.write('x'.repeat(4096)));
+		process.stdout.write('ready\n');
+		setInterval(() => {}, 1000);
+		break;
 	case 'flood': {
+		// Writes until it is killed.
 		const block = Buffer.alloc(64 * 1024, 'x');
-		let left = 10 * 1024 * 1024;
 		const write = () => {
-			while (left > 0) {
-				left -= block.length;
+			for (;;) {
 				if (!process.stdout.write(block)) {
 					process.stdout.once('drain', write);
 					return;
