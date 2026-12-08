@@ -61,6 +61,7 @@ const sameWithoutDepends = (a: unknown, b: unknown): boolean =>
  * What the next build of `gitDef` would add, change or remove against the recorded deployment. It compares the
  * builder's own step hashes with the recorded ones, the way `build()` decides to re-run a step, not the raw config
  * text: a `depends` edit is not a change. Nothing is compiled, so a changed contract source is not detected.
+ * A step of the record's definition that has no state in the record is `not-executed` (a partial build skipped it).
  * A step that cannot be rendered is `changed` (`may-change` below an added or changed dependency). A step whose state
  * cannot be computed is judged by its config: configured otherwise than recorded is `changed`, the same config below
  * such a dependency is `may-change`; with the same config and nothing upstream the failure is its own (a registry
@@ -90,7 +91,10 @@ export async function computePending(
 	const upstream = (n: string, only?: (dep: string) => boolean) =>
 		[...transitiveDeps(n)].some((dep) => {
 			const change = listed.get(dep);
-			return (change === 'added' || change === 'changed') && (!only || only(dep));
+			return (
+				(change === 'added' || change === 'changed' || change === 'not-executed') &&
+				(!only || only(dep))
+			);
 		});
 
 	/** Whether the cannonfile configures `n` as the record did: both rendered in `ctx`, `depends` left out. */
@@ -139,7 +143,8 @@ export async function computePending(
 
 	for await (const { step: n, recorded, ctx } of stepContexts(gitDef, record, chainId)) {
 		if (!recorded) {
-			listed.set(n, 'added');
+			// a step of the record's own definition without state was skipped by a partial build
+			listed.set(n, recordDef.allActionNames.includes(n) ? 'not-executed' : 'added');
 			continue;
 		}
 		const change = await judge(n, ctx, recorded.hash);

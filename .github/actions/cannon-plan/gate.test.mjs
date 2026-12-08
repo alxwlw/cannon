@@ -66,6 +66,17 @@ test('verdict: added and removed steps are pending, may-change is not', () => {
 	assert.equal(v.pending, 2);
 });
 
+test('verdict: a not-executed step is pending, like an added one', () => {
+	const v = verdict({
+		exitCode: 2,
+		report: report({ pending: [{ step: 'invoke.x', change: 'not-executed' }] }),
+		failOn: 'drift',
+	});
+	assert.equal(v.outcome, 'pending');
+	assert.equal(v.pending, 1);
+	assert.equal(v.fail, false);
+});
+
 test('verdict: may-change alone is not pending', () => {
 	const v = run(2, report({ pending: [{ change: 'may-change' }] }));
 	assert.equal(v.outcome, 'drift');

@@ -288,6 +288,12 @@ export function toMarkdown(report: PlanReport): string {
 		if (report.pending.some((p) => p.change === 'removed')) {
 			lines.push('', 'Removing a step from the cannonfile does not undo its effect on chain.');
 		}
+		if (report.pending.some((p) => p.change === 'not-executed')) {
+			lines.push(
+				'',
+				"A not-executed step is in the record's definition, but the record has no state for it: the build that wrote the record skipped it (a partial build), and the next build runs it.",
+			);
+		}
 		lines.push('');
 	}
 

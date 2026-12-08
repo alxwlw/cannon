@@ -20,7 +20,11 @@ export function countReasons(report) {
 	const stages = report?.safe?.stages ?? [];
 	const drift = steps.filter((s) => s.status === 'drift' || s.orphan?.conflicting === true).length;
 	const pendingCount = pending.filter(
-		(p) => p.change === 'added' || p.change === 'changed' || p.change === 'removed',
+		(p) =>
+			p.change === 'added' ||
+			p.change === 'changed' ||
+			p.change === 'removed' ||
+			p.change === 'not-executed',
 	).length;
 	const refused = stages
 		.filter((s) => s.kind === 'batch')

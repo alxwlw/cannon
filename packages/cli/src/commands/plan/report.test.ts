@@ -321,6 +321,18 @@ describe('toMarkdown', () => {
 		expect(md).toContain('| pending:may-change | 1 |');
 	});
 
+	it('the Will change table names a not-executed step and explains it', () => {
+		const note =
+			"A not-executed step is in the record's definition, but the record has no state for it: the build that wrote the record skipped it (a partial build), and the next build runs it.";
+		const md = toMarkdown(report([], [{ step: 'invoke.x', change: 'not-executed' }]));
+		expect(md).toContain('| invoke.x | not-executed |');
+		expect(md).toContain(note);
+		expect(md.indexOf(note)).toBeGreaterThan(md.indexOf('| invoke.x | not-executed |'));
+		expect(toMarkdown(report([], [{ step: 'invoke.x', change: 'added' }]))).not.toContain(
+			'A not-executed step',
+		);
+	});
+
 	it('shows the removal line when a step is removed', () => {
 		const md = toMarkdown(
 			report(

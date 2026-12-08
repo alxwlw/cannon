@@ -118,7 +118,8 @@ Exit codes:
 
 - `0` — nothing drifted and nothing is pending; `unchecked`, `skipped`, `error`, `unresolved` and `may-change` rows,
   and orphans that conflict with no declared step, keep 0
-- `2` — a drift, an orphan whose effect explains a declared step's drift, or a step the cannonfile adds, changes or removes;
+- `2` — a drift, an orphan whose effect explains a declared step's drift, or a step the cannonfile adds, changes or removes, or a step of the record's definition the record has no state
+  for (`not-executed`: a partial build skipped it);
   with `--safe`, also a signature a batch refuses (`accepted: false`) or a signature under a hash no batch has
 - `1` — the run failed: bad options, an RPC on another chain, a record, registry or block that cannot be read; or a read
   that failed on the RPC transport after retries (HTTP error, timeout, rate limit), a read of the live chain or one the
@@ -129,7 +130,8 @@ Exit codes:
 With `--cannonfile`, a step whose state cannot be computed (an artifact the record lacks, a module not deployed yet)
 is judged by its config: configured otherwise than recorded (`depends` aside) it is `changed`, the same config below
 an added or changed step is `may-change`, and the same config with nothing upstream (a registry lookup that failed)
-fails the run.
+fails the run. A step of the record's definition that the record has no state for is listed as `not-executed`
+(a partial build skipped it; the next build runs it), and so are its dependents without state.
 
 What is checked:
 

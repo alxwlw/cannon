@@ -106,11 +106,69 @@ describe('plan pending changes', () => {
 		expect(await pending(main.record, mainStorage, DEF)).toEqual([]);
 	});
 
-	it('a record without state has every step of the cannonfile added and nothing removed', async () => {
+	it('a record without state has every step of its definition not-executed and nothing removed', async () => {
 		const record = { ..._.cloneDeep(main.record), state: undefined } as unknown as DeploymentInfo;
 		expect(await pending(record, mainStorage, DEF)).toEqual(
-			new ChainDefinition(DEF).topologicalActions.map((step) => ({ step, change: 'added' })),
+			new ChainDefinition(DEF).topologicalActions.map((step) => ({
+				step,
+				change: 'not-executed',
+			})),
 		);
+	});
+
+	it('a step of the record definition without state is not-executed, and so are its dependents', async () => {
+		const record = _.cloneDeep(main.record);
+		for (const s of ['deploy.fixture', 'invoke.setValue', 'invoke.allowA']) delete record.state[s];
+		expect(await pending(record, mainStorage, DEF)).toEqual(
+			new ChainDefinition(DEF).topologicalActions.map((step) => ({
+				step,
+				change: 'not-executed',
+			})),
+		);
+	});
+
+	it('a step without state that the record definition lacks is still added', async () => {
+		const def = editedDef(
+			(d) => (d.invoke.setValue2 = { target: ['fixture'], func: 'setValue', args: ['44'] }),
+		);
+		const record = _.cloneDeep(main.record);
+		delete record.state['invoke.setValue'];
+		expect(await pending(record, mainStorage, def)).toEqual([
+			{ step: 'invoke.setValue', change: 'not-executed' },
+			{ step: 'invoke.setValue2', change: 'added' },
+		]);
+	});
+
+	it('a SKIP step on the output of a not-executed deploy may change', async () => {
+		const record = _.cloneDeep(main.record);
+		delete record.state['deploy.fixture'];
+		record.state['invoke.setValue'].hash = 'SKIP';
+		record.state['invoke.allowA'].hash = 'SKIP';
+		expect(await pending(record, mainStorage, DEF)).toEqual([
+			{ step: 'deploy.fixture', change: 'not-executed' },
+			...new ChainDefinition(DEF).topologicalActions
+				.slice(1)
+				.map((step) => ({ step, change: 'may-change' })),
+		]);
+	});
+
+	it('a step without state dropped from the cannonfile is not listed: nothing of it is on chain', async () => {
+		const record = _.cloneDeep(main.record);
+		delete record.state['invoke.setValue'];
+		const def = editedDef((d) => delete d.invoke.setValue);
+		expect(await pending(record, mainStorage, def)).toEqual([]);
+	});
+
+	it('a recorded step on the output of a not-executed deploy is listed after it, in definition order', async () => {
+		const record = _.cloneDeep(main.record);
+		delete record.state['deploy.fixture'];
+		const steps = new ChainDefinition(DEF).topologicalActions;
+		expect(steps[0]).toBe('deploy.fixture');
+		// without the deploy's outputs the state hash of an invoke differs from the recorded one: changed, not may-change
+		expect(await pending(record, mainStorage, DEF)).toEqual([
+			{ step: 'deploy.fixture', change: 'not-executed' },
+			...steps.slice(1).map((step) => ({ step, change: 'changed' })),
+		]);
 	});
 
 	it('an invoke with a changed argument is changed, and only it', async () => {

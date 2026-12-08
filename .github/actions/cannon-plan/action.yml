@@ -62,7 +62,7 @@ outputs:
     description: Rows that drifted
     value: ${{ steps.report.outputs.drift-count }}
   pending-count:
-    description: Steps the cannonfile adds, changes or removes
+    description: Steps the cannonfile adds, changes or removes, and steps of the record it did not execute
     value: ${{ steps.report.outputs.pending-count }}
   signature-count:
     description: Safe signatures a batch refuses, or that no batch has
