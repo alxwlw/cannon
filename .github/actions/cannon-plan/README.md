@@ -93,7 +93,7 @@ it. The run that exits `2` with a drift row and pending steps is a `drift`.
 Exit code 1 is an `error`, never a drift. It means that the checks did not finish:
 
 - wrong options, an RPC of another chain, or a record, a registry or a block that cannot be read;
-- a read of the live chain that failed on the RPC transport after the retries (4 retries, 150 ms apart; `rpc:transport-error`
+- a read of the live chain that failed on the RPC transport after the retries (4 retries with exponential backoff from 150 ms; `rpc:transport-error`
   in the summary of the report). The report is still written, and the comment shows it under the line "the run failed".
 
 A flaky RPC gives a red gate without a drift. Re-run the job: this is not a drift, and the comment of the next run replaces
