@@ -90,11 +90,11 @@ jobs:
         working-directory: examples/plan-gate
         run: node "$GITHUB_WORKSPACE/packages/cli/bin/cannon.js" build --rpc-url "$RPC" --chain-id 31337 --private-key "$PRIVATE_KEY"
 
-      - name: A cannonfile that changes a variable
+      - name: The pending cannonfile differs from the built one in the count only
         working-directory: examples/plan-gate
         run: |
-          sed 's/^count = "1"$/count = "2"/' cannonfile.toml > cannonfile.pending.toml
           ! cmp -s cannonfile.toml cannonfile.pending.toml
+          sed 's/^count = "1"$/count = "2"/' cannonfile.toml | cmp - cannonfile.pending.toml
 
       - name: Scenario clean
         id: clean

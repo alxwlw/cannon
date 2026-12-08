@@ -68,10 +68,10 @@ outputs:
     description: Safe signatures a batch refuses, or that no batch has
     value: ${{ steps.report.outputs.signature-count }}
   plan-json:
-    description: Path of plan.json, empty when there is none
+    description: Path of the JSON report, empty when there is none
     value: ${{ steps.report.outputs.plan-json }}
   plan-md:
-    description: Path of plan.md, empty when there is none
+    description: Path of the Markdown report, empty when there is none
     value: ${{ steps.report.outputs.plan-md }}
   artifact-name:
     description: Name of the artifact that holds the report
