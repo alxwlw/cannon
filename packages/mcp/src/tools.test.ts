@@ -11,6 +11,7 @@ import {
 
 const RPC = 'http://127.0.0.1:8545';
 const ADDR = '0x' + '11'.repeat(20);
+const ADDR2 = '0x' + '22'.repeat(20);
 const parse = <S extends z.ZodObject>(t: ToolDef<S>, input: unknown) =>
 	t.inputSchema.parse(input) as z.infer<S>;
 
@@ -146,7 +147,7 @@ test('trace: all the optional flags', () => {
 		data: '0x' + 'ab'.repeat(32),
 		chainId: 1,
 		from: ADDR,
-		to: ADDR,
+		to: ADDR2,
 		value: '100',
 		blockNumber: 7,
 	});
@@ -162,7 +163,7 @@ test('trace: all the optional flags', () => {
 		'--from',
 		ADDR,
 		'--to',
-		ADDR,
+		ADDR2,
 		'--value',
 		'100',
 		'--block-number',
@@ -273,6 +274,7 @@ test('rejects bad addresses, values and numbers', () => {
 	for (const extra of [
 		{ from: '0x1234' },
 		{ to: ADDR + '00' },
+		{ from: ADDR + '0' },
 		{ value: '-1' },
 		{ value: '1.5' },
 		{ blockNumber: -1 },
