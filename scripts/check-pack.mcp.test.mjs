@@ -2,11 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkSet } from './check-pack.mjs';
+import { makePackDirs } from './check-pack.helpers.mjs';
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-pack.mjs');
 const V = '0.0.2';
@@ -25,39 +25,28 @@ const manifests = () => ({
 	},
 });
 
-const packJson = (name, version, paths) =>
-	JSON.stringify([{ name, version, files: paths.map((p) => ({ path: p })) }]);
-
 /** A pack dir of three packages and a reference dir of the two published ones. */
 function makeDirs({ mcpFiles = ['package.json', 'dist/index.js', 'bin/cannon-mcp.js'] } = {}) {
-	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-pack-mcp-'));
-	const pack = path.join(tmp, 'pack');
-	const ref = path.join(tmp, 'ref');
-	fs.mkdirSync(pack);
-	fs.mkdirSync(ref);
 	const m = manifests();
 	const entry = { main: 'dist/index.js' };
-	const full = {
-		builder: { ...m.builder, ...entry },
-		cli: { ...m.cli, ...entry, bin: { cannon: 'bin/cannon.js' } },
-		mcp: { ...m.mcp, ...entry, bin: { 'cannon-mcp': 'bin/cannon-mcp.js' } },
-	};
-	const files = {
-		builder: ['package.json', 'dist/index.js'],
-		cli: ['package.json', 'dist/index.js', 'bin/cannon.js'],
-		mcp: mcpFiles,
-	};
-	for (const dir of ['builder', 'cli', 'mcp']) {
-		fs.writeFileSync(path.join(pack, `${dir}.package.json`), JSON.stringify(full[dir]));
-		fs.writeFileSync(path.join(pack, `${dir}.pack.json`), packJson(full[dir].name, V, files[dir]));
-		if (dir !== 'mcp') {
-			fs.writeFileSync(
-				path.join(ref, `${dir}.pack.json`),
-				packJson(full[dir].name, '9.9.9', files[dir]),
-			);
-		}
-	}
-	return { tmp, pack, ref };
+	const builderFiles = ['package.json', 'dist/index.js'];
+	const cliFiles = [...builderFiles, 'bin/cannon.js'];
+	return makePackDirs('check-pack-mcp-', {
+		builder: {
+			manifest: { ...m.builder, ...entry },
+			files: builderFiles,
+			ref: { version: '9.9.9', files: builderFiles },
+		},
+		cli: {
+			manifest: { ...m.cli, ...entry, bin: { cannon: 'bin/cannon.js' } },
+			files: cliFiles,
+			ref: { version: '9.9.9', files: cliFiles },
+		},
+		mcp: {
+			manifest: { ...m.mcp, ...entry, bin: { 'cannon-mcp': 'bin/cannon-mcp.js' } },
+			files: mcpFiles,
+		},
+	});
 }
 
 function run(args) {
@@ -87,7 +76,9 @@ test('mcp without a reference passes and says so', () => {
 });
 
 test('a reference of mcp in the reference dir is not read', () => {
-	const r = runOn(undefined, (pack, ref) => fs.writeFileSync(path.join(ref, 'mcp.pack.json'), '{'));
+	const r = runOn(undefined, (_pack, ref) =>
+		fs.writeFileSync(path.join(ref, 'mcp.pack.json'), '{'),
+	);
 	assert.equal(r.code, 0, r.out);
 	assert.match(r.out, /cannon-mcp@0\.0\.2: 3 files; no reference: not published yet/);
 });
@@ -104,7 +95,7 @@ test('without a reference dir the mcp line has no reference note', () => {
 });
 
 test('a missing reference of a published package still fails', () => {
-	const r = runOn(undefined, (pack, ref) => fs.rmSync(path.join(ref, 'cli.pack.json')));
+	const r = runOn(undefined, (_pack, ref) => fs.rmSync(path.join(ref, 'cli.pack.json')));
 	assert.equal(r.code, 1);
 	assert.match(r.out, /cannot read .*cli\.pack\.json/);
 });

@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { packRoots, checkPackage, checkSet } from './check-pack.mjs';
+import { makePackDirs, packJson } from './check-pack.helpers.mjs';
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-pack.mjs');
 
@@ -128,71 +128,44 @@ test('checkSet: cli depends on the builder of the same version', () => {
 
 // --- CLI ---
 
-function packJson(name, version, paths) {
-	return JSON.stringify([
-		{
-			name,
-			version,
-			filename: 'x.tgz',
-			entryCount: paths.length,
-			unpackedSize: 1,
-			files: paths.map((p) => ({ path: p, size: 1, mode: 420 })),
-		},
-	]);
-}
-
 function makeDirs({ version = '0.0.0-pack', cliFiles } = {}) {
-	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-pack-'));
-	const pack = path.join(tmp, 'pack');
-	const ref = path.join(tmp, 'ref');
-	fs.mkdirSync(pack);
-	fs.mkdirSync(ref);
 	const bFiles = ['package.json', 'dist/src/index.js', 'dist/src/index.d.ts'];
-	const cFiles = cliFiles ?? [
-		'package.json',
-		'dist/src/index.js',
-		'dist/src/index.d.ts',
-		'bin/cannon.js',
-	];
-	const bMan = {
-		name: '@alxwlw/cannon-builder',
-		version,
-		main: 'dist/src/index.js',
-		types: 'dist/src/index.d.ts',
-	};
-	const cMan = {
-		name: '@alxwlw/cannon-cli',
-		version,
-		main: 'dist/src/index.js',
-		types: './dist/src/index.d.ts',
-		bin: { cannon: 'bin/cannon.js' },
-		dependencies: {
-			'@usecannon/builder': `npm:@alxwlw/cannon-builder@${version}`,
+	const cFiles = cliFiles ?? [...bFiles, 'bin/cannon.js'];
+	const ref = '2.26.1-nonce.4';
+	return makePackDirs('check-pack-', {
+		builder: {
+			manifest: {
+				name: '@alxwlw/cannon-builder',
+				version,
+				main: 'dist/src/index.js',
+				types: 'dist/src/index.d.ts',
+			},
+			files: bFiles,
+			ref: { version: ref, files: bFiles },
 		},
-	};
-	const mMan = {
-		name: '@alxwlw/cannon-mcp',
-		version,
-		main: 'dist/index.js',
-		bin: { 'cannon-mcp': 'bin/cannon-mcp.js' },
-		dependencies: { '@usecannon/cli': `npm:@alxwlw/cannon-cli@${version}` },
-	};
-	const mFiles = ['package.json', 'dist/index.js', 'bin/cannon-mcp.js'];
-	fs.writeFileSync(path.join(pack, 'mcp.package.json'), JSON.stringify(mMan));
-	fs.writeFileSync(path.join(pack, 'mcp.pack.json'), packJson(mMan.name, version, mFiles));
-	fs.writeFileSync(path.join(pack, 'builder.package.json'), JSON.stringify(bMan));
-	fs.writeFileSync(path.join(pack, 'cli.package.json'), JSON.stringify(cMan));
-	fs.writeFileSync(path.join(pack, 'builder.pack.json'), packJson(bMan.name, version, bFiles));
-	fs.writeFileSync(path.join(pack, 'cli.pack.json'), packJson(cMan.name, version, cFiles));
-	fs.writeFileSync(
-		path.join(ref, 'builder.pack.json'),
-		packJson(bMan.name, '2.26.1-nonce.4', bFiles),
-	);
-	fs.writeFileSync(
-		path.join(ref, 'cli.pack.json'),
-		packJson(cMan.name, '2.26.1-nonce.4', [...bFiles, 'bin/cannon.js']),
-	);
-	return { tmp, pack, ref };
+		cli: {
+			manifest: {
+				name: '@alxwlw/cannon-cli',
+				version,
+				main: 'dist/src/index.js',
+				types: './dist/src/index.d.ts',
+				bin: { cannon: 'bin/cannon.js' },
+				dependencies: { '@usecannon/builder': `npm:@alxwlw/cannon-builder@${version}` },
+			},
+			files: cFiles,
+			ref: { version: ref, files: [...bFiles, 'bin/cannon.js'] },
+		},
+		mcp: {
+			manifest: {
+				name: '@alxwlw/cannon-mcp',
+				version,
+				main: 'dist/index.js',
+				bin: { 'cannon-mcp': 'bin/cannon-mcp.js' },
+				dependencies: { '@usecannon/cli': `npm:@alxwlw/cannon-cli@${version}` },
+			},
+			files: ['package.json', 'dist/index.js', 'bin/cannon-mcp.js'],
+		},
+	});
 }
 
 function run(args, env = {}) {
