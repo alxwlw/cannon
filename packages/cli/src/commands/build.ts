@@ -68,6 +68,21 @@ interface Params {
 	writeScriptFormat?: WriteScriptFormat;
 }
 
+/** The Safe deploy flow of the fork: the partial-build message links here, since npm users have no tree to read. */
+export const SAFE_DEPLOY_DOC = 'https://github.com/alxwlw/cannon/blob/dev/docs/safe-deploy.md';
+
+/** What to do with the steps a partial build skipped, one line each, without colour. */
+export function partialBuildHint(packageRef: string, deployUrl: string): string[] {
+	return [
+		`- Run cannon pin ${deployUrl} to pin the partial deployment package on IPFS.`,
+		'- Steps whose signer is a Safe or a timelock go through the Safe flow:',
+		`    cannon plan ${packageRef} --cannonfile <cannonfile> --safe <safe> [--timelock <timelock>] --out <dir>`,
+		'  then propose, sign and execute the batches it prints, run',
+		`    cannon alter ${packageRef} import-safe <dir>/plan.json`,
+		`  and build again. See ${SAFE_DEPLOY_DOC}`,
+	];
+}
+
 export async function build({
 	provider,
 	def,
@@ -568,11 +583,7 @@ export async function build({
 				logSpinner(bold('  Remove the --upgrade-from option to continue from the partial build.'));
 			}
 			logSpinner(`- Your partial deployment has been stored to ${deployUrl}`);
-			logSpinner(
-				'- Run ' +
-					bold(`cannon pin ${deployUrl}`) +
-					' to pin the partial deployment package on IPFS. Then use https://usecannon.com/deploy to collect signatures from a Safe for the skipped operations in the partial deployment package.',
-			);
+			for (const line of partialBuildHint(fullPackageRef, deployUrl!)) logSpinner(line);
 		} else {
 			if (dryRun) {
 				logSpinner(

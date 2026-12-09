@@ -397,6 +397,8 @@ Deploy packages directly from GitHub repositories or IPFS hashes via the Cannon 
 
 See: https://usecannon.com/deploy
 
+The fork deploys through a Safe without the website: `cannon plan --safe` lists the batches, the signers propose and execute them, and `cannon alter <ref> import-safe <plan.json>` brings the executed steps into the record. Flow: https://github.com/alxwlw/cannon/blob/dev/docs/safe-deploy.md; commands: `references/cli.md` ("Plan Command", "Alter Command").
+
 ### Deployments Repository
 
 Create a dedicated Git repository for deployment configurations (separate from source code):

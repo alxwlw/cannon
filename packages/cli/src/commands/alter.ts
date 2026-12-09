@@ -7,19 +7,21 @@ import {
 	DeploymentInfo,
 	getOutputs,
 	getArtifacts,
-	StepState,
 	PackageReference,
-	ActionKinds,
 	addOutputsToContext,
 	createJsonRpcSigner,
 } from '@usecannon/builder';
+import fs from 'node:fs/promises';
 import Debug from 'debug';
 import _ from 'lodash';
 import * as viem from 'viem';
 import { getMainLoader } from '../loader';
+import { importStep } from './import-step';
+import { importSafe } from './import-safe';
+import { readPlanFile } from './import-safe/file';
 import { createDefaultReadRegistry } from '../registry';
 import { CliSettings } from '../settings';
-import { warnSpinner } from '../util/console';
+import { logSpinner, warnSpinner } from '../util/console';
 import { ProviderAction, resolveProvider } from '../util/provider';
 
 const debug = Debug('cannon:cli:alter');
@@ -35,6 +37,7 @@ export async function alter(
 		| 'set-misc'
 		| 'set-contract-address'
 		| 'import'
+		| 'import-safe'
 		| 'mark-complete'
 		| 'mark-incomplete'
 		| 'migrate-212'
@@ -44,6 +47,10 @@ export async function alter(
 	populateMissing = false,
 ) {
 	const { fullPackageRef } = new PackageReference(packageRef);
+
+	if (command === 'import-safe' && subpkg.length) {
+		throw new Error('import-safe works on the root package; --subpkg is not supported');
+	}
 
 	const { provider } = await resolveProvider({
 		action: ProviderAction.ReadProvider,
@@ -146,6 +153,8 @@ export async function alter(
 
 	debug('alter with ctx', ctx);
 
+	let importErrors = false;
+
 	// get a list of all deployments the user is requesting
 	switch (command) {
 		case 'set-url':
@@ -216,120 +225,42 @@ export async function alter(
 				);
 			}
 
-			{
-				const stepName = targets[0];
-				const existingKeys = targets[1].split(',');
-
-				const stepAction = ActionKinds[stepName.split('.')[0]];
-
-				if (!stepAction.importExisting) {
-					throw new Error(
-						`The given operation ${stepName} does not support import. Consider using mark-complete, mark-incomplete`,
-					);
-				}
-
-				const def = new ChainDefinition(deployInfo.def);
-				let config;
-				let configResolved = true;
-				try {
-					config = def.getConfig(stepName, ctx);
-				} catch {
-					config = {};
-					configResolved = false;
-				}
-
-				// When config couldn't be resolved from the def (missing step definition),
-				// synthesize a minimal config from the transaction receipts so that
-				// importExisting can still record the txns (events won't be decoded).
-				if (!configResolved && !config.target && populateMissing) {
-					const receipts = await Promise.all(
-						existingKeys.map((key) =>
-							runtime.provider.getTransactionReceipt({ hash: key as `0x${string}` }),
-						),
-					);
-					config.target = receipts.map((r) => r.to);
-					config.abi = '[]';
-				}
-
-				let pkgRef: PackageReference | null;
-				try {
-					pkgRef = def.getPackageRef(ctx);
-				} catch {
-					pkgRef = new PackageReference(fullPackageRef);
-				}
-
-				// some steps may require access to misc artifacts
-				if (deployInfo.miscUrl) {
-					await runtime.restoreMisc(deployInfo.miscUrl);
-				}
-
-				const importExisting = await stepAction.importExisting(
-					runtime,
-					ctx,
-					config,
-					{ currentLabel: stepName, ref: pkgRef },
-					existingKeys,
-				);
-
-				if (deployInfo.state[stepName]) {
-					deployInfo.state[stepName].artifacts = importExisting;
-				} else if (!configResolved && populateMissing) {
-					// Step not in def or state — outer importExisting already ran with synthesized
-					// config, just record the result with a SKIP hash since we can't compute a
-					// real one without the step definition.
-					debug(`Operation ${stepName} not found, recording with synthesized config...`);
-					deployInfo.state[stepName] = {
-						artifacts: importExisting,
-						hash: 'SKIP',
-						version: BUILD_VERSION,
-					};
-				} else {
-					debug(`Operation ${stepName} not found, populating...`);
-					try {
-						deployInfo.state[stepName] = {} as StepState;
-
-						const ctx = await createInitialContext(
-							new ChainDefinition(deployInfo.def),
-							meta,
-							chainId,
-							deployInfo.options,
-						);
-						const outputs = await getOutputs(
-							runtime,
-							new ChainDefinition(deployInfo.def),
-							deployInfo.state,
-						);
-						addOutputsToContext(ctx, outputs);
-
-						deployInfo.state[stepName].artifacts = await stepAction.importExisting(
-							runtime,
-							ctx,
-							config,
-							{ currentLabel: stepName, ref: pkgRef },
-							existingKeys,
-						);
-
-						// Recompute hash for this step in case there is a mismatch
-						const h = await new ChainDefinition(deployInfo.def).getState(
-							stepName,
-							runtime,
-							ctx,
-							false,
-						);
-						deployInfo.state[stepName].hash = h ? h[0] : null;
-					} catch (err) {
-						throw new Error(
-							`Operation ${stepName} not found in deployment state and could not be populated by Cannon, here are the available operation options: \n ${Object.keys(
-								deployInfo.state,
-							)
-								.map((s) => `\n ${s}`)
-								.join('\n')}`,
-						);
-					}
-				}
+			// some steps may require access to misc artifacts
+			if (deployInfo.miscUrl) {
+				await runtime.restoreMisc(deployInfo.miscUrl);
 			}
 
+			await importStep(() => runtime, deployInfo, targets[0], targets[1].split(','), {
+				meta,
+				chainId,
+				fullPackageRef,
+				populateMissing,
+			});
+
 			break;
+		case 'import-safe': {
+			if (targets.length !== 1) {
+				throw new Error('incorrect number of arguments for import-safe. Should be <plan.json>');
+			}
+			const result = await importSafe({
+				runtime,
+				deployInfo,
+				plan: readPlanFile(await fs.readFile(targets[0], 'utf8')),
+				chainId,
+				packageRef: fullPackageRef,
+				meta,
+			});
+			for (const line of [...result.imported, ...result.lines]) logSpinner(line);
+			for (const error of result.errors) warnSpinner(error);
+			if (!result.imported.length) {
+				// nothing to write: the record stays what the registry holds
+				if (result.errors.length) process.exitCode = 1;
+				return (await resolver.getUrl(fullPackageRef, chainId)).url || '';
+			}
+			// the record is written below, then the errors of the units that failed set the exit code
+			importErrors = result.errors.length > 0;
+			break;
+		}
 		case 'set-contract-address': {
 			if (targets.length !== 2) {
 				throw new Error(
@@ -471,6 +402,8 @@ export async function alter(
 	}
 
 	await resolver.publish([fullPackageRef], chainId, subpkgUrl, metaUrl || '');
+
+	if (importErrors) process.exitCode = 1;
 
 	return subpkgUrl;
 }

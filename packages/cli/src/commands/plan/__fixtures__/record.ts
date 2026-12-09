@@ -24,6 +24,7 @@ import { forkAt } from '../fork';
 import { createChainReader } from '../read';
 import { PlanSources } from '../sources';
 import fixture from './PlanFixture.json';
+import flowFixture from './SafeFlowFixture.json';
 
 // Test-only. anvil's public test mnemonic: its first account is funded on every local anvil. Production code of
 // `cannon plan` never signs; only these fixtures do, to build a record and to change chain state under a test.
@@ -108,8 +109,7 @@ export async function fixtureSources(
 		),
 		fork: () => forkAt(rpcUrl, { chainId: chain.chainId, block: chain.blockNumber }),
 		async artifact(name) {
-			if (name !== 'PlanFixture') throw new Error(`no fixture artifact ${name}`);
-			return artifact;
+			return artifactOf(name);
 		},
 	};
 }
@@ -145,20 +145,38 @@ export function fixtureClients(
 	};
 }
 
-const artifact: ContractArtifact = {
-	...fixture,
-	abi: fixture.abi as viem.Abi,
-	bytecode: fixture.bytecode as viem.Hex,
+const asArtifact = (f: typeof fixture): ContractArtifact => ({
+	...f,
+	abi: f.abi as viem.Abi,
+	bytecode: f.bytecode as viem.Hex,
+});
+
+// by contract name: the fixture contracts of the plan tests and of the Safe flow tests
+const artifacts: Record<string, ContractArtifact> = {
+	PlanFixture: asArtifact(fixture),
+	SafeFlowFixture: asArtifact(flowFixture as typeof fixture),
 };
+
+function artifactOf(name: string): ContractArtifact {
+	// `File.sol:Name` is the contract `Name`
+	const found = artifacts[name.replace(/^.*\.sol:/, '')];
+	if (!found) throw new Error(`no fixture artifact ${name}`);
+	return found;
+}
 
 /**
  * Builds `rawDef` with the builder's own `build()` against the node at `rpcUrl`, the way `cannon build` does:
  * misc stored through the runtime, the record put in the blob store and published under `name:version@preset`.
+ *
+ * With `opts.recordDef` the build still follows `rawDef`, but the record is the one of a partial build: its `def` is
+ * `recordDef` and its status `partial`. The runtime is asked for the artifact of every `deploy` of `recordDef` before
+ * the misc is stored, as a partial build does when `getState` skips a `deploy` step.
  */
 export async function buildFixtureRecord(
 	rpcUrl: string,
 	rawDef: RawChainDefinition,
 	storage: FixtureStorage = fixtureStorage(),
+	opts: { recordDef?: RawChainDefinition } = {},
 ): Promise<{
 	record: DeploymentInfo;
 	readBlob: (url: string) => Promise<any>;
@@ -182,8 +200,7 @@ export async function buildFixtureRecord(
 			},
 			getDefaultSigner: async () => signer,
 			async getArtifact(name) {
-				if (name !== artifact.contractName) throw new Error(`no fixture artifact ${name}`);
-				return _.cloneDeep(artifact);
+				return _.cloneDeep(artifactOf(name));
 			},
 		},
 		storage.registry,
@@ -193,15 +210,19 @@ export async function buildFixtureRecord(
 
 	const def = new ChainDefinition(rawDef);
 	const state = await build(runtime, def, {}, await createInitialContext(def, {}, chainId, {}));
+	// the settings of the `var` steps, to resolve a templated artifact name the way the builder does
+	const settings = Object.assign({}, ...Object.values(opts.recordDef?.var ?? {}));
+	for (const d of Object.values(opts.recordDef?.deploy ?? {}))
+		await runtime.getArtifact!(_.template(d.artifact)({ settings }));
 	const miscUrl = await runtime.recordMisc();
 	if (!miscUrl) throw new Error('fixture misc was not stored');
 
 	const url = await runtime.putDeploy({
 		generator: 'cannon plan-fixture',
 		timestamp: Math.floor(Date.now() / 1000),
-		def: rawDef,
+		def: opts.recordDef ?? rawDef,
 		options: {},
-		status: 'complete',
+		status: opts.recordDef ? 'partial' : 'complete',
 		state,
 		meta: {},
 		miscUrl,
