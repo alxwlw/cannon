@@ -90,6 +90,12 @@ describe('providerProxyHandler', () => {
 	const fake = {
 		request: jest.fn(async (r: { method: string; params?: unknown }) => {
 			if (r.method === 'fail') throw Object.assign(new Error('boom'), { code: -32000 });
+			// JSON.stringify throws on a cycle: the answer cannot be written
+			if (r.method === 'cycle') {
+				const loop: Record<string, unknown> = {};
+				loop.self = loop;
+				return loop;
+			}
 			return `${r.method}:${JSON.stringify(r.params ?? [])}`;
 		}),
 	};
@@ -202,6 +208,17 @@ describe('providerProxyHandler', () => {
 		expect(body[1].error).toMatchObject({ code: -32000 });
 		expect(body[2]).toMatchObject({ id: null, error: { code: -32600 } });
 		expect(fake.request).toHaveBeenCalledTimes(2);
+	});
+
+	it('closes the connection when an answer cannot be written, and keeps serving', async () => {
+		const err = await post('{"jsonrpc":"2.0","id":3,"method":"cycle"}').catch((e) => e);
+
+		// the socket is closed on the client, not left open until its own timeout
+		expect(err.name).toBe('TypeError');
+		expect(err.message).toBe('fetch failed');
+		expect(fake.request).toHaveBeenCalledTimes(1);
+		expect(rejections).toEqual([]);
+		await expectStillServing();
 	});
 
 	it('survives a client that disconnects mid-body', async () => {

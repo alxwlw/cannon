@@ -237,6 +237,8 @@ export function providerProxyHandler(
 			res.end(JSON.stringify(batch ? batch.map((one) => one.body) : answer.body));
 		} catch (err) {
 			debug('could not answer', err);
+			// nothing can be written any more: close the socket instead of leaving the client waiting
+			res.destroy();
 		}
 	};
 }
