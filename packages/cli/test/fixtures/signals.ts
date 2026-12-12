@@ -38,12 +38,13 @@ async function main() {
 		setInterval(() => undefined, 1000);
 		out('ready');
 	} else if (mode === 'build-held') {
-		// A build that never detaches: isCancelled runs once per signal, so its line marks each accepted signal.
+		// A build that never detaches: isCancelled runs once per signal. Its line is deferred to setImmediate, so it
+		// appears only if the process survived the handler of that signal (a handler that exits never prints it).
 		const { cancelBuildOnSignals } = await import('../../src/commands/build');
 		let cancelled = false;
 		const runtime = {
 			isCancelled: () => {
-				out('signal');
+				setImmediate(() => out('signal'));
 				return cancelled;
 			},
 			cancel: () => {

@@ -168,6 +168,7 @@ describe('signal handling of the CLI', () => {
 				await f.line(/^signal$/);
 			}
 			expect(f.child.exitCode).toBeNull();
+			expect(f.child.signalCode).toBeNull();
 			f.child.kill(sig);
 			expect(await f.exit()).toEqual({ code: 1234 & 0xff, signal: null });
 		});
