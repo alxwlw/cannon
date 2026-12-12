@@ -403,12 +403,12 @@ describe('cannon alter import-safe: a partial build, the Safe and the timelock e
 		}, 120_000);
 	});
 
-	describe('build() and the SIGTERM hold', () => {
+	describe('build() and the signal hold', () => {
 		// the real hold, with the release it hands out recorded
 		const spyHold = () => {
-			const real = consoleModule.holdSigtermExit;
+			const real = consoleModule.holdSignalExit;
 			const releases: jest.Mock[] = [];
-			const hold = jest.spyOn(consoleModule, 'holdSigtermExit').mockImplementation(() => {
+			const hold = jest.spyOn(consoleModule, 'holdSignalExit').mockImplementation(() => {
 				const release = jest.fn(real());
 				releases.push(release);
 				return release;
@@ -416,22 +416,27 @@ describe('cannon alter import-safe: a partial build, the Safe and the timelock e
 			return { hold, releases };
 		};
 
+		const signalListeners = () => [
+			process.listenerCount('SIGINT'),
+			process.listenerCount('SIGTERM'),
+		];
+
 		it('a live build takes the hold once and releases it', async () => {
 			const { hold, releases } = spyHold();
-			const listeners = process.listenerCount('SIGTERM');
+			const listeners = signalListeners();
 			await cannonBuild();
 			expect(hold).toHaveBeenCalledTimes(1);
 			expect(releases).toHaveLength(1);
 			expect(releases[0]).toHaveBeenCalledTimes(1);
-			expect(process.listenerCount('SIGTERM')).toBe(listeners);
+			expect(signalListeners()).toEqual(listeners);
 		}, 120_000);
 
 		it('a dry-run build takes no hold and adds no signal listener', async () => {
 			const { hold } = spyHold();
-			const listeners = process.listenerCount('SIGTERM');
-			const during: number[] = [];
+			const listeners = signalListeners();
+			const during: number[][] = [];
 			jest.spyOn(ChainBuilderRuntime.prototype, 'recordMisc').mockImplementationOnce(async () => {
-				during.push(process.listenerCount('SIGTERM'));
+				during.push(signalListeners());
 				return '';
 			});
 			await cannonBuild({ dryRun: true });
@@ -441,14 +446,14 @@ describe('cannon alter import-safe: a partial build, the Safe and the timelock e
 
 		it('a live build that throws releases the hold and its signal listeners', async () => {
 			const { hold, releases } = spyHold();
-			const listeners = process.listenerCount('SIGTERM');
+			const listeners = signalListeners();
 			jest
 				.spyOn(ChainBuilderRuntime.prototype, 'recordMisc')
 				.mockRejectedValueOnce(new Error('the misc record could not be written'));
 			await expect(cannonBuild()).rejects.toThrow('the misc record could not be written');
 			expect(hold).toHaveBeenCalledTimes(1);
 			expect(releases[0]).toHaveBeenCalledTimes(1);
-			expect(process.listenerCount('SIGTERM')).toBe(listeners);
+			expect(signalListeners()).toEqual(listeners);
 		}, 120_000);
 	});
 });

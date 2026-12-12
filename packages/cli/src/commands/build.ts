@@ -36,7 +36,7 @@ import {
 } from '../registry';
 import { resolveCliSettings } from '../settings';
 import { PackageSpecification } from '../types';
-import { logSpinner, warnSpinner, errorSpinner, holdSigtermExit } from '../util/console';
+import { logSpinner, warnSpinner, errorSpinner, holdSignalExit } from '../util/console';
 import { printBroadcastRetry } from '../util/broadcast-retry';
 import { hideApiKey } from '../util/provider';
 import { createWriteScript, WriteScriptFormat } from '../write-script/write';
@@ -83,7 +83,7 @@ export function partialBuildHint(packageRef: string, deployUrl: string): string[
 	];
 }
 
-// First signal cancels the build, the fifth ends the process; the hold keeps the default SIGTERM exit off.
+// First signal cancels the build, the fifth ends the process; the hold keeps the default SIGINT and SIGTERM exit off.
 export function cancelBuildOnSignals(
 	runtime: Pick<ChainBuilderRuntime, 'isCancelled' | 'cancel'>,
 	onCancel: () => void,
@@ -108,7 +108,7 @@ export function cancelBuildOnSignals(
 		}
 		ctrlcs++;
 	};
-	const release = holdSigtermExit();
+	const release = holdSignalExit();
 	process.on('SIGINT', handler);
 	process.on('SIGTERM', handler);
 	process.on('SIGQUIT', handler);
@@ -462,7 +462,7 @@ export async function build({
 				})
 			: () => undefined;
 
-	// a throw anywhere below must not leave the SIGTERM hold and the signal listeners behind (detach is idempotent)
+	// a throw anywhere below must not leave the signal hold and the signal listeners behind (detach is idempotent)
 	try {
 		let newState;
 		try {
