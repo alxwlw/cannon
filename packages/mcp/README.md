@@ -125,8 +125,6 @@ After the reason come the last 8000 characters of stderr and the last 4000 chara
   not pure JSON.
 - `cannon_build_dry_run` runs `forge build`, which writes `out/` and `cache/` of the project. It also puts the deploy, misc and metadata
   blobs in `CANNON_DIRECTORY` (they are addressed by content). It writes no tags: they stay in memory.
-- `cannon trace` by transaction hash crashes on a local anvil, a bug of the CLI ([alxwlw/cannon#41](https://github.com/alxwlw/cannon/issues/41)).
-  Tracing by calldata with `to` works.
 - Commands run one at a time. A second call waits for the first.
 - A timeout, a cancel by the client, the output limit and a shutdown of the server kill the whole process group of the command, so an anvil
   started by `cannon` dies with it. The server quits on end of stdin, on the close of the transport and on `SIGINT`, `SIGTERM` and
