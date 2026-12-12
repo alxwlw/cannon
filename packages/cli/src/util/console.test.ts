@@ -74,7 +74,7 @@ function launch(args: string[]): Fixture {
 	return { child, line, exit: () => bounded(exited, EXIT_TIMEOUT, 'exit') };
 }
 
-function start(mode: 'idle' | 'anvil' | 'build'): Fixture {
+function start(mode: 'idle' | 'anvil' | 'build' | 'build-held'): Fixture {
 	return launch(['-r', 'ts-node/register/transpile-only', FIXTURE, mode]);
 }
 
@@ -101,7 +101,7 @@ async function goneWithin(pid: number, ms: number): Promise<boolean> {
 	}
 }
 
-describe('SIGTERM handling of the CLI', () => {
+describe('signal handling of the CLI', () => {
 	jest.setTimeout(60_000);
 
 	afterEach(() => {
@@ -127,32 +127,49 @@ describe('SIGTERM handling of the CLI', () => {
 		expect(await goneWithin(fixturePid, 5000)).toBe(true);
 	});
 
-	it('exits with 143 on SIGTERM', async () => {
-		const f = start('idle');
-		await f.line(/^ready$/);
-		f.child.kill('SIGTERM');
-		expect(await f.exit()).toEqual({ code: 143, signal: null });
-	});
+	describe.each([
+		['SIGINT', 130],
+		['SIGTERM', 143],
+	] as const)('%s', (sig, code) => {
+		it(`exits with ${code} on ${sig}`, async () => {
+			const f = start('idle');
+			await f.line(/^ready$/);
+			f.child.kill(sig);
+			expect(await f.exit()).toEqual({ code, signal: null });
+		});
 
-	it('kills the anvil of runRpc on SIGTERM', async () => {
-		const f = start('anvil');
-		const anvilPid = Number((await f.line(/^ready (\d+)$/))[1]);
-		strayPids.push(anvilPid);
-		f.child.kill('SIGTERM');
-		expect(await f.exit()).toEqual({ code: 143, signal: null });
-		expect(await goneWithin(anvilPid, 5000)).toBe(true);
-	});
+		it(`kills the anvil of runRpc on ${sig}`, async () => {
+			const f = start('anvil');
+			const anvilPid = Number((await f.line(/^ready (\d+)$/))[1]);
+			strayPids.push(anvilPid);
+			f.child.kill(sig);
+			expect(await f.exit()).toEqual({ code, signal: null });
+			expect(await goneWithin(anvilPid, 5000)).toBe(true);
+		});
 
-	it('a live build cancels on the first SIGTERM and exits on the next one once it detaches', async () => {
-		const f = start('build');
-		await f.line(/^ready$/);
-		f.child.kill('SIGTERM');
-		await f.line(/^cancelled$/);
-		await f.line(/^detached$/);
-		await new Promise((r) => setTimeout(r, 500));
-		expect(f.child.exitCode).toBeNull();
-		expect(f.child.signalCode).toBeNull();
-		f.child.kill('SIGTERM');
-		expect(await f.exit()).toEqual({ code: 143, signal: null });
+		it(`a live build cancels on the first ${sig} and exits with ${code} once it detaches`, async () => {
+			const f = start('build');
+			await f.line(/^ready$/);
+			f.child.kill(sig);
+			await f.line(/^cancelled$/);
+			await f.line(/^detached$/);
+			await new Promise((r) => setTimeout(r, 500));
+			expect(f.child.exitCode).toBeNull();
+			expect(f.child.signalCode).toBeNull();
+			f.child.kill(sig);
+			expect(await f.exit()).toEqual({ code, signal: null });
+		});
+
+		it(`a live build that never detaches exits with 1234 on the fifth ${sig}`, async () => {
+			const f = start('build-held');
+			await f.line(/^ready$/);
+			for (let i = 0; i < 4; i++) {
+				f.child.kill(sig);
+				await f.line(/^signal$/);
+			}
+			expect(f.child.exitCode).toBeNull();
+			f.child.kill(sig);
+			expect(await f.exit()).toEqual({ code: 1234 & 0xff, signal: null });
+		});
 	});
 });

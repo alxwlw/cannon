@@ -1,5 +1,5 @@
 // Child process for console.test.ts: loads the code whose SIGINT and SIGTERM listeners are under test and
-// reports through stdout lines. Mode is argv[2]: idle | anvil | build.
+// reports through stdout lines. Mode is argv[2]: idle | anvil | build | build-held.
 const mode = process.argv[2];
 const out = (line: string) => process.stdout.write(line + '\n');
 
@@ -35,6 +35,22 @@ async function main() {
 				out('detached');
 			}, 200);
 		});
+		setInterval(() => undefined, 1000);
+		out('ready');
+	} else if (mode === 'build-held') {
+		// A build that never detaches: isCancelled runs once per signal, so its line marks each accepted signal.
+		const { cancelBuildOnSignals } = await import('../../src/commands/build');
+		let cancelled = false;
+		const runtime = {
+			isCancelled: () => {
+				out('signal');
+				return cancelled;
+			},
+			cancel: () => {
+				cancelled = true;
+			},
+		};
+		cancelBuildOnSignals(runtime, () => out('cancelled'));
 		setInterval(() => undefined, 1000);
 		out('ready');
 	} else {
