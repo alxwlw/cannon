@@ -189,13 +189,13 @@ Without a record (a cannonfile in place of the package):
   refuses the fork's first reads) fails the run with exit 1 when the anvil start timeout (10 s) runs out.
 - `--anchors <file>` is a JSON object of context paths to live addresses: `contracts.<Name>` for a contract of a root
   `deploy.<Name>` or `router.<Name>` step, `imports.<label>[.imports.<label>…].contracts.<Name>` for a contract of the
-  nested package of `clone.<label>`. An anchor replaces the fork's address in the synthesized record before the checks,
-  even for a `create2` contract. A value in all lower or all upper case is accepted without a checksum and returned
-  checksummed; a mixed-case value must carry its EIP-55 checksum. The run is refused (exit 1) before the fork starts for a file that cannot be read, is not JSON
-  or is not a JSON object (`anchors <file>: …`), and for a key of another shape, a value that is not an address or a
-  mixed-case value with a wrong checksum (`anchors <file>: <key>: …`); after the build, for a key that no `deploy`,
-  `router` or `clone` step of the cannonfile produces (`anchor <key>: …`). `--anchors` with a package reference is
-  refused.
+  nested package of `clone.<label>`. An anchor replaces the fork's address in the synthesized record before the
+  checks, even for a `create2` contract. A value in all lower or all upper case is accepted without a checksum and
+  returned checksummed; a mixed-case value must carry its EIP-55 checksum. The run is refused (exit 1) before the fork
+  starts for a file that cannot be read, is not JSON or is not a JSON object (`anchors <file>: …`), and for a key of
+  another shape, a value that is not an address or a mixed-case value with a wrong checksum (`anchors <file>: <key>:
+  …`); after the build, for a key that no `deploy`, `router` or `clone` step of the cannonfile produces (`anchor
+  <key>: …`). `--anchors` with a package reference is refused.
 
   ```json
   { "contracts.Proxy": "0x…", "imports.oracle.contracts.Oracle": "0x…" }
