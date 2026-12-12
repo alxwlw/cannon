@@ -224,6 +224,8 @@ describe('retries against a rate-limited RPC', () => {
 			let body = '';
 			req.on('data', (c) => (body += c));
 			req.on('end', () => {
+				// a local tool probing new ports sends GET / without a body: it neither opens the window nor reaches JSON.parse
+				if (!body) return void res.writeHead(400).end();
 				firstAt ??= Date.now();
 				if (Date.now() - firstAt < windowMs) {
 					res.writeHead(429, { 'content-type': 'application/json' });
