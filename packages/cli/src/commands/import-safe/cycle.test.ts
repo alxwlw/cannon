@@ -416,7 +416,10 @@ describe('cannon alter import-safe: a partial build, the Safe and the timelock e
 			return { hold, releases };
 		};
 
-		const signalListeners = () => [process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')];
+		const signalListeners = () => [
+			process.listenerCount('SIGINT'),
+			process.listenerCount('SIGTERM'),
+		];
 
 		it('a live build takes the hold once and releases it', async () => {
 			const { hold, releases } = spyHold();
