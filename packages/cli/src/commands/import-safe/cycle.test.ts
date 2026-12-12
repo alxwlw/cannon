@@ -194,8 +194,11 @@ describe('cannon alter import-safe: a partial build, the Safe and the timelock e
 			if (envBefore[k] === undefined) delete process.env[k];
 			else process.env[k] = envBefore[k];
 		}
-		await flow?.live.stop();
-		if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+		try {
+			await flow?.live.stop();
+		} finally {
+			if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+		}
 		// after the node is gone the providers fail and re-arm: whatever they arm from now on is unref'd as it is created
 		tornDown = true;
 		timers.forEach((t) => t.unref());

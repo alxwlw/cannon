@@ -49,7 +49,13 @@ describe('createChainReader', () => {
 			transport: viem.http(url),
 			pollingInterval: 50,
 		});
-		pub = viem.createPublicClient({ chain, transport: viem.http(url), pollingInterval: 50 });
+		// cacheTime 0: a receipt wait can cache the head polled before anvil mined the block, and getBlockNumber returned it
+		pub = viem.createPublicClient({
+			chain,
+			transport: viem.http(url),
+			pollingInterval: 50,
+			cacheTime: 0,
+		});
 		deployHash = await wallet.deployContract({
 			abi,
 			bytecode: fixture.bytecode as viem.Hex,
@@ -218,6 +224,8 @@ describe('retries against a rate-limited RPC', () => {
 			let body = '';
 			req.on('data', (c) => (body += c));
 			req.on('end', () => {
+				// a local tool probing new ports sends GET / without a body: it neither opens the window nor reaches JSON.parse
+				if (!body) return void res.writeHead(400).end();
 				firstAt ??= Date.now();
 				if (Date.now() - firstAt < windowMs) {
 					res.writeHead(429, { 'content-type': 'application/json' });

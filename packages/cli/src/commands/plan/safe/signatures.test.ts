@@ -58,8 +58,11 @@ describe('safe signatures', () => {
 	}, 60_000);
 
 	afterAll(async () => {
-		await chain?.stop();
-		if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+		try {
+			await chain?.stop();
+		} finally {
+			if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+		}
 	});
 
 	it('an EIP-712 signature of an owner is accepted', async () => {
