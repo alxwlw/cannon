@@ -36,7 +36,7 @@ import {
 } from '../registry';
 import { resolveCliSettings } from '../settings';
 import { PackageSpecification } from '../types';
-import { logSpinner, warnSpinner, errorSpinner } from '../util/console';
+import { logSpinner, warnSpinner, errorSpinner, holdSigtermExit } from '../util/console';
 import { printBroadcastRetry } from '../util/broadcast-retry';
 import { hideApiKey } from '../util/provider';
 import { createWriteScript, WriteScriptFormat } from '../write-script/write';
@@ -81,6 +81,46 @@ export function partialBuildHint(packageRef: string, deployUrl: string): string[
 		`    cannon alter ${packageRef} import-safe <dir>/plan.json`,
 		`  and build again. See ${SAFE_DEPLOY_DOC}`,
 	];
+}
+
+// First signal cancels the build, the fifth ends the process; the hold keeps the default SIGTERM exit off.
+export function cancelBuildOnSignals(
+	runtime: Pick<ChainBuilderRuntime, 'isCancelled' | 'cancel'>,
+	onCancel: () => void,
+): () => void {
+	let ctrlcs = 0;
+	const handler = () => {
+		if (!runtime.isCancelled()) {
+			logSpinner('interrupt received, finishing current operation and cancelling...');
+			logSpinner('please be patient, or state loss may occur.');
+			onCancel();
+			runtime.cancel();
+		} else if (ctrlcs < 4) {
+			logSpinner(
+				'you really should not try to cancel the build unless you know what you are doing.',
+			);
+			logSpinner('continue pressing control-c to FORCE, and UNCLEANLY exit cannon');
+		} else {
+			logSpinner(
+				'exiting uncleanly. state loss may have occured. please DO NOT raise bug reports.',
+			);
+			process.exit(1234);
+		}
+		ctrlcs++;
+	};
+	const release = holdSigtermExit();
+	process.on('SIGINT', handler);
+	process.on('SIGTERM', handler);
+	process.on('SIGQUIT', handler);
+	let detached = false;
+	return () => {
+		if (detached) return;
+		detached = true;
+		process.off('SIGINT', handler);
+		process.off('SIGTERM', handler);
+		process.off('SIGQUIT', handler);
+		release();
+	};
 }
 
 export async function build({
@@ -415,266 +455,251 @@ export async function build({
 		logSpinner(gray(`${'  '.repeat(d)}    Downloading ${hash} via ${gateway}`)),
 	);
 
-	// attach control-c handler
-	let ctrlcs = 0;
-	const handler = () => {
-		if (!runtime.isCancelled()) {
-			logSpinner('interrupt received, finishing current operation and cancelling...');
-			logSpinner('please be patient, or state loss may occur.');
-			partialDeploy = true;
-			runtime.cancel();
-		} else if (ctrlcs < 4) {
-			logSpinner(
-				'you really should not try to cancel the build unless you know what you are doing.',
-			);
-			logSpinner('continue pressing control-c to FORCE, and UNCLEANLY exit cannon');
-		} else {
-			logSpinner(
-				'exiting uncleanly. state loss may have occured. please DO NOT raise bug reports.',
-			);
-			process.exit(1234);
-		}
-		ctrlcs++;
-	};
-	if (!dryRun && chainId != CANNON_CHAIN_ID) {
-		process.on('SIGINT', handler);
-		process.on('SIGTERM', handler);
-		process.on('SIGQUIT', handler);
-	}
+	const detachSignals =
+		!dryRun && chainId != CANNON_CHAIN_ID
+			? cancelBuildOnSignals(runtime, () => {
+					partialDeploy = true;
+				})
+			: () => undefined;
 
-	let newState;
+	// a throw anywhere below must not leave the SIGTERM hold and the signal listeners behind (detach is idempotent)
 	try {
-		newState = await cannonBuild(
-			runtime,
-			def,
-			oldDeployData && !wipe ? oldDeployData.state : {},
-			initialCtx,
-		);
-	} catch (buildErr: any) {
-		const dumpData = {
-			def: def.toJson(),
-			initialCtx,
-			oldState: oldDeployData?.state || null,
-			activeCtx: runtime.ctx,
-			error: _.pick(buildErr, Object.getOwnPropertyNames(buildErr)),
-		};
+		let newState;
+		try {
+			newState = await cannonBuild(
+				runtime,
+				def,
+				oldDeployData && !wipe ? oldDeployData.state : {},
+				initialCtx,
+			);
+		} catch (buildErr: any) {
+			const dumpData = {
+				def: def.toJson(),
+				initialCtx,
+				oldState: oldDeployData?.state || null,
+				activeCtx: runtime.ctx,
+				error: _.pick(buildErr, Object.getOwnPropertyNames(buildErr)),
+			};
 
-		const dumpFilePath = path.join(
-			cliSettings.cannonDirectory,
-			'dumps',
-			new Date().toISOString() + '.json',
-		);
+			const dumpFilePath = path.join(
+				cliSettings.cannonDirectory,
+				'dumps',
+				new Date().toISOString() + '.json',
+			);
 
-		await fs.mkdirp(path.dirname(dumpFilePath));
-		await fs.writeJson(dumpFilePath, dumpData, {
-			spaces: 2,
-		});
+			await fs.mkdirp(path.dirname(dumpFilePath));
+			await fs.writeJson(dumpFilePath, dumpData, {
+				spaces: 2,
+			});
 
-		const cliError = new Error(
-			`An error occured during build. A file with comprehensive information pertaining to this error has been written to ${dumpFilePath}. Please include this file when reporting an issue.`,
-		);
+			const cliError = new Error(
+				`An error occured during build. A file with comprehensive information pertaining to this error has been written to ${dumpFilePath}. Please include this file when reporting an issue.`,
+			);
 
-		throw mergeErrors(cliError, buildErr);
-	}
-
-	if (writeScript) {
-		await dump!.end();
-	}
-
-	const outputs = (await getOutputs(runtime, def, newState))!;
-
-	// save the state to ipfs
-	const miscUrl = await runtime.recordMisc();
-
-	const chainDef = def.toJson();
-
-	chainDef.version = pkgVersion;
-
-	const deployInfo = {
-		generator: `cannon cli ${pkg.version}`,
-		timestamp: Math.floor(Date.now() / 1000),
-		def: chainDef,
-		state: newState,
-		seq: oldDeployData?.seq ? oldDeployData.seq + 1 : 1,
-		track: oldDeployData?.track || Math.random().toString(36).substring(2, 15),
-		options: resolvedSettings,
-		status: partialDeploy ? 'partial' : 'complete',
-		meta: pkgInfo,
-		miscUrl: miscUrl || '',
-		chainId: runtime.chainId,
-	} satisfies DeploymentInfo;
-
-	if (miscUrl) {
-		const deployUrl = (await runtime.putDeploy(deployInfo)) as string;
-
-		const metadataCache: { [key: string]: string } = {};
-
-		if (!_.isEmpty(pkgInfo)) {
-			metadataCache.gitUrl = pkgInfo.gitUrl;
-			metadataCache.commitHash = pkgInfo.commitHash;
-			metadataCache.readme = pkgInfo.readme;
+			throw mergeErrors(cliError, buildErr);
 		}
 
-		// store metadata to /metadata_cache folder
-		const metadata = await saveToMetadataCache(
-			`${pkgName}_${pkgVersion}_${runtime.chainId}-${preset}`,
-			metadataCache,
-		);
+		if (writeScript) {
+			await dump!.end();
+		}
 
-		const metaUrl = await runtime.putBlob(metadata);
+		const outputs = (await getOutputs(runtime, def, newState))!;
 
-		// write upgrade-from info on-chain
-		if (stepsExecuted && !dryRun && !skipUpgradeRecord) {
-			for (let i = 0; i < 3; i++) {
-				try {
+		// save the state to ipfs
+		const miscUrl = await runtime.recordMisc();
+
+		const chainDef = def.toJson();
+
+		chainDef.version = pkgVersion;
+
+		const deployInfo = {
+			generator: `cannon cli ${pkg.version}`,
+			timestamp: Math.floor(Date.now() / 1000),
+			def: chainDef,
+			state: newState,
+			seq: oldDeployData?.seq ? oldDeployData.seq + 1 : 1,
+			track: oldDeployData?.track || Math.random().toString(36).substring(2, 15),
+			options: resolvedSettings,
+			status: partialDeploy ? 'partial' : 'complete',
+			meta: pkgInfo,
+			miscUrl: miscUrl || '',
+			chainId: runtime.chainId,
+		} satisfies DeploymentInfo;
+
+		if (miscUrl) {
+			const deployUrl = (await runtime.putDeploy(deployInfo)) as string;
+
+			const metadataCache: { [key: string]: string } = {};
+
+			if (!_.isEmpty(pkgInfo)) {
+				metadataCache.gitUrl = pkgInfo.gitUrl;
+				metadataCache.commitHash = pkgInfo.commitHash;
+				metadataCache.readme = pkgInfo.readme;
+			}
+
+			// store metadata to /metadata_cache folder
+			const metadata = await saveToMetadataCache(
+				`${pkgName}_${pkgVersion}_${runtime.chainId}-${preset}`,
+				metadataCache,
+			);
+
+			const metaUrl = await runtime.putBlob(metadata);
+
+			// write upgrade-from info on-chain
+			if (stepsExecuted && !dryRun && !skipUpgradeRecord) {
+				for (let i = 0; i < 3; i++) {
+					try {
+						logSpinner(
+							gray(
+								`Attesting that ${(await runtime.getDefaultSigner({})).address} deployed ${deployUrl} onchain...`,
+							),
+						);
+						await writeUpgradeFromInfo(runtime, packageReference, deployUrl);
+						break;
+					} catch (err) {
+						errorSpinner(err);
+						errorSpinner(red(`Failed to write upgrade record to on-chain state. Try ${i + 1}/3`));
+						if (i === 2) {
+							errorSpinner(
+								red(
+									bold(
+										`Failed to write state on-chain. The next time you upgrade your package, you should include the option --upgrade-from ${deployUrl}.`,
+									),
+								),
+							);
+						}
+					}
+				}
+			}
+
+			await resolver.publish(
+				[fullPackageRef, `${name}:latest@${preset}`],
+				runtime.chainId,
+				deployUrl!,
+				metaUrl!,
+			);
+
+			// detach the process handler
+			detachSignals();
+
+			if (partialDeploy) {
+				logSpinner(
+					yellowBright(
+						bold(
+							'\n\u26A0\uFE0F  Your deployment was not fully completed. Please inspect the issues listed above and resolve as necessary.',
+						),
+					),
+				);
+				logSpinner(
+					gray(
+						`Total Cost: ${viem.formatEther(totalCost)} ${nativeCurrencySymbol} (${totalGasUsed.toLocaleString()} gas)`,
+					),
+				);
+				logSpinner('');
+				logSpinner(
+					'- Rerunning the build command will attempt to execute skipped operations. It will not rerun executed operations. (To rerun executed operations, delete the partial build package generated by this run by adding the --wipe flag to the build command on the next run.)',
+				);
+				if (upgradeFrom) {
+					logSpinner(
+						bold('  Remove the --upgrade-from option to continue from the partial build.'),
+					);
+				}
+				logSpinner(`- Your partial deployment has been stored to ${deployUrl}`);
+				for (const line of partialBuildHint(fullPackageRef, deployUrl!)) logSpinner(line);
+			} else {
+				if (dryRun) {
 					logSpinner(
 						gray(
-							`Attesting that ${(await runtime.getDefaultSigner({})).address} deployed ${deployUrl} onchain...`,
+							`Estimated Total Cost: ${viem.formatEther(
+								totalCost,
+							)} ${nativeCurrencySymbol} (${totalGasUsed.toLocaleString()} gas)`,
 						),
 					);
-					await writeUpgradeFromInfo(runtime, packageReference, deployUrl);
-					break;
-				} catch (err) {
-					errorSpinner(err);
-					errorSpinner(red(`Failed to write upgrade record to on-chain state. Try ${i + 1}/3`));
-					if (i === 2) {
-						errorSpinner(
-							red(
-								bold(
-									`Failed to write state on-chain. The next time you upgrade your package, you should include the option --upgrade-from ${deployUrl}.`,
-								),
+					logSpinner(
+						bold(
+							`💥 ${fullPackageRef} would have been successfully built on ${chainName} (Chain ID: ${chainId})`,
+						),
+					);
+				} else {
+					if (chainId == 13370) {
+						logSpinner(bold(`💥 ${fullPackageRef} built for Cannon (Chain ID: ${chainId})`));
+						logSpinner(gray('This package can be run locally and cloned in cannonfiles.'));
+					} else {
+						logSpinner(bold(`💥 ${fullPackageRef} built on ${chainName} (Chain ID: ${chainId})`));
+						logSpinner(
+							gray(
+								`Total Cost: ${viem.formatEther(totalCost)} ${nativeCurrencySymbol} (${totalGasUsed.toLocaleString()} gas)`,
 							),
 						);
 					}
 				}
-			}
-		}
-
-		await resolver.publish(
-			[fullPackageRef, `${name}:latest@${preset}`],
-			runtime.chainId,
-			deployUrl!,
-			metaUrl!,
-		);
-
-		// detach the process handler
-		process.off('SIGINT', handler);
-		process.off('SIGTERM', handler);
-		process.off('SIGQUIT', handler);
-
-		if (partialDeploy) {
-			logSpinner(
-				yellowBright(
-					bold(
-						'\n\u26A0\uFE0F  Your deployment was not fully completed. Please inspect the issues listed above and resolve as necessary.',
-					),
-				),
-			);
-			logSpinner(
-				gray(
-					`Total Cost: ${viem.formatEther(totalCost)} ${nativeCurrencySymbol} (${totalGasUsed.toLocaleString()} gas)`,
-				),
-			);
-			logSpinner('');
-			logSpinner(
-				'- Rerunning the build command will attempt to execute skipped operations. It will not rerun executed operations. (To rerun executed operations, delete the partial build package generated by this run by adding the --wipe flag to the build command on the next run.)',
-			);
-			if (upgradeFrom) {
-				logSpinner(bold('  Remove the --upgrade-from option to continue from the partial build.'));
-			}
-			logSpinner(`- Your partial deployment has been stored to ${deployUrl}`);
-			for (const line of partialBuildHint(fullPackageRef, deployUrl!)) logSpinner(line);
-		} else {
-			if (dryRun) {
-				logSpinner(
-					gray(
-						`Estimated Total Cost: ${viem.formatEther(
-							totalCost,
-						)} ${nativeCurrencySymbol} (${totalGasUsed.toLocaleString()} gas)`,
-					),
-				);
-				logSpinner(
-					bold(
-						`💥 ${fullPackageRef} would have been successfully built on ${chainName} (Chain ID: ${chainId})`,
-					),
-				);
-			} else {
-				if (chainId == 13370) {
-					logSpinner(bold(`💥 ${fullPackageRef} built for Cannon (Chain ID: ${chainId})`));
-					logSpinner(gray('This package can be run locally and cloned in cannonfiles.'));
-				} else {
-					logSpinner(bold(`💥 ${fullPackageRef} built on ${chainName} (Chain ID: ${chainId})`));
-					logSpinner(
-						gray(
-							`Total Cost: ${viem.formatEther(totalCost)} ${nativeCurrencySymbol} (${totalGasUsed.toLocaleString()} gas)`,
-						),
-					);
-				}
-			}
-			logSpinner();
-			logSpinner(bold(`These JSON files have been added to ${cliSettings.cannonDirectory}`));
-			logSpinner(
-				table([
-					['Deployment Data', deployUrl],
-					['Package Code', miscUrl],
-					['Metadata', metaUrl],
-				]),
-			);
-
-			if (dryRun) {
-				logSpinner(bold('Inspect the deployment data'));
-				logSpinner(`> cannon inspect ${deployUrl}`);
 				logSpinner();
-				logSpinner(bold('Upload deployment data to IPFS'));
-				logSpinner(`> cannon pin ${deployUrl}`);
-			}
+				logSpinner(bold(`These JSON files have been added to ${cliSettings.cannonDirectory}`));
+				logSpinner(
+					table([
+						['Deployment Data', deployUrl],
+						['Package Code', miscUrl],
+						['Metadata', metaUrl],
+					]),
+				);
 
-			const isMainPreset = preset === PackageReference.DEFAULT_PRESET;
-
-			if (!dryRun) {
-				if (isMainPreset) {
-					logSpinner(bold(`Publish ${bold(`${packageRef}`)} to the registry`));
-					logSpinner(`> cannon publish ${packageRef} --chain-id ${chainId}`);
-				} else {
-					logSpinner(
-						bold(
-							`Publish ${bold(fullPackageRef)} to the registry and pin the IPFS data to ${filteredSettings.publishIpfsUrl}`,
-						),
-					);
-					logSpinner(`> cannon publish ${fullPackageRef} --chain-id ${chainId}`);
+				if (dryRun) {
+					logSpinner(bold('Inspect the deployment data'));
+					logSpinner(`> cannon inspect ${deployUrl}`);
+					logSpinner();
+					logSpinner(bold('Upload deployment data to IPFS'));
+					logSpinner(`> cannon pin ${deployUrl}`);
 				}
 
-				logSpinner('');
-				if (chainId == 13370) {
-					logSpinner(bold('Run this package'));
+				const isMainPreset = preset === PackageReference.DEFAULT_PRESET;
 
-					if (isMainPreset) logSpinner(`> cannon ${packageRef}`);
-					else logSpinner(`> cannon ${fullPackageRef}`);
-				} else {
-					logSpinner(bold('Verify contracts on Etherscan'));
-					logSpinner(`> cannon verify ${fullPackageRef} --chain-id ${chainId}`);
+				if (!dryRun) {
+					if (isMainPreset) {
+						logSpinner(bold(`Publish ${bold(`${packageRef}`)} to the registry`));
+						logSpinner(`> cannon publish ${packageRef} --chain-id ${chainId}`);
+					} else {
+						logSpinner(
+							bold(
+								`Publish ${bold(fullPackageRef)} to the registry and pin the IPFS data to ${filteredSettings.publishIpfsUrl}`,
+							),
+						);
+						logSpinner(`> cannon publish ${fullPackageRef} --chain-id ${chainId}`);
+					}
+
+					logSpinner('');
+					if (chainId == 13370) {
+						logSpinner(bold('Run this package'));
+
+						if (isMainPreset) logSpinner(`> cannon ${packageRef}`);
+						else logSpinner(`> cannon ${fullPackageRef}`);
+					} else {
+						logSpinner(bold('Verify contracts on Etherscan'));
+						logSpinner(`> cannon verify ${fullPackageRef} --chain-id ${chainId}`);
+					}
 				}
 			}
-		}
-	} else {
-		logSpinner(
-			bold(
-				yellow(
-					`Chain state could not be saved via ${runtime.loaders[
-						runtime.defaultLoaderScheme
-					].getLabel()}. Try a writable endpoint by setting ipfsUrl through \`cannon setup\`.`,
+		} else {
+			logSpinner(
+				bold(
+					yellow(
+						`Chain state could not be saved via ${runtime.loaders[
+							runtime.defaultLoaderScheme
+						].getLabel()}. Try a writable endpoint by setting ipfsUrl through \`cannon setup\`.`,
+					),
 				),
-			),
-		);
+			);
+		}
+
+		if (!stepsExecuted) {
+			logSpinner(bold('\nNo operations were executed during the build.'));
+		}
+
+		logSpinner('');
+
+		provider = provider.extend(traceActions(outputs) as any);
+
+		return { outputs, provider, runtime, deployInfo };
+	} finally {
+		detachSignals();
 	}
-
-	if (!stepsExecuted) {
-		logSpinner(bold('\nNo operations were executed during the build.'));
-	}
-
-	logSpinner('');
-
-	provider = provider.extend(traceActions(outputs) as any);
-
-	return { outputs, provider, runtime, deployInfo };
 }

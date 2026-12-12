@@ -17,6 +17,7 @@ import { plan } from '../plan';
 import { toJson } from '../plan/report';
 import { exitCodeOf } from '../plan/rows';
 import { resolveCliSettings } from '../../settings';
+import * as consoleModule from '../../util/console';
 import flowFixture from '../plan/__fixtures__/SafeFlowFixture.json';
 import {
 	FIXTURE_ACCOUNT,
@@ -89,7 +90,7 @@ describe('cannon alter import-safe: a partial build, the Safe and the timelock e
 		return { url, info: (await runtime.readBlob(url)) as DeploymentInfo };
 	};
 
-	const cannonBuild = () =>
+	const cannonBuild = (extra: Partial<Parameters<typeof build>[0]> = {}) =>
 		build({
 			provider: clients.pub,
 			def: new ChainDefinition(rawDef),
@@ -107,6 +108,7 @@ describe('cannon alter import-safe: a partial build, the Safe and the timelock e
 			plugins: false,
 			registryPriority: 'offline',
 			rpcUrl: flow.live.url,
+			...extra,
 		});
 
 	const runPlan = async () =>
@@ -398,6 +400,55 @@ describe('cannon alter import-safe: a partial build, the Safe and the timelock e
 			expect(lines.some((l) => l.startsWith('imported: batch'))).toBe(false);
 			const { info } = await readRecord();
 			expect(info.state['invoke.byOwner']).toBeDefined();
+		}, 120_000);
+	});
+
+	describe('build() and the SIGTERM hold', () => {
+		// the real hold, with the release it hands out recorded
+		const spyHold = () => {
+			const real = consoleModule.holdSigtermExit;
+			const releases: jest.Mock[] = [];
+			const hold = jest.spyOn(consoleModule, 'holdSigtermExit').mockImplementation(() => {
+				const release = jest.fn(real());
+				releases.push(release);
+				return release;
+			});
+			return { hold, releases };
+		};
+
+		it('a live build takes the hold once and releases it', async () => {
+			const { hold, releases } = spyHold();
+			const listeners = process.listenerCount('SIGTERM');
+			await cannonBuild();
+			expect(hold).toHaveBeenCalledTimes(1);
+			expect(releases).toHaveLength(1);
+			expect(releases[0]).toHaveBeenCalledTimes(1);
+			expect(process.listenerCount('SIGTERM')).toBe(listeners);
+		}, 120_000);
+
+		it('a dry-run build takes no hold and adds no signal listener', async () => {
+			const { hold } = spyHold();
+			const listeners = process.listenerCount('SIGTERM');
+			const during: number[] = [];
+			jest.spyOn(ChainBuilderRuntime.prototype, 'recordMisc').mockImplementationOnce(async () => {
+				during.push(process.listenerCount('SIGTERM'));
+				return '';
+			});
+			await cannonBuild({ dryRun: true });
+			expect(during).toEqual([listeners]);
+			expect(hold).not.toHaveBeenCalled();
+		}, 120_000);
+
+		it('a live build that throws releases the hold and its signal listeners', async () => {
+			const { hold, releases } = spyHold();
+			const listeners = process.listenerCount('SIGTERM');
+			jest
+				.spyOn(ChainBuilderRuntime.prototype, 'recordMisc')
+				.mockRejectedValueOnce(new Error('the misc record could not be written'));
+			await expect(cannonBuild()).rejects.toThrow('the misc record could not be written');
+			expect(hold).toHaveBeenCalledTimes(1);
+			expect(releases[0]).toHaveBeenCalledTimes(1);
+			expect(process.listenerCount('SIGTERM')).toBe(listeners);
 		}, 120_000);
 	});
 });

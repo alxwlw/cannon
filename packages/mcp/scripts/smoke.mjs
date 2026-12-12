@@ -125,6 +125,7 @@ const checks = [
 			assert.match(hash ?? '', /^0x[0-9a-fA-F]{64}$/, 'no deployTxnHash in the state');
 			const proxy = findAddress(state, 'Proxy');
 			assert.match(proxy ?? '', /^0x[0-9a-fA-F]{40}$/, 'no Proxy address in the state');
+			shared.hash = hash;
 			shared.proxy = proxy;
 		},
 	],
@@ -144,12 +145,30 @@ const checks = [
 		},
 	],
 	[
-		'cannon_trace',
+		'cannon_trace by transaction hash',
 		async () => {
 			const rpc = process.env.CANNON_RPC_URL;
 			assert.ok(rpc, 'CANNON_RPC_URL is not set');
-			// `cannon trace` by transaction hash fails on anvil inside the CLI (its rpc proxy gets an empty
-			// answer; alxwlw/cannon#41), so the call is traced by calldata, sent to the Proxy of the package
+			const result = await client.callTool(
+				{
+					name: 'cannon_trace',
+					arguments: { packageRef: REF, chainId: CHAIN_ID, data: shared.hash },
+				},
+				undefined,
+				CALL,
+			);
+			assert.notEqual(result.isError, true, text(result));
+			assert.notEqual(text(result).trim(), '');
+			assert.match(text(result), /Detected transaction hash/);
+			assert.ok(!text(result).includes(rpc), 'the RPC URL is not masked');
+		},
+	],
+	[
+		'cannon_trace by calldata',
+		async () => {
+			const rpc = process.env.CANNON_RPC_URL;
+			assert.ok(rpc, 'CANNON_RPC_URL is not set');
+			// traced by calldata, sent to the Proxy of the package: the only step that checks `to`
 			const data = execFileSync('cast', ['calldata', 'setCount(uint256)', '3'], {
 				encoding: 'utf8',
 			}).trim();
