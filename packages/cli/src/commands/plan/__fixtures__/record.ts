@@ -135,7 +135,8 @@ export function fixtureClients(
 	const transport = viem.http(rpcUrl);
 	return {
 		chain,
-		pub: viem.createPublicClient({ chain, transport, pollingInterval: 50 }),
+		// no head cache: a receipt wait can cache the pre-mining head, and the next getBlockNumber() would return it
+		pub: viem.createPublicClient({ chain, transport, pollingInterval: 50, cacheTime: 0 }),
 		wallet: viem.createWalletClient({
 			account: FIXTURE_ACCOUNT,
 			chain,
