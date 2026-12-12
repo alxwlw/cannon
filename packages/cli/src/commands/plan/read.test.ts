@@ -49,7 +49,13 @@ describe('createChainReader', () => {
 			transport: viem.http(url),
 			pollingInterval: 50,
 		});
-		pub = viem.createPublicClient({ chain, transport: viem.http(url), pollingInterval: 50 });
+		// cacheTime 0: a receipt wait can cache the head polled before anvil mined the block, and getBlockNumber returned it
+		pub = viem.createPublicClient({
+			chain,
+			transport: viem.http(url),
+			pollingInterval: 50,
+			cacheTime: 0,
+		});
 		deployHash = await wallet.deployContract({
 			abi,
 			bytecode: fixture.bytecode as viem.Hex,
