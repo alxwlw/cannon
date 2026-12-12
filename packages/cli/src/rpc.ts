@@ -185,35 +185,65 @@ export function getProvider(expectedAnvilInstance: ChildProcess): typeof anvilPr
 	}
 }
 
+type ProxyAnswer = { status: number; body: Record<string, unknown> };
+
+function rpcFailure(code: number, message: string): ProxyAnswer {
+	return { status: 400, body: { jsonrpc: '2.0', id: null, error: { code, message } } };
+}
+
+async function answerProxied(provider: viem.Client, reqJson: unknown): Promise<ProxyAnswer> {
+	if (!_.isPlainObject(reqJson)) return rpcFailure(-32600, 'Invalid Request');
+	const request = reqJson as { id?: unknown };
+	try {
+		const result = await provider.request(reqJson as any);
+		return { status: 200, body: { jsonrpc: '2.0', result, id: request.id } };
+	} catch (err) {
+		debug('got rpc error', err);
+		return { status: 400, body: { jsonrpc: '2.0', error: err, id: request.id } };
+	}
+}
+
+export function providerProxyHandler(
+	provider: viem.Client,
+): (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void> {
+	return async (req, res) => {
+		let answer: ProxyAnswer;
+		let batch: ProxyAnswer[] | null = null;
+		try {
+			let reqJson: unknown;
+			try {
+				reqJson = JSON.parse(await streamToString(req));
+			} catch (err: any) {
+				debug('unparsable request', req.method, req.url, req.headers['user-agent']);
+				throw Object.assign(new Error(String(err?.message ?? err)), { parseFailure: true });
+			}
+			if (Array.isArray(reqJson) && reqJson.length > 0) {
+				batch = await Promise.all(reqJson.map((one) => answerProxied(provider, one)));
+				answer = { status: 200, body: {} };
+			} else if (Array.isArray(reqJson)) {
+				answer = rpcFailure(-32600, 'Invalid Request');
+			} else {
+				answer = await answerProxied(provider, reqJson);
+			}
+		} catch (err: any) {
+			answer = err?.parseFailure
+				? rpcFailure(-32700, err.message)
+				: rpcFailure(-32603, String(err?.message ?? err));
+		}
+
+		try {
+			res.setHeader('Content-Type', 'application/json');
+			res.writeHead(answer.status);
+			res.end(JSON.stringify(batch ? batch.map((one) => one.body) : answer.body));
+		} catch (err) {
+			debug('could not answer', err);
+		}
+	};
+}
+
 export function createProviderProxy(provider: viem.Client): Promise<string> {
 	return new Promise((resolve) => {
-		const server = http.createServer(async (req: any, res: any) => {
-			res.setHeader('Content-Type', 'application/json');
-			const reqJson = JSON.parse(await streamToString(req));
-
-			try {
-				const proxiedResult = await provider.request(reqJson);
-
-				res.writeHead(200);
-				res.end(
-					JSON.stringify({
-						jsonrpc: '2.0',
-						result: proxiedResult,
-						id: reqJson.id,
-					}),
-				);
-			} catch (err) {
-				debug('got rpc error', err);
-				res.writeHead(400);
-				res.end(
-					JSON.stringify({
-						jsonrpc: '2.0',
-						error: err,
-						id: reqJson.id,
-					}),
-				);
-			}
-		});
+		const server = http.createServer(providerProxyHandler(provider));
 
 		server.on('listening', () => {
 			const addrInfo = server.address() as {
