@@ -1,4 +1,5 @@
 /* eslint-disable no-console */
+import os from 'node:os';
 import { createSpinner } from 'nanospinner';
 import { setBuilderLogger, type Logger } from '@usecannon/builder';
 
@@ -26,7 +27,25 @@ process.on('SIGINT', () => {
 	cleanupSpinner();
 	process.exit();
 });
-process.on('SIGTERM', cleanupSpinner);
+
+// While a holder (a live build that cancels on the signal) is open, SIGTERM only stops the spinner.
+let sigtermHolds = 0;
+
+export function holdSigtermExit(): () => void {
+	sigtermHolds++;
+	let released = false;
+	return () => {
+		if (released) return;
+		released = true;
+		sigtermHolds--;
+	};
+}
+
+process.on('SIGTERM', () => {
+	cleanupSpinner();
+	// process.exit, not a re-sent signal: death by signal emits no 'exit' event, and the anvil is killed there.
+	if (sigtermHolds === 0) process.exit(128 + os.constants.signals.SIGTERM);
+});
 
 export const log = console.log.bind(console);
 export const error = console.error.bind(console);

@@ -36,7 +36,7 @@ import {
 } from '../registry';
 import { resolveCliSettings } from '../settings';
 import { PackageSpecification } from '../types';
-import { logSpinner, warnSpinner, errorSpinner } from '../util/console';
+import { logSpinner, warnSpinner, errorSpinner, holdSigtermExit } from '../util/console';
 import { printBroadcastRetry } from '../util/broadcast-retry';
 import { hideApiKey } from '../util/provider';
 import { createWriteScript, WriteScriptFormat } from '../write-script/write';
@@ -81,6 +81,46 @@ export function partialBuildHint(packageRef: string, deployUrl: string): string[
 		`    cannon alter ${packageRef} import-safe <dir>/plan.json`,
 		`  and build again. See ${SAFE_DEPLOY_DOC}`,
 	];
+}
+
+// First signal cancels the build, the fifth ends the process; the hold keeps the default SIGTERM exit off.
+export function cancelBuildOnSignals(
+	runtime: Pick<ChainBuilderRuntime, 'isCancelled' | 'cancel'>,
+	onCancel: () => void,
+): () => void {
+	let ctrlcs = 0;
+	const handler = () => {
+		if (!runtime.isCancelled()) {
+			logSpinner('interrupt received, finishing current operation and cancelling...');
+			logSpinner('please be patient, or state loss may occur.');
+			onCancel();
+			runtime.cancel();
+		} else if (ctrlcs < 4) {
+			logSpinner(
+				'you really should not try to cancel the build unless you know what you are doing.',
+			);
+			logSpinner('continue pressing control-c to FORCE, and UNCLEANLY exit cannon');
+		} else {
+			logSpinner(
+				'exiting uncleanly. state loss may have occured. please DO NOT raise bug reports.',
+			);
+			process.exit(1234);
+		}
+		ctrlcs++;
+	};
+	const release = holdSigtermExit();
+	process.on('SIGINT', handler);
+	process.on('SIGTERM', handler);
+	process.on('SIGQUIT', handler);
+	let detached = false;
+	return () => {
+		if (detached) return;
+		detached = true;
+		process.off('SIGINT', handler);
+		process.off('SIGTERM', handler);
+		process.off('SIGQUIT', handler);
+		release();
+	};
 }
 
 export async function build({
@@ -415,32 +455,12 @@ export async function build({
 		logSpinner(gray(`${'  '.repeat(d)}    Downloading ${hash} via ${gateway}`)),
 	);
 
-	// attach control-c handler
-	let ctrlcs = 0;
-	const handler = () => {
-		if (!runtime.isCancelled()) {
-			logSpinner('interrupt received, finishing current operation and cancelling...');
-			logSpinner('please be patient, or state loss may occur.');
-			partialDeploy = true;
-			runtime.cancel();
-		} else if (ctrlcs < 4) {
-			logSpinner(
-				'you really should not try to cancel the build unless you know what you are doing.',
-			);
-			logSpinner('continue pressing control-c to FORCE, and UNCLEANLY exit cannon');
-		} else {
-			logSpinner(
-				'exiting uncleanly. state loss may have occured. please DO NOT raise bug reports.',
-			);
-			process.exit(1234);
-		}
-		ctrlcs++;
-	};
-	if (!dryRun && chainId != CANNON_CHAIN_ID) {
-		process.on('SIGINT', handler);
-		process.on('SIGTERM', handler);
-		process.on('SIGQUIT', handler);
-	}
+	const detachSignals =
+		!dryRun && chainId != CANNON_CHAIN_ID
+			? cancelBuildOnSignals(runtime, () => {
+					partialDeploy = true;
+				})
+			: () => {};
 
 	let newState;
 	try {
@@ -558,9 +578,7 @@ export async function build({
 		);
 
 		// detach the process handler
-		process.off('SIGINT', handler);
-		process.off('SIGTERM', handler);
-		process.off('SIGQUIT', handler);
+		detachSignals();
 
 		if (partialDeploy) {
 			logSpinner(
