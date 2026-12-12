@@ -3,6 +3,11 @@
 const mode = process.argv[2];
 const out = (line: string) => process.stdout.write(line + '\n');
 
+// The runner holds our stdin open. When it ends (the runner is gone), leave through process.exit, so the exit hooks
+// run (the anvil of runRpc is killed there).
+process.stdin.on('end', () => process.exit(3));
+process.stdin.resume();
+
 async function main() {
 	if (mode === 'idle') {
 		await import('../../src/util/console');

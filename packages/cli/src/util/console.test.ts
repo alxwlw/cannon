@@ -12,19 +12,19 @@ type Fixture = {
 };
 
 const alive: ChildProcess[] = [];
-const anvilPids: number[] = [];
+const strayPids: number[] = [];
 
-function start(mode: 'idle' | 'anvil' | 'build'): Fixture {
-	const child = spawn(process.execPath, ['-r', 'ts-node/register/transpile-only', FIXTURE, mode], {
-		stdio: ['ignore', 'pipe', 'inherit'],
-	});
+// stdin is a pipe the test holds open: the fixture exits when it ends, so a dead runner leaves no child behind.
+function launch(args: string[]): Fixture {
+	const child = spawn(process.execPath, args, { stdio: ['pipe', 'pipe', 'inherit'] });
 	alive.push(child);
 
 	const lines: string[] = [];
 	const waiters: (() => void)[] = [];
 	let buffered = '';
-	child.stdout!.on('data', (buf: Buffer) => {
-		buffered += buf.toString('utf8');
+	child.stdout!.setEncoding('utf8');
+	child.stdout!.on('data', (chunk: string) => {
+		buffered += chunk;
 		const parts = buffered.split('\n');
 		buffered = parts.pop()!;
 		lines.push(...parts);
@@ -74,6 +74,20 @@ function start(mode: 'idle' | 'anvil' | 'build'): Fixture {
 	return { child, line, exit: () => bounded(exited, EXIT_TIMEOUT, 'exit') };
 }
 
+function start(mode: 'idle' | 'anvil' | 'build'): Fixture {
+	return launch(['-r', 'ts-node/register/transpile-only', FIXTURE, mode]);
+}
+
+// A runner of the fixture that is killed without a chance to clean up: it spawns the fixture as start() does.
+const MIDDLE = `
+const { spawn } = require('node:child_process');
+const child = spawn(process.execPath, ['-r', 'ts-node/register/transpile-only', process.argv[1], 'idle'], {
+	stdio: ['pipe', 'inherit', 'inherit'],
+});
+console.log('child ' + child.pid);
+setInterval(() => undefined, 1000);
+`;
+
 async function goneWithin(pid: number, ms: number): Promise<boolean> {
 	const deadline = Date.now() + ms;
 	for (;;) {
@@ -94,13 +108,23 @@ describe('SIGTERM handling of the CLI', () => {
 		for (const child of alive.splice(0)) {
 			if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
 		}
-		for (const pid of anvilPids.splice(0)) {
+		for (const pid of strayPids.splice(0)) {
 			try {
 				process.kill(pid, 'SIGKILL');
 			} catch {
 				// already gone
 			}
 		}
+	});
+
+	it('a fixture whose runner is killed exits on its own', async () => {
+		const middle = launch(['-e', MIDDLE, FIXTURE]);
+		const fixturePid = Number((await middle.line(/^child (\d+)$/))[1]);
+		strayPids.push(fixturePid);
+		await middle.line(/^ready$/);
+		process.kill(fixturePid, 0);
+		middle.child.kill('SIGKILL');
+		expect(await goneWithin(fixturePid, 5000)).toBe(true);
 	});
 
 	it('exits with 143 on SIGTERM', async () => {
@@ -113,7 +137,7 @@ describe('SIGTERM handling of the CLI', () => {
 	it('kills the anvil of runRpc on SIGTERM', async () => {
 		const f = start('anvil');
 		const anvilPid = Number((await f.line(/^ready (\d+)$/))[1]);
-		anvilPids.push(anvilPid);
+		strayPids.push(anvilPid);
 		f.child.kill('SIGTERM');
 		expect(await f.exit()).toEqual({ code: 143, signal: null });
 		expect(await goneWithin(anvilPid, 5000)).toBe(true);
