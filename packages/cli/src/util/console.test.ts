@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 
-const FIXTURE = path.resolve(__dirname, '../../test/fixtures/sigterm.ts');
+const FIXTURE = path.resolve(__dirname, '../../test/fixtures/signals.ts');
 const LINE_TIMEOUT = 30_000;
 const EXIT_TIMEOUT = 10_000;
 

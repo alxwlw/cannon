@@ -1,4 +1,4 @@
-// Child process for console.test.ts: loads the code whose SIGTERM listener is under test and
+// Child process for console.test.ts: loads the code whose SIGINT and SIGTERM listeners are under test and
 // reports through stdout lines. Mode is argv[2]: idle | anvil | build.
 const mode = process.argv[2];
 const out = (line: string) => process.stdout.write(line + '\n');

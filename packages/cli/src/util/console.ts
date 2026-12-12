@@ -29,22 +29,22 @@ process.on('SIGINT', () => {
 });
 
 // While a holder (a live build that cancels on the signal) is open, SIGTERM only stops the spinner.
-let sigtermHolds = 0;
+let signalHolds = 0;
 
-export function holdSigtermExit(): () => void {
-	sigtermHolds++;
+export function holdSignalExit(): () => void {
+	signalHolds++;
 	let released = false;
 	return () => {
 		if (released) return;
 		released = true;
-		sigtermHolds--;
+		signalHolds--;
 	};
 }
 
 process.on('SIGTERM', () => {
 	cleanupSpinner();
 	// process.exit, not a re-sent signal: death by signal emits no 'exit' event, and the anvil is killed there.
-	if (sigtermHolds === 0) process.exit(128 + os.constants.signals.SIGTERM);
+	if (signalHolds === 0) process.exit(128 + os.constants.signals.SIGTERM);
 });
 
 export const log = console.log.bind(console);

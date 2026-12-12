@@ -403,12 +403,12 @@ describe('cannon alter import-safe: a partial build, the Safe and the timelock e
 		}, 120_000);
 	});
 
-	describe('build() and the SIGTERM hold', () => {
+	describe('build() and the signal hold', () => {
 		// the real hold, with the release it hands out recorded
 		const spyHold = () => {
-			const real = consoleModule.holdSigtermExit;
+			const real = consoleModule.holdSignalExit;
 			const releases: jest.Mock[] = [];
-			const hold = jest.spyOn(consoleModule, 'holdSigtermExit').mockImplementation(() => {
+			const hold = jest.spyOn(consoleModule, 'holdSignalExit').mockImplementation(() => {
 				const release = jest.fn(real());
 				releases.push(release);
 				return release;
