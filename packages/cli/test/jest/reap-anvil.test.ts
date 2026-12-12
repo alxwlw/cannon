@@ -87,8 +87,9 @@ describe('reapMarkedAnvils', () => {
 		const markerA = marker('a');
 		const markerB = marker('b');
 		const a = await startAnvil(markerA);
-		const b = await startAnvil(markerB);
+		let b: ChildProcess | undefined;
 		try {
+			b = await startAnvil(markerB);
 			const gone = exited(a);
 			expect(await reapMarkedAnvils(markerA)).toEqual([a.pid]);
 			const { code, signal } = await gone;
@@ -96,7 +97,7 @@ describe('reapMarkedAnvils', () => {
 			expect(code === 0 || signal === 'SIGTERM').toBe(true);
 			expect(isAlive(b.pid!)).toBe(true);
 		} finally {
-			await killAll(a, b);
+			await killAll(...(b ? [a, b] : [a]));
 		}
 	});
 
@@ -108,7 +109,8 @@ describe('reapMarkedAnvils', () => {
 			await symlink('/bin/sh', path.join(dir, 'anvil'));
 			child = spawn(
 				path.join(dir, 'anvil'),
-				['-c', "trap '' TERM; echo ready; while :; do sleep 1; done"],
+				// bounded (about two minutes): if the runner dies inside the test, the child ends by itself
+				['-c', "trap '' TERM; echo ready; for i in $(seq 120); do sleep 1; done"],
 				{ env: { ...process.env, [RUN_MARKER_ENV]: runMarker } },
 			);
 			const started = child;
