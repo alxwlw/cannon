@@ -460,7 +460,7 @@ export async function build({
 			? cancelBuildOnSignals(runtime, () => {
 					partialDeploy = true;
 				})
-			: () => {};
+			: () => undefined;
 
 	let newState;
 	try {
