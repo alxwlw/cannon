@@ -1,5 +1,6 @@
 module.exports = {
-	roots: ['<rootDir>/src'],
+	roots: ['<rootDir>/src', '<rootDir>/test/jest'],
+	testEnvironment: '<rootDir>/test/jest/environment.js',
 	transform: {
 		'^.+\\.tsx?$': 'ts-jest',
 	},
