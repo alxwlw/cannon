@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtemp, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { reapMarkedAnvils, RUN_MARKER_ENV } from './reap-anvil';
@@ -54,6 +54,24 @@ async function killAll(...children: ChildProcess[]) {
 }
 
 describe('reapMarkedAnvils', () => {
+	it('finds nothing for an empty or missing marker even where a process has an empty one', async () => {
+		const procRoot = await mkdtemp(path.join(tmpdir(), 'reap-proc-'));
+		try {
+			// above pid_max (4194304): no real process has this pid, a kill reaches nothing (ESRCH)
+			const dir = path.join(procRoot, '999999999');
+			await mkdir(dir);
+			await writeFile(path.join(dir, 'comm'), 'anvil\n');
+			await writeFile(path.join(dir, 'environ'), `PATH=/bin\0${RUN_MARKER_ENV}=\0`);
+			expect(await reapMarkedAnvils('', { procRoot })).toEqual([]);
+			expect(await reapMarkedAnvils(undefined, { procRoot })).toEqual([]);
+			// positive control: the same tree is read when the marker is not empty
+			await writeFile(path.join(dir, 'environ'), `${RUN_MARKER_ENV}=m1\0`);
+			expect(await reapMarkedAnvils('m1', { procRoot, graceMs: 0 })).toEqual([999999999]);
+		} finally {
+			await rm(procRoot, { recursive: true, force: true });
+		}
+	});
+
 	linuxIt('does nothing without a marker', async () => {
 		const child = await startAnvil(marker('a'));
 		try {
