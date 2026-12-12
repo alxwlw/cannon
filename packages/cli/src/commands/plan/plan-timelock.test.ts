@@ -126,8 +126,11 @@ describe('cannon plan --safe --timelock on a Safe 1.4.1 2-of-3 and a TimelockCon
 	}, 180_000);
 
 	afterAll(async () => {
-		if (tmp) await fs.rm(tmp, { recursive: true, force: true });
-		await live?.stop();
+		try {
+			await live?.stop();
+		} finally {
+			if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+		}
 	}, 60_000);
 
 	afterEach(() => {

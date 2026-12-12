@@ -87,8 +87,11 @@ describe('cannon plan --safe --timelock: what plan() passes from the record', ()
 	}, 180_000);
 
 	afterAll(async () => {
-		if (tmp) await fs.rm(tmp, { recursive: true, force: true });
-		await live?.stop();
+		try {
+			await live?.stop();
+		} finally {
+			if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+		}
 	}, 60_000);
 
 	it('the salt of a step already in the record comes from the record state, and a complete record has no warning', async () => {

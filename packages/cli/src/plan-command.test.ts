@@ -126,8 +126,11 @@ describe('cannon plan command', () => {
 			if (envBefore[k] === undefined) delete process.env[k];
 			else process.env[k] = envBefore[k];
 		}
-		if (tmp) await fs.rm(tmp, { recursive: true, force: true });
-		await node?.stop();
+		try {
+			await node?.stop();
+		} finally {
+			if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+		}
 		// after the node is gone the providers fail and re-arm: whatever they arm from now on is unref'd as it is created (the
 		// wrapper stays: the test environment is dropped with the file)
 		tornDown = true;

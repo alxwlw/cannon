@@ -51,11 +51,14 @@ describe('plan() orchestration', () => {
 	});
 
 	afterAll(async () => {
-		if (tmp) await fs.rm(tmp, { recursive: true, force: true });
-		if (!node) return;
-		const exited = new Promise((resolve) => node.once('exit', resolve));
-		node.kill('SIGTERM');
-		await exited;
+		try {
+			if (!node) return;
+			const exited = new Promise((resolve) => node.once('exit', resolve));
+			node.kill('SIGTERM');
+			await exited;
+		} finally {
+			if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+		}
 	}, 60_000);
 
 	it('an untouched record: exit 0, no pending without a cannonfile', async () => {

@@ -47,8 +47,11 @@ describe('plan() on a Safe of the chain', () => {
 	let lurl: string;
 
 	afterAll(async () => {
-		if (tmp) await fs.rm(tmp, { recursive: true, force: true });
-		await live?.stop();
+		try {
+			await live?.stop();
+		} finally {
+			if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+		}
 	}, 60_000);
 
 	beforeAll(async () => {
