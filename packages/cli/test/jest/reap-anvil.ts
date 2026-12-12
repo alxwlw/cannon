@@ -53,7 +53,12 @@ export async function reapMarkedAnvils(
 	let entries: string[];
 	try {
 		entries = await readdir(procRoot);
-	} catch {
+	} catch (e) {
+		const code = (e as NodeJS.ErrnoException)?.code;
+		// no /proc on this host is the expected case; anything else must not look like "nothing leaked"
+		if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+			process.stderr.write(`reap-anvil: cannot list ${procRoot}: ${code ?? String(e)}\n`);
+		}
 		return [];
 	}
 

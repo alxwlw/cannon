@@ -125,8 +125,32 @@ describe('reapMarkedAnvils', () => {
 		}
 	});
 
-	it('returns nothing where there is no /proc', async () => {
+	it('returns nothing where there is no /proc, and says nothing', async () => {
 		const missing = path.join(tmpdir(), `no-proc-${process.pid}-${Date.now()}`);
-		expect(await reapMarkedAnvils('x', { procRoot: missing })).toEqual([]);
+		const write = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+		try {
+			expect(await reapMarkedAnvils('x', { procRoot: missing })).toEqual([]);
+			expect(write).not.toHaveBeenCalled();
+		} finally {
+			write.mockRestore();
+		}
+	});
+
+	it('names the root and the code on stderr when the scan cannot list it, and still returns nothing', async () => {
+		const dir = await mkdtemp(path.join(tmpdir(), 'reap-loop-'));
+		const write = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+		try {
+			// a symlink to itself: readdir fails with ELOOP, also as root
+			const loop = path.join(dir, 'loop');
+			await symlink(loop, loop);
+			expect(await reapMarkedAnvils('x', { procRoot: loop })).toEqual([]);
+			const lines = write.mock.calls.map((c) => String(c[0]));
+			expect(lines).toHaveLength(1);
+			expect(lines[0]).toContain(loop);
+			expect(lines[0]).toContain('ELOOP');
+		} finally {
+			write.mockRestore();
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 });
