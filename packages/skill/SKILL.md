@@ -71,7 +71,7 @@ Before using this skill, ensure these tools are installed:
 
 - **Node.js 22+** and **pnpm** - `npm install -g pnpm`
 - **Foundry** (forge, anvil, cast) - `curl -L https://foundry.paradigm.xyz | bash && foundryup`
-- **Cannon CLI** - `pnpm add -g @alxwlw/cannon-cli@nonce` (the binary is still `cannon`)
+- **Cannon CLI** - `pnpm add -g @alxwlw/cannon-cli` (the binary is still `cannon`)
 
 Verify installation:
 

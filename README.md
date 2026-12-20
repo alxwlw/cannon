@@ -9,7 +9,7 @@ This is the monorepo for Cannon. If you're just interested in using the project,
 For more information, please see documentation in the modules listed below:
 
 - [`api`](packages/api): Backend for the website.
-- [`cli`](packages/cli): The command-line interface. Run `npx @usecannon/cli --help` for usage information.
+- [`cli`](packages/cli): The command-line interface. Run `npx @alxwlw/cannon-cli --help` for usage information.
 - [`builder`](packages/builder): Builds chain data from cannonfiles. (This is used by the CLI.)
 - [`hardhat-cannon`](packages/hardhat-cannon): Code for the Hardhat plug-in, which wraps the CLI functionality with defaults pulled from a Hardhat project configuration.
 - [`indexer`](packages/indexer): Processes all data for cannon into a Redis database. Used on the website.
@@ -68,7 +68,13 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md)
 
 ### Publishing
 
-The fork publishes only `@alxwlw/cannon-builder` and `@alxwlw/cannon-cli`, with `scripts/publish-fork.sh` (`VERSION=2.26.1-nonce.N [TAG=nonce] [DRY_RUN=1] scripts/publish-fork.sh`). Only the repository owner publishes. The `pack` job of the `Test` workflow runs the script in a dry run on every pull request and checks the packed tarballs. The other workspace packages are not published by the fork.
+The fork publishes `@alxwlw/cannon-builder`, `@alxwlw/cannon-cli` and `@alxwlw/cannon-mcp` under one version of their own. The first one is `3.0.0`: the numbers up to `2.26.1` belong to `usecannon/cannon`, and `2.26.1-nonce.N` were the fork's releases before it.
+
+1. A change a user will notice ships with a changeset in the same pull request: `pnpm changeset --patch @usecannon/cli -m 'What changed.'` (or `--minor`, `--major`). Changesets names the packages as the workspace does.
+2. `pnpm run release:version` in a branch turns the waiting changesets into the next version and the changelogs of the three packages.
+3. After that pull request merges, the repository owner runs `scripts/publish-fork.sh` from the merged commit (`DRY_RUN=1` packs and publishes nothing). It publishes the version of the manifests under the dist-tag `latest`.
+
+`changeset publish` is not used: the script renames the packages on the way to npm. The `pack` job of the `Test` workflow runs the script in a dry run on every pull request and checks the packed tarballs. The other workspace packages are not published by the fork.
 
 ## License
 

@@ -276,7 +276,7 @@ runs `cannon plan` in a workflow, writes the report to the job summary and one p
 
 - `fail-on: drift` (the default) fails on a drift and on an error, and passes a `pending` run (exit `2` with only steps the cannonfile adds, changes or removes, or the record did not execute); `fail-on: any` fails on a pending run too.
 - Outcomes: `in-sync` (exit `0`), `pending`, `drift` (exit `2` with a drift, a conflicting orphan, a refused or unknown Safe signature, or no named reason), `error` (exit `1`, any other code, or `0` or `2` without a readable plan report; a flaky RPC is an `error`, not a drift) and `skipped` (empty `rpc-url` in a pull request from a fork).
-- `cli-version` is an exact version of `@alxwlw/cannon-cli` and has no default; the versions up to `2.26.1-nonce.4` have no `plan`, so until the next release use `cli-command` with a built CLI.
+- `cli-version` is an exact version of `@alxwlw/cannon-cli` and has no default; `plan` is in `3.0.0` and in `2.26.1-nonce.5`, not in older versions. `cli-command` runs a CLI built from a checkout instead.
 - Inputs, outputs, the table of outcomes and the limits: `.github/actions/cannon-plan/README.md`; a runnable example on anvil: `examples/plan-gate`.
 
 ### Hints module

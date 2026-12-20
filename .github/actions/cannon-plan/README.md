@@ -111,9 +111,8 @@ failed before cannon plan ran: see the run log". A pull request from a fork gets
 ## The version of the CLI
 
 - `cli-version` is an exact version of `@alxwlw/cannon-cli`, and has no default.
-- `cannon plan` is not in `2.26.1-nonce.4` (dist-tag `nonce`) or in `2.26.1-nonce.3` (`latest`). The first version with
-  `plan` is the next release of the fork. Until it is out, build the CLI of this repository and pass it as `cli-command`:
-  the job `anvil` of [`plan-gate.yml`](../../workflows/plan-gate.yml) does it with `actions/checkout`, `pnpm/action-setup`,
+- `cannon plan` is in `3.0.0` and in `2.26.1-nonce.5`, and not in the versions before them. To run an unreleased CLI,
+  build the CLI of this repository and pass it as `cli-command`: the job `anvil` of [`plan-gate.yml`](../../workflows/plan-gate.yml) does it with `actions/checkout`, `pnpm/action-setup`,
   `actions/setup-node` (with `cache: pnpm`), then `pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter @usecannon/mcp --filter hardhat-cannon --filter './examples/*'`
   and `pnpm build`, and passes `cli-command: node ${{ github.workspace }}/packages/cli/bin/cannon.js`.
 - `cli-command` is split on spaces only, with no quotes or escapes: `node /path/to/cannon.js` works, and a path with a

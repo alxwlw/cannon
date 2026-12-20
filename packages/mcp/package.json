@@ -1,6 +1,6 @@
 {
 	"name": "@usecannon/mcp",
-	"version": "2.26.1",
+	"version": "3.0.0",
 	"description": "Read-only MCP server for Cannon: plan, inspect, dry-run build, decode and trace",
 	"main": "dist/index.js",
 	"types": "dist/index.d.ts",

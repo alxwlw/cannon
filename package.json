@@ -14,6 +14,7 @@
 		"build:website": "pnpm run clean && pnpm -r --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/api --filter @usecannon/website run build",
 		"watch": "pnpm -r --parallel --filter @usecannon/builder --filter @usecannon/cli run watch",
 		"test": "pnpm -r --if-present --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter @usecannon/mcp --filter hardhat-cannon run test",
+		"release:version": "changeset version && pnpm install --lockfile-only",
 		"docgen-md": "pnpm -r --if-present run docgen"
 	},
 	"repository": {
@@ -22,6 +23,7 @@
 	},
 	"devDependencies": {
 		"@alxwlw/stack": "catalog:dev",
+		"@changesets/cli": "3.2.0",
 		"oxfmt": "catalog:dev",
 		"oxlint": "catalog:dev",
 		"oxlint-tsgolint": "catalog:dev",

@@ -5,7 +5,7 @@
 Use npm to install the CLI:
 
 ```bash
-npm i -g @usecannon/cli
+npm i -g @alxwlw/cannon-cli
 ```
 
 ## Run a Package
