@@ -185,7 +185,7 @@ export async function resolveCannonVersion(): Promise<string> {
 		return '';
 	}
 
-	const resolvedVersion = await execPromise('npm view @usecannon/cli version');
+	const resolvedVersion = await execPromise('npm view @alxwlw/cannon-cli version');
 
 	await fs.mkdirp(settings.cannonDirectory);
 	await fs.writeFile(versionFile, `${resolvedVersion}:${now}`);

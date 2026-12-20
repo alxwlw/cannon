@@ -1,0 +1,8 @@
+{
+	"$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
+	"changelog": "@changesets/cli/changelog",
+	"fixed": [["@usecannon/builder", "@usecannon/cli", "@usecannon/mcp"]],
+	"baseBranch": "dev",
+	"access": "public",
+	"privatePackages": { "version": false, "tag": false }
+}

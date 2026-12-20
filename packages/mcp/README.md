@@ -42,10 +42,10 @@ these are not open either: `--hints` (a hints module is arbitrary JavaScript), `
 
 ## Run it
 
-From npm (the package ships with the first release of the fork after this version; until then use a checkout):
+From npm:
 
 ```bash
-npx -y @alxwlw/cannon-mcp@nonce
+npx -y @alxwlw/cannon-mcp
 ```
 
 From a checkout of the fork, after `pnpm i`:
@@ -58,7 +58,7 @@ node packages/mcp/bin/cannon-mcp.js
 ### Claude Code
 
 ```bash
-claude mcp add cannon -e CANNON_RPC_URL=<url> -- npx -y @alxwlw/cannon-mcp@nonce
+claude mcp add cannon -e CANNON_RPC_URL=<url> -- npx -y @alxwlw/cannon-mcp
 ```
 
 A long `cannon_build_dry_run` or `cannon_trace` needs a larger tool timeout in the environment of Claude Code: set MCP_TOOL_TIMEOUT (in
@@ -73,7 +73,7 @@ Any client that starts a stdio server takes the same command in its mcpServers b
 	"mcpServers": {
 		"cannon": {
 			"command": "npx",
-			"args": ["-y", "@alxwlw/cannon-mcp@nonce"],
+			"args": ["-y", "@alxwlw/cannon-mcp"],
 			"env": { "CANNON_RPC_URL": "https://rpc.example" }
 		}
 	}

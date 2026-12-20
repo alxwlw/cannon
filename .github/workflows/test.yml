@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
-      PACK_REFERENCE_TAG: nonce # dist-tag of the published @alxwlw/cannon-{builder,cli} to compare the file roots with; mcp joins after its first release
+      PACK_REFERENCE_TAG: latest # dist-tag of the published @alxwlw/cannon-{builder,cli} to compare the file roots with; mcp is not compared (published: false in scripts/check-pack.mjs)
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
