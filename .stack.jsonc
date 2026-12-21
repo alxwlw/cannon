@@ -50,9 +50,5 @@
 			"file": "packages/safe-app-backend/Dockerfile",
 			"reason": "Upstream image that the fork neither builds nor publishes.",
 		},
-		{
-			"file": ".github/workflows/renovate.yml",
-			"reason": "The fork has no GitHub App Renovate secrets, so the canon workflow would fail; the exception goes once the owner adds them.",
-		},
 	],
 }

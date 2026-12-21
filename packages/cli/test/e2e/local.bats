@@ -8,6 +8,10 @@ setup_file() {
   load helpers/bats-helpers.sh
   _setup_file
 
+  # The default registry RPC key is shared and answers 429 late in the day, and the example
+  # builds do read the registry. A CANNON_SETTINGS already set by the caller wins.
+  export CANNON_SETTINGS="${CANNON_SETTINGS:-$(cat "$CANNON_REPO_DIR/packages/cli/test/e2e/config/public-registries.json")}"
+
   export CANNON="node $CANNON_REPO_DIR/packages/cli/bin/cannon.js"
 
   cd $CANNON_DIRECTORY
