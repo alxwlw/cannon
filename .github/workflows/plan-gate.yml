@@ -261,7 +261,7 @@ jobs:
             echo "clean plan: the router row is not in-sync"; failed=1
           fi
           # the pending plan names the invoke with the changed args under "Will change"
-          if ! sed -n '/^## Will change$/,/^## /p' "$PLAN_MD_PENDING" | grep -qx '| invoke.setGreeting | changed |'; then
+          if ! grep -qx '| invoke.setGreeting | changed |' < <(sed -n '/^## Will change$/,/^## /p' "$PLAN_MD_PENDING"); then
             echo "pending plan: no 'invoke.setGreeting | changed' row under Will change"; failed=1
           fi
           if [ -e /tmp/cannon-plan-injected ]; then
