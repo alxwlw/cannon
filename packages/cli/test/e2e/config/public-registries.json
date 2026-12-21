@@ -1,0 +1,16 @@
+{
+	"registries": [
+		{
+			"name": "OP Mainnet",
+			"chainId": 10,
+			"rpcUrl": ["https://mainnet.optimism.io"],
+			"address": "0x8E5C7EFC9636A6A0408A46BB7F617094B81e5dba"
+		},
+		{
+			"name": "Ethereum Mainnet",
+			"chainId": 1,
+			"rpcUrl": ["https://ethereum-rpc.publicnode.com"],
+			"address": "0x8E5C7EFC9636A6A0408A46BB7F617094B81e5dba"
+		}
+	]
+}
