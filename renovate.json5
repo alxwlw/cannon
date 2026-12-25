@@ -8,4 +8,28 @@
 		'github>alxwlw/stack//renovate/canon.json5#v1',
 		'github>alxwlw/stack//renovate/automerge.json5#v1',
 	],
+	packageRules: [
+		// First in the list, so a named group below overrides it.
+		{
+			description: 'npm minors that the automerge preset leaves to a person go in one group: apart, every open branch is rebuilt after each canon release (92 builds for 25 branches here in the week of 2026-12-18). Patches and minor devDependencies stay apart: they merge by themselves, and one member without automerge stops a whole group. Majors stay apart too',
+			matchManagers: ['npm'],
+			matchUpdateTypes: ['minor'],
+			matchDepTypes: ['!devDependencies'],
+			groupName: 'minor',
+		},
+		{
+			description: 'Minor devDependencies below version 1 do not automerge (a 0.x minor breaks compatibility): the same group',
+			matchManagers: ['npm'],
+			matchUpdateTypes: ['minor'],
+			matchDepTypes: ['devDependencies'],
+			matchCurrentVersion: '/^v?0\\./',
+			groupName: 'minor',
+		},
+		{
+			description: '@rainbow-me/rainbowkit 2.2.9 imports `baseAccount` from wagmi/connectors, and the installed wagmi 2.14 has no such export: `next build` of packages/website fails, while CI does not build the site and stays green. Drop this rule together with a wagmi that exports it',
+			matchManagers: ['npm'],
+			matchPackageNames: ['@rainbow-me/rainbowkit'],
+			allowedVersions: '<2.2.9',
+		},
+	],
 }
