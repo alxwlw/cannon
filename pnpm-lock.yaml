@@ -550,7 +550,7 @@ importers:
         version: 2.4.2
       semver:
         specifier: ^7.7.1
-        version: 7.8.3
+        version: 7.8.6
       table:
         specifier: ^6.9.0
         version: 6.9.0
@@ -14150,8 +14150,8 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
-  semver@7.8.3:
-    resolution: {integrity: sha512-wnilbGyMxzbY7dNOl7jpKbLSjcfeweJWU5j4+u5qW+6/wuGD9KzIGOyZnQVSBM9E7DtWaaH3CyHkppYrKYoxwg==}
+  semver@7.8.6:
+    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -17757,7 +17757,7 @@ snapshots:
       '@changesets/types': 7.1.0
       import-meta-resolve: 4.2.0
       jsonc-parser: 3.3.1
-      semver: 7.8.3
+      semver: 7.8.6
 
   '@changesets/assemble-release-plan@7.1.0':
     dependencies:
@@ -17765,7 +17765,7 @@ snapshots:
       '@changesets/get-dependents-graph': 3.0.1
       '@changesets/should-skip-package': 1.0.1
       '@changesets/types': 7.1.0
-      semver: 7.8.3
+      semver: 7.8.6
 
   '@changesets/changelog-git@1.0.1':
     dependencies:
@@ -17792,7 +17792,7 @@ snapshots:
       import-meta-resolve: 4.2.0
       launch-editor: 2.14.2
       package-manager-detector: 1.10.0
-      semver: 7.8.3
+      semver: 7.8.6
       tinyexec: 1.5.1
 
   '@changesets/config@4.1.0':
@@ -17813,7 +17813,7 @@ snapshots:
   '@changesets/get-dependents-graph@3.0.1':
     dependencies:
       '@changesets/types': 7.1.0
-      semver: 7.8.3
+      semver: 7.8.6
 
   '@changesets/git@4.0.2':
     dependencies:
@@ -18189,7 +18189,7 @@ snapshots:
       bluebird: 3.7.1
       debug: 4.4.3(supports-color@8.1.1)
       lodash: 4.17.21
-      semver: 7.8.3
+      semver: 7.8.6
       webpack: 5.94.0(esbuild@0.27.3)(uglify-js@3.19.2)
     transitivePeerDependencies:
       - supports-color
@@ -20064,7 +20064,7 @@ snapshots:
       '@ethereumjs/tx': 4.2.0
       '@types/debug': 4.1.12
       debug: 4.4.3(supports-color@8.1.1)
-      semver: 7.8.3
+      semver: 7.8.6
       superstruct: 1.0.4
     transitivePeerDependencies:
       - supports-color
@@ -20078,7 +20078,7 @@ snapshots:
       '@types/debug': 4.1.12
       debug: 4.4.3(supports-color@8.1.1)
       pony-cause: 2.1.11
-      semver: 7.8.3
+      semver: 7.8.6
       uuid: 9.0.1
     transitivePeerDependencies:
       - supports-color
@@ -20092,7 +20092,7 @@ snapshots:
       '@types/debug': 4.1.12
       debug: 4.4.3(supports-color@8.1.1)
       pony-cause: 2.1.11
-      semver: 7.8.3
+      semver: 7.8.6
       uuid: 9.0.1
     transitivePeerDependencies:
       - supports-color
@@ -20580,7 +20580,7 @@ snapshots:
       '@opentelemetry/instrumentation': 0.57.1(@opentelemetry/api@1.9.0)(supports-color@8.1.1)
       '@opentelemetry/semantic-conventions': 1.28.0
       forwarded-parse: 2.1.2
-      semver: 7.8.3
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -20713,7 +20713,7 @@ snapshots:
       '@types/shimmer': 1.2.0
       import-in-the-middle: 1.13.1
       require-in-the-middle: 7.5.2(supports-color@8.1.1)
-      semver: 7.8.3
+      semver: 7.8.6
       shimmer: 1.2.1
     transitivePeerDependencies:
       - supports-color
@@ -20725,7 +20725,7 @@ snapshots:
       '@types/shimmer': 1.2.0
       import-in-the-middle: 1.13.1
       require-in-the-middle: 7.5.2(supports-color@8.1.1)
-      semver: 7.8.3
+      semver: 7.8.6
       shimmer: 1.2.1
     transitivePeerDependencies:
       - supports-color
@@ -20737,7 +20737,7 @@ snapshots:
       '@types/shimmer': 1.2.0
       import-in-the-middle: 1.13.1
       require-in-the-middle: 7.5.2(supports-color@8.1.1)
-      semver: 7.8.3
+      semver: 7.8.6
       shimmer: 1.2.1
     transitivePeerDependencies:
       - supports-color
@@ -20825,7 +20825,7 @@ snapshots:
       '@opentelemetry/propagator-b3': 1.30.1(@opentelemetry/api@1.9.0)
       '@opentelemetry/propagator-jaeger': 1.30.1(@opentelemetry/api@1.9.0)
       '@opentelemetry/sdk-trace-base': 1.30.1(@opentelemetry/api@1.9.0)
-      semver: 7.8.3
+      semver: 7.8.6
 
   '@opentelemetry/semantic-conventions@1.13.0': {}
 
@@ -22177,7 +22177,7 @@ snapshots:
       '@ethersproject/solidity': 5.8.0
       '@safe-global/safe-deployments': 1.37.31
       ethereumjs-util: 7.1.5
-      semver: 7.8.3
+      semver: 7.8.6
       web3: 1.10.4(bufferutil@4.0.9)(supports-color@8.1.1)(utf-8-validate@5.0.10)
       web3-core: 1.10.4(supports-color@8.1.1)
       web3-utils: 1.10.4
@@ -22195,7 +22195,7 @@ snapshots:
       '@safe-global/safe-modules-deployments': 2.2.7
       '@safe-global/types-kit': 1.0.4(typescript@5.8.3)(zod@3.24.2)
       abitype: 1.0.8(typescript@5.8.3)(zod@3.24.2)
-      semver: 7.8.3
+      semver: 7.8.6
       viem: 2.30.1(bufferutil@4.0.9)(typescript@5.8.3)(utf-8-validate@5.0.10)(zod@3.24.2)
     optionalDependencies:
       '@noble/curves': 1.9.1
@@ -22232,7 +22232,7 @@ snapshots:
 
   '@safe-global/safe-deployments@1.37.31':
     dependencies:
-      semver: 7.8.3
+      semver: 7.8.6
 
   '@safe-global/safe-gateway-typescript-sdk@3.22.9': {}
 
@@ -23654,7 +23654,7 @@ snapshots:
       fast-glob: 3.3.3
       is-glob: 4.0.3
       minimatch: 9.0.5
-      semver: 7.8.3
+      semver: 7.8.6
       ts-api-utils: 2.1.0(typescript@5.8.3)
       typescript: 5.8.3
     transitivePeerDependencies:
@@ -23766,7 +23766,7 @@ snapshots:
       glob: 11.0.1
       lodash: 4.17.21
       prompts: 2.4.2
-      semver: 7.8.3
+      semver: 7.8.6
       table: 6.9.0
       tildify: 3.0.0
       untildify: 4.0.0
@@ -25142,7 +25142,7 @@ snapshots:
       ioredis: 5.6.0(supports-color@8.1.1)
       msgpackr: 1.11.2
       node-abort-controller: 3.1.1
-      semver: 7.8.3
+      semver: 7.8.6
       tslib: 2.8.1
       uuid: 9.0.1
     transitivePeerDependencies:
@@ -25888,7 +25888,7 @@ snapshots:
       process: 0.11.10
       proxy-from-env: 1.0.0
       request-progress: 3.0.0
-      semver: 7.8.3
+      semver: 7.8.6
       supports-color: 8.1.1
       tmp: 0.2.3
       tree-kill: 1.2.2
@@ -28992,7 +28992,7 @@ snapshots:
 
   is-bun-module@2.0.0:
     dependencies:
-      semver: 7.8.3
+      semver: 7.8.6
 
   is-callable@1.2.7: {}
 
@@ -29239,7 +29239,7 @@ snapshots:
       '@babel/parser': 7.27.0
       '@istanbuljs/schema': 0.1.3
       istanbul-lib-coverage: 3.2.2
-      semver: 7.8.3
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -29249,7 +29249,7 @@ snapshots:
       '@babel/parser': 7.27.0
       '@istanbuljs/schema': 0.1.3
       istanbul-lib-coverage: 3.2.2
-      semver: 7.8.3
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -29724,7 +29724,7 @@ snapshots:
       jest-util: 29.7.0
       natural-compare: 1.4.0
       pretty-format: 29.7.0
-      semver: 7.8.3
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -29749,7 +29749,7 @@ snapshots:
       jest-util: 29.7.0
       natural-compare: 1.4.0
       pretty-format: 29.7.0
-      semver: 7.8.3
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -29955,7 +29955,7 @@ snapshots:
       lodash.isstring: 4.0.1
       lodash.once: 4.1.1
       ms: 2.1.3
-      semver: 7.8.3
+      semver: 7.8.6
 
   jsprim@1.4.2:
     dependencies:
@@ -30302,7 +30302,7 @@ snapshots:
 
   make-dir@4.0.0:
     dependencies:
-      semver: 7.8.3
+      semver: 7.8.6
 
   make-error@1.3.6: {}
 
@@ -31828,7 +31828,7 @@ snapshots:
     dependencies:
       hosted-git-info: 4.1.0
       is-core-module: 2.16.1
-      semver: 7.8.3
+      semver: 7.8.6
       validate-npm-package-license: 3.0.4
 
   normalize-path@3.0.0: {}
@@ -31841,7 +31841,7 @@ snapshots:
     dependencies:
       hosted-git-info: 8.1.0
       proc-log: 5.0.0
-      semver: 7.8.3
+      semver: 7.8.6
       validate-npm-package-name: 6.0.0
 
   npm-run-path@4.0.1:
@@ -32204,7 +32204,7 @@ snapshots:
       got: 12.1.0
       registry-auth-token: 5.1.1
       registry-url: 6.0.1
-      semver: 7.8.3
+      semver: 7.8.6
 
   package-manager-detector@1.10.0: {}
 
@@ -32464,7 +32464,7 @@ snapshots:
     dependencies:
       '@solidity-parser/parser': 0.20.2
       prettier: 3.10.2
-      semver: 7.8.3
+      semver: 7.8.6
 
   prettier@2.8.8: {}
 
@@ -32903,7 +32903,7 @@ snapshots:
       lockfile: 1.0.4
       lodash.defaultsdeep: 4.6.1
       rimraf: 5.0.10
-      semver: 7.8.3
+      semver: 7.8.6
       tar: 6.2.1
       tmp: 0.2.3
       uuid: 8.3.2
@@ -33450,7 +33450,7 @@ snapshots:
     dependencies:
       lru-cache: 6.0.0
 
-  semver@7.8.3: {}
+  semver@7.8.6: {}
 
   send@0.19.0(supports-color@10.2.2):
     dependencies:
@@ -33646,7 +33646,7 @@ snapshots:
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
-      semver: 7.8.3
+      semver: 7.8.6
     optionalDependencies:
       '@img/sharp-darwin-arm64': 0.34.5
       '@img/sharp-darwin-x64': 0.34.5
@@ -33844,7 +33844,7 @@ snapshots:
       latest-version: 7.0.0
       lodash: 4.17.21
       pluralize: 8.0.0
-      semver: 7.8.3
+      semver: 7.8.6
       table: 6.9.0
       text-table: 0.2.0
     optionalDependencies:
@@ -33871,7 +33871,7 @@ snapshots:
       pify: 4.0.1
       recursive-readdir: 2.2.3
       sc-istanbul: 0.4.6
-      semver: 7.8.3
+      semver: 7.8.6
       shelljs: 0.8.5
       web3-utils: 1.10.4
 
@@ -33894,7 +33894,7 @@ snapshots:
       pify: 4.0.1
       recursive-readdir: 2.2.3
       sc-istanbul: 0.4.6
-      semver: 7.8.3
+      semver: 7.8.6
       shelljs: 0.8.5
       web3-utils: 1.10.4
 
@@ -34301,7 +34301,7 @@ snapshots:
       ora: 8.2.0
       prompts: 2.4.2
       read-yaml-file: 2.1.0
-      semver: 7.8.3
+      semver: 7.8.6
       tightrope: 0.2.0
       ts-toolbelt: 9.6.0
     transitivePeerDependencies:
@@ -34575,7 +34575,7 @@ snapshots:
       json5: 2.2.3
       lodash.memoize: 4.1.2
       make-error: 1.3.6
-      semver: 7.8.3
+      semver: 7.8.6
       type-fest: 4.39.1
       typescript: 5.8.3
       yargs-parser: 21.1.1
@@ -34596,7 +34596,7 @@ snapshots:
       json5: 2.2.3
       lodash.memoize: 4.1.2
       make-error: 1.3.6
-      semver: 7.8.3
+      semver: 7.8.6
       type-fest: 4.39.1
       typescript: 5.8.3
       yargs-parser: 21.1.1
