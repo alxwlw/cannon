@@ -24,7 +24,7 @@
 		{
 			"catalog": "dev",
 			"name": "vitest",
-			"reason": "Only packages/repo and packages/website use vitest 2, both upstream code outside the fork zone.",
+			"reason": "Only packages/repo and packages/website use vitest 4, both upstream code outside the fork zone.",
 		},
 		{
 			"file": "docker/api.Dockerfile",
