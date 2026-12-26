@@ -1,0 +1,33 @@
+$schema: 'https://moonrepo.dev/schemas/project.json'
+
+layer: 'configuration'
+
+tasks:
+  # Two tasks behind one name: when one of them fails, the other still runs and reports under
+  # `moon exec --on-failure continue`, which the local gate and the shared gates workflow pass.
+  lint:
+    deps: ['~:lint-js', '~:lint-sol']
+
+  lint-js:
+    command: 'pnpm lint:js'
+    options:
+      # oxlint runs type-aware and reads the types of the sibling packages from their dist/. moon leaves
+      # what git ignores out of the hash, so a cached answer could predate the build.
+      cache: false
+
+  lint-sol:
+    command: 'pnpm lint:sol'
+    inputs: ['**/*']
+
+  format:
+    command: 'pnpm format:check'
+    inputs: ['**/*']
+
+  # The Node major is checked here and not in a workflow step, which could see another Node than the
+  # task does: moon takes it through proto.
+  test:
+    script: 'pnpm exec node scripts/check-node-major.mjs && node --test scripts/check-node-major.test.mjs && pnpm test'
+    options:
+      cache: false
+      # moon may hold the output of a task until it ends; a hung or killed run must show how far it got.
+      outputStyle: 'stream'

@@ -11,11 +11,9 @@
 		{ "name": "hardhat-cannon", "path": "packages/hardhat-cannon" }
 	],
 	"workspace": [
-		"pnpm lint:js",
-		"pnpm lint:sol",
-		"pnpm format:check",
+		"moon exec --on-failure continue root:lint root:format",
 		"PROTO_TRUSTED_PATHS=\"$PWD\" pnpm exec stack check",
-		"node --test 'scripts/check-pack*.test.mjs'",
+		"node --test 'scripts/check-*.test.mjs'",
 		"node --test '.github/actions/cannon-plan/*.test.mjs'",
 		"~/.claude/skills/review-task/scripts/cite-check \"$(git merge-base HEAD origin/dev)\""
 	],

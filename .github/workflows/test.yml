@@ -28,13 +28,15 @@ jobs:
         include:
           - node: '26'
             experimental: true
+    env:
+      # proto takes the Node version from here, both for `proto install` in the setup action and for the
+      # shims that moon puts first in PATH; setup-node has no effect on a moon task.
+      PROTO_NODE_VERSION: ${{ matrix.node }}
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: alxwlw/stack/.github/actions/setup@v1
         with:
-          cache: pnpm
-          node-version: ${{ matrix.node }}
+          install: 'false' # only the fork zone is installed, below
 
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
@@ -45,7 +47,12 @@ jobs:
       - run: |
           pnpm i --frozen-lockfile --filter @usecannon/builder --filter @usecannon/cli --filter @usecannon/lsp --filter @usecannon/skill --filter @usecannon/registry --filter @usecannon/mcp --filter hardhat-cannon --filter './examples/*'
           pnpm build
-          pnpm test
+
+      # moon compares with the base branch, which a clone of one commit does not have: without --base and
+      # --head it fails on every pull request.
+      - run: moon run --base HEAD --head HEAD root:test
+        env:
+          EXPECTED_NODE_MAJOR: ${{ matrix.node }}
 
   e2e:
     name: e2e (node ${{ matrix.node }})
