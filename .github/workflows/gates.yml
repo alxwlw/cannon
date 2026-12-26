@@ -1,0 +1,22 @@
+# Runs the moon tasks `lint` and `format`. `test` runs as a matrix in test.yml. The fork has no type check
+# task of its own: the build does that. The shared workflow skips a draft pull request, so `types` needs
+# `ready_for_review`.
+name: gates
+on:
+  push:
+    branches: [main, alpha, dev]
+  pull_request:
+    branches: [main, alpha, dev]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  gates:
+    uses: alxwlw/stack/.github/workflows/gates.yml@v1
+    with:
+      absent: typecheck
+      elsewhere: test
