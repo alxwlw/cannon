@@ -74,6 +74,9 @@ jspm_packages/
 # nx cache folder
 .nx
 
+# moon cache folder
+.moon/cache
+
 .contentlayer
 
 # docker-compose data
