@@ -29,3 +29,5 @@ tasks:
     script: 'pnpm exec node scripts/check-node-major.mjs && node --test scripts/check-node-major.test.mjs && pnpm test'
     options:
       cache: false
+      # moon may hold the output of a task until it ends; a hung or killed run must show how far it got.
+      outputStyle: 'stream'
