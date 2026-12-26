@@ -41,3 +41,15 @@ test('a local run without an expected major passes', () => {
 	assert.equal(r.status, 0, r.stderr);
 	assert.equal(r.stdout, `node ${process.version}, no expected major\n`);
 });
+
+test('an empty expected major counts as none', () => {
+	const r = run({ EXPECTED_NODE_MAJOR: '', CI: 'true' });
+	assert.equal(r.status, 1);
+	assert.match(r.stderr, /EXPECTED_NODE_MAJOR is not set/);
+});
+
+test('a version range is not a major', () => {
+	const r = run({ EXPECTED_NODE_MAJOR: `${major}.x` });
+	assert.equal(r.status, 1);
+	assert.ok(r.stderr.includes(`${major}.x`), r.stderr);
+});

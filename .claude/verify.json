@@ -11,8 +11,7 @@
 		{ "name": "hardhat-cannon", "path": "packages/hardhat-cannon" }
 	],
 	"workspace": [
-		"moon run root:lint",
-		"moon run root:format",
+		"moon exec --on-failure continue root:lint root:format",
 		"PROTO_TRUSTED_PATHS=\"$PWD\" pnpm exec stack check",
 		"node --test 'scripts/check-*.test.mjs'",
 		"node --test '.github/actions/cannon-plan/*.test.mjs'",

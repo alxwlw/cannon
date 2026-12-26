@@ -3,7 +3,8 @@ $schema: 'https://moonrepo.dev/schemas/project.json'
 layer: 'configuration'
 
 tasks:
-  # Two tasks behind one name: when one of them fails, the other still runs and reports.
+  # Two tasks behind one name: when one of them fails, the other still runs and reports under
+  # `moon exec --on-failure continue`, which the local gate and the shared gates workflow pass.
   lint:
     deps: ['~:lint-js', '~:lint-sol']
 
