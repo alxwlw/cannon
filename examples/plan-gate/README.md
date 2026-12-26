@@ -18,7 +18,7 @@ The example needs no registry and no IPFS: the build is local and `cannon plan` 
 
 ## Run it by hand
 
-You need Foundry (`anvil`, `cast` and `forge`, the fork's CI pins `v1.10.0`), `jq` and a built CLI (`pnpm i` and `pnpm build`
+You need Foundry (`anvil`, `cast` and `forge`, the fork's CI pins `v1.11.0`), `jq` and a built CLI (`pnpm i` and `pnpm build`
 in the root of the repository). Run everything from `examples/plan-gate`, in one shell.
 
 Start anvil, and point the CLI at a clean directory and at an offline registry:
