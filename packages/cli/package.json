@@ -81,7 +81,7 @@
 		"debug": "^4.4.0",
 		"eth-provider": "^0.13.7",
 		"fs-extra": "^11.3.0",
-		"glob": "^11.0.1",
+		"glob": "^13.0.0",
 		"lodash": "^4.17.21",
 		"nanospinner": "^1.2.2",
 		"prompts": "^2.4.2",
