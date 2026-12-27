@@ -874,7 +874,7 @@ importers:
         version: 2.8.17
       '@types/expect':
         specifier: ^24.3.0
-        version: 24.3.0
+        version: 24.3.2
       '@types/express':
         specifier: ^4.17.21
         version: 4.17.21
@@ -7166,8 +7166,8 @@ packages:
   '@types/estree@1.0.8':
     resolution: {integrity: sha512-dWHzHa2WqEXI/O1E9OjrocMTKJl2mSrEolh1Iomrv6U+JuNwaHXsXx9bLu5gG7BUWFIN0skIQJQ/L1rIex4X6w==}
 
-  '@types/expect@24.3.0':
-    resolution: {integrity: sha512-aq5Z+YFBz5o2b6Sp1jigx5nsmoZMK5Ceurjwy6PZmRv7dEi1jLtkARfvB1ME+OXJUG+7TZUDcv3WoCr/aor6dQ==}
+  '@types/expect@24.3.2':
+    resolution: {integrity: sha512-5ev4tL5eBuX9wyC/SFHku1Sizyerg457LiwMgde3sq61TMHbnKjikzwsBLxLpFMflvKuWXfWVW0w3hZg4qml9w==}
     deprecated: This is a stub types definition. expect provides its own type definitions, so you do not need this installed.
 
   '@types/express-serve-static-core@4.19.5':
@@ -19410,7 +19410,7 @@ snapshots:
       '@ethersproject/base64': 5.7.0
       '@ethersproject/basex': 5.7.0
       '@ethersproject/bignumber': 5.8.0
-      '@ethersproject/bytes': 5.7.0
+      '@ethersproject/bytes': 5.8.0
       '@ethersproject/constants': 5.7.0
       '@ethersproject/hash': 5.7.0
       '@ethersproject/logger': 5.7.0
@@ -23712,7 +23712,7 @@ snapshots:
 
   '@types/estree@1.0.8': {}
 
-  '@types/expect@24.3.0':
+  '@types/expect@24.3.2':
     dependencies:
       expect: 29.7.0
 
@@ -35859,7 +35859,7 @@ snapshots:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
-      postcss: 8.5.23
+      postcss: 8.5.35
       rollup: 4.59.0
       tinyglobby: 0.2.17
     optionalDependencies:
