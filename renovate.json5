@@ -5,8 +5,8 @@
 	$schema: 'https://docs.renovatebot.com/renovate-schema.json',
 	extends: [
 		'config:recommended',
-		'github>alxwlw/stack//renovate/canon.json5#v1',
-		'github>alxwlw/stack//renovate/automerge.json5#v1',
+		'github>alxwlw/canon//renovate/canon.json5#v1',
+		'github>alxwlw/canon//renovate/automerge.json5#v1',
 	],
 	packageRules: [
 		// First in the list, so a named group below overrides it.
