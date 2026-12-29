@@ -184,8 +184,8 @@ settings:
 catalogs:
   dev:
     '@alxwlw/stack':
-      specifier: 1.29.0
-      version: 1.29.0
+      specifier: 1.29.1
+      version: 1.29.1
     oxfmt:
       specifier: 0.84.0
       version: 0.84.0
@@ -212,7 +212,7 @@ importers:
     devDependencies:
       '@alxwlw/stack':
         specifier: catalog:dev
-        version: 1.29.0(supports-color@10.2.2)
+        version: 1.29.1(supports-color@10.2.2)
       '@changesets/cli':
         specifier: 3.2.0
         version: 3.2.0
@@ -1052,7 +1052,7 @@ importers:
         version: 1.1.2(@types/react-dom@18.2.6)(@types/react@18.2.37)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@radix-ui/react-slot':
         specifier: ^1.1.2
-        version: 1.2.3(@types/react@18.2.37)(react@18.3.1)
+        version: 1.5.4(@types/react-dom@18.2.6)(@types/react@18.2.37)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@radix-ui/react-switch':
         specifier: ^1.1.3
         version: 1.1.3(@types/react-dom@18.2.6)(@types/react@18.2.37)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -1388,8 +1388,8 @@ packages:
     resolution: {integrity: sha512-xbuemra3HL7mM89Pac+brRQkQgyGcn7TvkPc0ilWMGoyJ/LpNl+Boe8e0dzir03Daxo0XwyMsyw7RxHfqokLCg==}
     hasBin: true
 
-  '@alxwlw/stack@1.29.0':
-    resolution: {integrity: sha512-2Ytw6xzH0eApsZj7LlBiOUjAYgR+6iLnZC/g2nzw4G23f18+jUcJBxnHCWpc7wyxFMQdg3B9QgtynznuWdtGDw==}
+  '@alxwlw/stack@1.29.1':
+    resolution: {integrity: sha512-YOzdvftYdchblfbSDmX06PcIRfnZKOmitLQ9PvlLEooGH3wahx5P+vtwCg9wg/uq1xEXFIXF/m3RkKS9eSp6CQ==}
     hasBin: true
 
   '@ampproject/remapping@2.3.0':
@@ -8410,10 +8410,6 @@ packages:
 
   brace-expansion@2.0.1:
     resolution: {integrity: sha512-XnAIvQ8eM+kC6aULx6wuQiwVsnzsi9d3WxzV3FpWTGA19F621kwdbsAcFKXgKUHZWsy+mY6iL1sHTxWEFCytDA==}
-
-  brace-expansion@5.1.2:
-    resolution: {integrity: sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw==}
-    engines: {node: 20 || >=22}
 
   brace-expansion@5.1.6:
     resolution: {integrity: sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw==}
@@ -16641,7 +16637,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@alxwlw/stack@1.29.0(supports-color@10.2.2)':
+  '@alxwlw/stack@1.29.1(supports-color@10.2.2)':
     dependencies:
       '@alxwlw/repo-rules': 1.28.0
       '@alxwlw/stack-engine': 1.28.0(supports-color@10.2.2)
@@ -19084,7 +19080,7 @@ snapshots:
   '@ethersproject/abi@5.4.0':
     dependencies:
       '@ethersproject/address': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/constants': 5.4.0
       '@ethersproject/hash': 5.4.0
@@ -19119,7 +19115,7 @@ snapshots:
 
   '@ethersproject/abstract-provider@5.4.0':
     dependencies:
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/logger': 5.4.0
       '@ethersproject/networks': 5.4.0
@@ -19150,7 +19146,7 @@ snapshots:
   '@ethersproject/abstract-signer@5.4.0':
     dependencies:
       '@ethersproject/abstract-provider': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/logger': 5.4.0
       '@ethersproject/properties': 5.4.0
@@ -19173,7 +19169,7 @@ snapshots:
 
   '@ethersproject/address@5.4.0':
     dependencies:
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/keccak256': 5.4.0
       '@ethersproject/logger': 5.4.0
@@ -19249,7 +19245,7 @@ snapshots:
 
   '@ethersproject/constants@5.4.0':
     dependencies:
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
 
   '@ethersproject/constants@5.7.0':
     dependencies:
@@ -19265,7 +19261,7 @@ snapshots:
       '@ethersproject/abstract-provider': 5.4.0
       '@ethersproject/abstract-signer': 5.4.0
       '@ethersproject/address': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/constants': 5.4.0
       '@ethersproject/logger': 5.4.0
@@ -19289,7 +19285,7 @@ snapshots:
     dependencies:
       '@ethersproject/abstract-signer': 5.4.0
       '@ethersproject/address': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/keccak256': 5.4.0
       '@ethersproject/logger': 5.4.0
@@ -19324,7 +19320,7 @@ snapshots:
     dependencies:
       '@ethersproject/abstract-signer': 5.4.0
       '@ethersproject/basex': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/logger': 5.4.0
       '@ethersproject/pbkdf2': 5.4.0
@@ -19443,7 +19439,7 @@ snapshots:
       '@ethersproject/abstract-signer': 5.4.0
       '@ethersproject/address': 5.4.0
       '@ethersproject/basex': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/constants': 5.4.0
       '@ethersproject/hash': 5.4.0
@@ -19470,7 +19466,7 @@ snapshots:
       '@ethersproject/base64': 5.7.0
       '@ethersproject/basex': 5.7.0
       '@ethersproject/bignumber': 5.8.0
-      '@ethersproject/bytes': 5.8.0
+      '@ethersproject/bytes': 5.7.0
       '@ethersproject/constants': 5.7.0
       '@ethersproject/hash': 5.7.0
       '@ethersproject/logger': 5.7.0
@@ -19560,7 +19556,7 @@ snapshots:
 
   '@ethersproject/solidity@5.4.0':
     dependencies:
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/keccak256': 5.4.0
       '@ethersproject/sha2': 5.4.0
@@ -19605,7 +19601,7 @@ snapshots:
   '@ethersproject/transactions@5.4.0':
     dependencies:
       '@ethersproject/address': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/constants': 5.4.0
       '@ethersproject/keccak256': 5.4.0
@@ -19640,7 +19636,7 @@ snapshots:
 
   '@ethersproject/units@5.4.0':
     dependencies:
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/constants': 5.4.0
       '@ethersproject/logger': 5.4.0
 
@@ -19655,7 +19651,7 @@ snapshots:
       '@ethersproject/abstract-provider': 5.4.0
       '@ethersproject/abstract-signer': 5.4.0
       '@ethersproject/address': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/hash': 5.4.0
       '@ethersproject/hdnode': 5.4.0
@@ -25575,10 +25571,6 @@ snapshots:
   brace-expansion@2.0.1:
     dependencies:
       balanced-match: 1.0.2
-
-  brace-expansion@5.1.2:
-    dependencies:
-      balanced-match: 4.0.4
 
   brace-expansion@5.1.6:
     dependencies:
@@ -32056,7 +32048,7 @@ snapshots:
 
   minimatch@10.2.6:
     dependencies:
-      brace-expansion: 5.1.2
+      brace-expansion: 5.1.6
 
   minimatch@11.0.27:
     dependencies:

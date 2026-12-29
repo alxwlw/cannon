@@ -27,11 +27,11 @@ catalogs:
     oxlint: 1.99.0
     oxlint-tsgolint: 7.1.2000
     oxfmt: 0.84.0
-    '@alxwlw/stack': 1.29.0
+    '@alxwlw/stack': 1.29.1
 minimumReleaseAgeExclude:
   - '@alxwlw/repo-rules@1.26.0 || 1.28.0'
   - '@alxwlw/stack-engine@1.26.0 || 1.28.0'
-  - '@alxwlw/stack@1.26.0 || 1.29.0'
-  - '@alxwlw/oxlint-config@1.29.0'
-  - '@alxwlw/tsconfig@1.29.0'
+  - '@alxwlw/stack@1.29.0 || 1.29.1'
+  - '@alxwlw/oxlint-config@1.29.1'
+  - '@alxwlw/tsconfig@1.29.1'
 minimumReleaseAge: 1440
