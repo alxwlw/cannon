@@ -22,7 +22,7 @@
 		"url": "https://github.com/usecannon/cannon.git"
 	},
 	"devDependencies": {
-		"@alxwlw/stack": "catalog:dev",
+		"@alxwlw/canon": "catalog:dev",
 		"@changesets/cli": "3.2.0",
 		"oxfmt": "catalog:dev",
 		"oxlint": "catalog:dev",
