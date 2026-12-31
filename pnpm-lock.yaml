@@ -184,8 +184,8 @@ settings:
 catalogs:
   dev:
     '@alxwlw/canon':
-      specifier: 1.30.0
-      version: 1.30.0
+      specifier: 1.30.1
+      version: 1.30.1
     oxfmt:
       specifier: 0.84.0
       version: 0.84.0
@@ -212,7 +212,7 @@ importers:
     devDependencies:
       '@alxwlw/canon':
         specifier: catalog:dev
-        version: 1.30.0(supports-color@10.2.2)
+        version: 1.30.1(supports-color@10.2.2)
       '@changesets/cli':
         specifier: 3.2.0
         version: 3.2.0
@@ -1379,17 +1379,17 @@ packages:
     resolution: {integrity: sha512-UrcABB+4bUrFABwbluTIBErXwvbsU/V7TZWfmbgJfbkwiBuziS9gxdODUyuiecfdGQ85jglMW6juS3+z5TsKLw==}
     engines: {node: '>=10'}
 
-  '@alxwlw/canon@1.30.0':
-    resolution: {integrity: sha512-Xkvd4JFC3cqX6gB8bzuEXw8C4I0azgjSN4IbOO+BowKUCFYLarmZ/0YmMEh9gJbeV8ICiefFsGB9YbR/BcHZww==}
+  '@alxwlw/canon@1.30.1':
+    resolution: {integrity: sha512-6bR41ScWOJdOHUD34ZE0S40vvuN63m0O1rbNkXiNxrcoJHuuEGyBC4IBF6qjDh7UeuGPornLH5O3PIepx6HnzQ==}
     hasBin: true
 
-  '@alxwlw/repo-rules@1.28.4':
-    resolution: {integrity: sha512-3kKqrld+taEEjX10xMCevGmGWYYnWFZ42DhIVJ5IoSfcHknOCCYfCVhP+0zCnOaViACuzVsyi/w/7P4x503uQw==}
+  '@alxwlw/repo-rules@1.28.5':
+    resolution: {integrity: sha512-UMOAPVlo+B1jz8ow+0kmcOBpunu8qZ9GS6EpeQVrz6F2gWTTWDglTBwb18YlPkZOLd3NV8hdQIYP7bLPmGaoOA==}
     engines: {node: '>=20'}
     hasBin: true
 
-  '@alxwlw/stack-engine@1.28.4':
-    resolution: {integrity: sha512-5N5sO3X+vsZILNmDGaIoLbOqbKNOOs3tq7vlWxJDx3edzluD0uMYse4vWCXIbNMjoDHtpQgYY91sGLxasGwjuA==}
+  '@alxwlw/stack-engine@1.28.5':
+    resolution: {integrity: sha512-Z4XUT/+4JRBWBrGOIG7vICQfw8oTiHjt467JceW5KASZEW4uZuwR822rmWjLx1A+rOovbfayDk3s2Jv2hCDbOQ==}
     hasBin: true
 
   '@ampproject/remapping@2.3.0':
@@ -16625,18 +16625,18 @@ snapshots:
 
   '@alloc/quick-lru@5.2.0': {}
 
-  '@alxwlw/canon@1.30.0(supports-color@10.2.2)':
+  '@alxwlw/canon@1.30.1(supports-color@10.2.2)':
     dependencies:
-      '@alxwlw/repo-rules': 1.28.4
-      '@alxwlw/stack-engine': 1.28.4(supports-color@10.2.2)
+      '@alxwlw/repo-rules': 1.28.5
+      '@alxwlw/stack-engine': 1.28.5(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
 
-  '@alxwlw/repo-rules@1.28.4': {}
+  '@alxwlw/repo-rules@1.28.5': {}
 
-  '@alxwlw/stack-engine@1.28.4(supports-color@10.2.2)':
+  '@alxwlw/stack-engine@1.28.5(supports-color@10.2.2)':
     dependencies:
-      '@alxwlw/repo-rules': 1.28.4
+      '@alxwlw/repo-rules': 1.28.5
       json5: 2.2.3
       jsonc-parser: 3.3.1
       markdownlint-cli2: 0.25.0(supports-color@10.2.2)
