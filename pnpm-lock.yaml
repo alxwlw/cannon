@@ -184,8 +184,8 @@ settings:
 catalogs:
   dev:
     '@alxwlw/canon':
-      specifier: 1.30.1
-      version: 1.30.1
+      specifier: 1.31.0
+      version: 1.31.0
     oxfmt:
       specifier: 0.84.0
       version: 0.84.0
@@ -212,7 +212,7 @@ importers:
     devDependencies:
       '@alxwlw/canon':
         specifier: catalog:dev
-        version: 1.30.1(supports-color@10.2.2)
+        version: 1.31.0(supports-color@10.2.2)
       '@changesets/cli':
         specifier: 3.2.0
         version: 3.2.0
@@ -1379,17 +1379,17 @@ packages:
     resolution: {integrity: sha512-UrcABB+4bUrFABwbluTIBErXwvbsU/V7TZWfmbgJfbkwiBuziS9gxdODUyuiecfdGQ85jglMW6juS3+z5TsKLw==}
     engines: {node: '>=10'}
 
-  '@alxwlw/canon@1.30.1':
-    resolution: {integrity: sha512-6bR41ScWOJdOHUD34ZE0S40vvuN63m0O1rbNkXiNxrcoJHuuEGyBC4IBF6qjDh7UeuGPornLH5O3PIepx6HnzQ==}
+  '@alxwlw/canon@1.31.0':
+    resolution: {integrity: sha512-8VAslrQS8ke2pQYZpYMAU3Jzmt/wx/4GltZB0KKmWMJX9+LGz2fxT6iP9mh597e0dilppqX4DwaNoEl1v2Ypig==}
     hasBin: true
 
-  '@alxwlw/repo-rules@1.28.5':
-    resolution: {integrity: sha512-UMOAPVlo+B1jz8ow+0kmcOBpunu8qZ9GS6EpeQVrz6F2gWTTWDglTBwb18YlPkZOLd3NV8hdQIYP7bLPmGaoOA==}
+  '@alxwlw/repo-rules@1.29.0':
+    resolution: {integrity: sha512-C0KslOtjovfcmvwnN183eMAR/wyrKH2lCeGaOUDxI7LqSl+E/XvkOtWmwNHi9h4jqFyMb7of0NwZOLQ3iZZsYw==}
     engines: {node: '>=20'}
     hasBin: true
 
-  '@alxwlw/stack-engine@1.28.5':
-    resolution: {integrity: sha512-Z4XUT/+4JRBWBrGOIG7vICQfw8oTiHjt467JceW5KASZEW4uZuwR822rmWjLx1A+rOovbfayDk3s2Jv2hCDbOQ==}
+  '@alxwlw/stack-engine@1.29.0':
+    resolution: {integrity: sha512-o5KQLAijJPTFtaqVOIaYqMsuA6bSs56nKKr43BfYikoSmb7HO+f+uTOHSA3waY5ZxA7rIP6+7rzrd+YG99loxQ==}
     hasBin: true
 
   '@ampproject/remapping@2.3.0':
@@ -16625,18 +16625,18 @@ snapshots:
 
   '@alloc/quick-lru@5.2.0': {}
 
-  '@alxwlw/canon@1.30.1(supports-color@10.2.2)':
+  '@alxwlw/canon@1.31.0(supports-color@10.2.2)':
     dependencies:
-      '@alxwlw/repo-rules': 1.28.5
-      '@alxwlw/stack-engine': 1.28.5(supports-color@10.2.2)
+      '@alxwlw/repo-rules': 1.29.0
+      '@alxwlw/stack-engine': 1.29.0(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
 
-  '@alxwlw/repo-rules@1.28.5': {}
+  '@alxwlw/repo-rules@1.29.0': {}
 
-  '@alxwlw/stack-engine@1.28.5(supports-color@10.2.2)':
+  '@alxwlw/stack-engine@1.29.0(supports-color@10.2.2)':
     dependencies:
-      '@alxwlw/repo-rules': 1.28.5
+      '@alxwlw/repo-rules': 1.29.0
       json5: 2.2.3
       jsonc-parser: 3.3.1
       markdownlint-cli2: 0.25.0(supports-color@10.2.2)
@@ -19080,7 +19080,7 @@ snapshots:
   '@ethersproject/abi@5.4.0':
     dependencies:
       '@ethersproject/address': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/constants': 5.4.0
       '@ethersproject/hash': 5.4.0
@@ -19115,7 +19115,7 @@ snapshots:
 
   '@ethersproject/abstract-provider@5.4.0':
     dependencies:
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/logger': 5.4.0
       '@ethersproject/networks': 5.4.0
@@ -19146,7 +19146,7 @@ snapshots:
   '@ethersproject/abstract-signer@5.4.0':
     dependencies:
       '@ethersproject/abstract-provider': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/logger': 5.4.0
       '@ethersproject/properties': 5.4.0
@@ -19169,7 +19169,7 @@ snapshots:
 
   '@ethersproject/address@5.4.0':
     dependencies:
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/keccak256': 5.4.0
       '@ethersproject/logger': 5.4.0
@@ -19245,7 +19245,7 @@ snapshots:
 
   '@ethersproject/constants@5.4.0':
     dependencies:
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
 
   '@ethersproject/constants@5.7.0':
     dependencies:
@@ -19261,7 +19261,7 @@ snapshots:
       '@ethersproject/abstract-provider': 5.4.0
       '@ethersproject/abstract-signer': 5.4.0
       '@ethersproject/address': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/constants': 5.4.0
       '@ethersproject/logger': 5.4.0
@@ -19285,7 +19285,7 @@ snapshots:
     dependencies:
       '@ethersproject/abstract-signer': 5.4.0
       '@ethersproject/address': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/keccak256': 5.4.0
       '@ethersproject/logger': 5.4.0
@@ -19320,7 +19320,7 @@ snapshots:
     dependencies:
       '@ethersproject/abstract-signer': 5.4.0
       '@ethersproject/basex': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/logger': 5.4.0
       '@ethersproject/pbkdf2': 5.4.0
@@ -19439,7 +19439,7 @@ snapshots:
       '@ethersproject/abstract-signer': 5.4.0
       '@ethersproject/address': 5.4.0
       '@ethersproject/basex': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/constants': 5.4.0
       '@ethersproject/hash': 5.4.0
@@ -19466,7 +19466,7 @@ snapshots:
       '@ethersproject/base64': 5.7.0
       '@ethersproject/basex': 5.7.0
       '@ethersproject/bignumber': 5.8.0
-      '@ethersproject/bytes': 5.8.0
+      '@ethersproject/bytes': 5.7.0
       '@ethersproject/constants': 5.7.0
       '@ethersproject/hash': 5.7.0
       '@ethersproject/logger': 5.7.0
@@ -19556,7 +19556,7 @@ snapshots:
 
   '@ethersproject/solidity@5.4.0':
     dependencies:
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/keccak256': 5.4.0
       '@ethersproject/sha2': 5.4.0
@@ -19601,7 +19601,7 @@ snapshots:
   '@ethersproject/transactions@5.4.0':
     dependencies:
       '@ethersproject/address': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/constants': 5.4.0
       '@ethersproject/keccak256': 5.4.0
@@ -19636,7 +19636,7 @@ snapshots:
 
   '@ethersproject/units@5.4.0':
     dependencies:
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/constants': 5.4.0
       '@ethersproject/logger': 5.4.0
 
@@ -19651,7 +19651,7 @@ snapshots:
       '@ethersproject/abstract-provider': 5.4.0
       '@ethersproject/abstract-signer': 5.4.0
       '@ethersproject/address': 5.4.0
-      '@ethersproject/bignumber': 5.4.0
+      '@ethersproject/bignumber': 5.8.0
       '@ethersproject/bytes': 5.4.0
       '@ethersproject/hash': 5.4.0
       '@ethersproject/hdnode': 5.4.0
