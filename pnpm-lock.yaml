@@ -733,7 +733,7 @@ importers:
         version: 4.17.28
       '@types/morgan':
         specifier: ^1.9.9
-        version: 1.9.9
+        version: 1.9.10
       ts-node:
         specifier: ^10.9.2
         version: 10.9.2(@types/node@22.14.0)(typescript@5.8.3)
@@ -889,7 +889,7 @@ importers:
         version: 0.4.11
       '@types/morgan':
         specifier: ^1.9.9
-        version: 1.9.9
+        version: 1.9.10
       '@types/node':
         specifier: ^22.14.0
         version: 22.14.0
@@ -975,7 +975,7 @@ importers:
         version: 4.17.28
       '@types/morgan':
         specifier: ^1.9.9
-        version: 1.9.9
+        version: 1.9.10
       '@types/node':
         specifier: ^22.14.0
         version: 22.14.0
@@ -7318,8 +7318,8 @@ packages:
   '@types/mock-fs@4.13.4':
     resolution: {integrity: sha512-mXmM0o6lULPI8z3XNnQCpL0BGxPwx1Ul1wXYEPBGl4efShyxW2Rln0JOPEWGyZaYZMM6OVXM/15zUuFMY52ljg==}
 
-  '@types/morgan@1.9.9':
-    resolution: {integrity: sha512-iRYSDKVaC6FkGSpEVVIvrRGw0DfJMiQzIn3qr2G5B3C//AWkulhXgaBd7tS9/J79GWSYMTHGs7PfI5b3Y8m+RQ==}
+  '@types/morgan@1.9.10':
+    resolution: {integrity: sha512-sS4A1zheMvsADRVfT0lYbJ4S9lmsey8Zo2F7cnbYjWHP67Q0AwMYuuzLlkIM2N8gAbb9cubhIVFwcIN2XyYCkA==}
 
   '@types/ms@2.1.0':
     resolution: {integrity: sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==}
@@ -19466,7 +19466,7 @@ snapshots:
       '@ethersproject/base64': 5.7.0
       '@ethersproject/basex': 5.7.0
       '@ethersproject/bignumber': 5.8.0
-      '@ethersproject/bytes': 5.7.0
+      '@ethersproject/bytes': 5.8.0
       '@ethersproject/constants': 5.7.0
       '@ethersproject/hash': 5.7.0
       '@ethersproject/logger': 5.7.0
@@ -23916,7 +23916,7 @@ snapshots:
     dependencies:
       '@types/node': 22.14.0
 
-  '@types/morgan@1.9.9':
+  '@types/morgan@1.9.10':
     dependencies:
       '@types/node': 22.14.0
 
