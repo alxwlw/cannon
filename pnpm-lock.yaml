@@ -487,7 +487,7 @@ importers:
         version: 4.17.28
       '@types/pako':
         specifier: ^2.0.3
-        version: 2.0.3
+        version: 2.0.4
       '@types/promise-retry':
         specifier: ^1.1.6
         version: 1.1.6
@@ -1293,7 +1293,7 @@ importers:
         version: 22.14.0
       '@types/pako':
         specifier: ^2.0.3
-        version: 2.0.3
+        version: 2.0.4
       '@types/react':
         specifier: 18.2.37
         version: 18.2.37
@@ -7345,8 +7345,8 @@ packages:
   '@types/normalize-package-data@2.4.4':
     resolution: {integrity: sha512-37i+OaWTh9qeK4LSHPsyRC7NahnGotNuZvjLSgcPzblpHB3rrCJxAOgI5gCdKm7coonsaX1Of0ILiTcnZjbfxA==}
 
-  '@types/pako@2.0.3':
-    resolution: {integrity: sha512-bq0hMV9opAcrmE0Byyo0fY3Ew4tgOevJmQ9grUhpXQhYfyLJ1Kqg3P33JT5fdbT2AjeAjR51zqqVjAL/HMkx7Q==}
+  '@types/pako@2.0.4':
+    resolution: {integrity: sha512-VWDCbrLeVXJM9fihYodcLiIv0ku+AlOa/TQ1SvYOaBuyrSKgEcro95LJyIsJ4vSo6BXIxOKxiJAat04CmST9Fw==}
 
   '@types/parse5@6.0.3':
     resolution: {integrity: sha512-SuT16Q1K51EAVPz1K29DJ/sXjhSQ0zjvsypYJ6tlwVsRV9jwW5Adq2ch8Dq8kDBCkYnELS7N7VNCSB5nC56t/g==}
@@ -19466,7 +19466,7 @@ snapshots:
       '@ethersproject/base64': 5.7.0
       '@ethersproject/basex': 5.7.0
       '@ethersproject/bignumber': 5.8.0
-      '@ethersproject/bytes': 5.7.0
+      '@ethersproject/bytes': 5.8.0
       '@ethersproject/constants': 5.7.0
       '@ethersproject/hash': 5.7.0
       '@ethersproject/logger': 5.7.0
@@ -23940,7 +23940,7 @@ snapshots:
 
   '@types/normalize-package-data@2.4.4': {}
 
-  '@types/pako@2.0.3': {}
+  '@types/pako@2.0.4': {}
 
   '@types/parse5@6.0.3': {}
 
